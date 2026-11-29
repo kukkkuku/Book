@@ -64,9 +64,9 @@ ok('국내 출처로 한글 제목·저자·출판사를 찾는다 (로마자 �
 ok('국립중앙도서관의 책 소개와 목차를 가져온다(쪽 번호 제거, 순서 유지)', r.desc > 100 && r.toc.length === 4 && r.toc[0] === '1부 인지 혁명' && r.tocSource === '국립중앙도서관', r.toc.join(' / '));
 await page.screenshot({ path: path.join(here, 'out', 'kr-2-found.png') });
 // 4) 목차가 확인된 자료로 들어와서 장별 지도가 바로 만들어진다
-await page.click('.fab-btn[data-cmd="chaptermap"]');
+await page.click('#actAnalyze'); await page.click('#analyzeMenu [data-cmd="chaptermap"]');
 await page.waitForFunction(() => /보관 완료/.test(document.querySelector('#status').innerText), null, { timeout: 60000 });
-ok('가져온 목차로 장별 지도 생성', await page.locator('.fab-btn[data-cmd="chaptermap"].on').count() === 1);
+ok('가져온 목차로 장별 지도 생성', await page.evaluate(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return !!it && it.analysisType === 'chaptermap'; }));
 // 4b) 이미 저장한 책의 소개글·목차 다시 받아오기: 짧아진 소개글은 길어지고, 비어 있던 목차는 채워진다
 await page.evaluate(async () => { const { S, DB } = window.__atlas; await DB.patchBook(S.book.id, { description: '짧음', toc: [], tocSource: '' }); S.book = await DB.getBook(S.book.id); });
 await page.waitForFunction(() => !document.body.classList.contains('busy'));

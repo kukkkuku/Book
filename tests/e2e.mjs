@@ -68,6 +68,8 @@ async function toLibrary() {
 }
 async function newBook() { await toLibrary(); await page.click('#btnAddBook'); await page.waitForSelector('#bookView:not([hidden])'); }
 async function openBook(name) { await toLibrary(); await page.locator('.book-card', { hasText: name }).locator('.hit').first().click(); await page.waitForSelector('#bookView:not([hidden])'); await page.waitForFunction(() => window.__atlas.S.book); }
+async function analyze(type) { await page.click('#actAnalyze'); await page.click(`#analyzeMenu [data-cmd="${type}"]`); }
+const curType = () => page.evaluate(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'analysis' ? it.analysisType : ''; });
 const logSeq = async () => (await page.evaluate(() => window.__log)).map((x) => x.status).filter(Boolean).filter((v, i, a) => a[i - 1] !== v);
 
 await page.goto(BASE + '/index.html');
@@ -77,9 +79,8 @@ ok('서재 첫 화면: 책 추가 버튼 · 오른쪽 설정 버튼 · 새 폴�
 await page.click('#btnAddBook');
 await page.waitForSelector('#bookView:not([hidden])');
 await shot('01b-capture');
-ok('책 추가를 누르면 촬영 화면: 표지 찍기·바코드 찍기·사진 선택과 5개 슬래시 버튼', (await page.locator('.fab-btn').count()) === 5 && await page.locator('#actCover').isVisible() && await page.locator('#actBarcode').isVisible() && await page.locator('#actPick').isVisible() && /표지에서 책 제목을 읽어요/.test(await page.locator('#bookTitle').innerText()));
-const fabInside = await page.evaluate(() => [...document.querySelectorAll('.fab-btn')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }) && document.documentElement.scrollHeight <= innerHeight + 1);
-ok('분석 버튼이 스크롤 없이 한 화면에 모두 보인다', fabInside);
+ok('책 추가를 누르면 촬영 화면: 표지 찍기·바코드 찍기·사진 선택', await page.locator('#actCover').isVisible() && await page.locator('#actBarcode').isVisible() && await page.locator('#actPick').isVisible() && /표지에서 책 제목을 읽어요/.test(await page.locator('#bookTitle').innerText()));
+ok('촬영 화면에 스크롤이 없고 버튼이 모두 보인다', await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1 && ['#actCover', '#actBarcode', '#actPick'].every((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; })));
 
 // ───── 책 1: 표지 찍기(기울어진 한국어 가로쓰기, 사피엔스) ─────
 await page.setInputFiles('#inCover', fx('coverSapiens.jpg'));
@@ -104,7 +105,7 @@ await shot('04-saved-cover');
 // 분석: 책 소개가 충분하므로 5가지 모두 생성
 const types = ['themes', 'chaptermap', 'visualnote', 'mentalmodel', 'mindmap'];
 // 장별 지도는 목차가 없으니 부족 안내가 떠야 한다
-await page.click('.fab-btn[data-cmd="chaptermap"]');
+await analyze('chaptermap');
 await page.waitForSelector('#status.err');
 ok('목차가 없으면 장별 지도는 만들지 않고 필요한 자료를 안내한다', /목차가 필요/.test(await statusText()));
 await shot('05-chaptermap-needs-toc');
@@ -113,13 +114,13 @@ await page.waitForSelector('#sheet:not([hidden])');
 await page.fill('textarea[aria-label="목차"]', '1부 인지 혁명\n2부 농업 혁명\n3부 인류의 통합\n4부 과학 혁명');
 await page.click('#sheet .btn.accent');
 await waitStatus(/보관 완료/); await idle();
-ok('목차를 입력하면 장별 지도가 만들어져 같은 자리에 표시된다', await page.locator('.fab-btn[data-cmd="chaptermap"].on').count() === 1);
+ok('목차를 입력하면 장별 지도가 만들어져 같은 자리에 표시된다', (await curType()) === 'chaptermap');
 let dl = [];
 for (const t of types.filter((x) => x !== 'chaptermap')) {
-  await page.click(`.fab-btn[data-cmd="${t}"]`);
+  await analyze(t);
   await waitStatus(/보관 완료/); await idle();
   await shot('06-' + t);
-  ok(`/${t} 분석 이미지가 생성·보관됨`, await page.locator(`.fab-btn[data-cmd="${t}"].on`).count() === 1);
+  ok(`/${t} 분석 이미지가 생성·보관됨`, (await curType()) === t);
 }
 // 아래 버튼은 사진 추가 / 분석하기 두 개, 분석하기를 누르면 목록이 펼쳐진다
 ok('책 화면 아래 버튼은 사진 추가·분석하기 두 개뿐이다', (await page.locator('#rowBook .act:visible').count()) === 2 && /사진 추가/.test(await page.locator('#actAdd').innerText()) && /분석하기/.test(await page.locator('#actAnalyze').innerText()));
@@ -127,10 +128,10 @@ await page.click('#actAnalyze');
 await page.waitForSelector('#analyzeMenu:not([hidden])');
 await page.waitForTimeout(350); await shot('06b-analyze-menu');
 const menuTxt = await page.locator('#analyzeMenu').innerText();
-ok('분석하기 목록: 5가지 분석 + 자료 입력, 이미 만든 분석은 표시', ['핵심 주제', '장별 지도', '비주얼 노트', '사고 모델', '손글씨 지도', '자료 입력'].every((t) => menuTxt.includes(t)) && (menuTxt.match(/만들어 둠/g) || []).length === 5, menuTxt.replace(/\n/g, ' ').slice(0, 120));
+ok('분석하기 목록: 5가지 분석 + 자료 입력, 이미 만든 분석은 ✓ 만들어 둠, 지금 보는 분석은 보는 중', ['핵심 주제', '장별 지도', '비주얼 노트', '사고 모델', '손글씨 지도', '자료 입력'].every((t) => menuTxt.includes(t)) && (menuTxt.match(/만들어 둠/g) || []).length === 4 && /보는 중/.test(menuTxt), menuTxt.replace(/\n/g, ' ').slice(0, 120));
 await page.click('#analyzeMenu [data-cmd="themes"]');
 await page.waitForFunction(() => document.querySelector('#analyzeMenu').hidden && /이미 보관된 분석이에요/.test(document.querySelector('#status').innerText), null, { timeout: 20000 });
-ok('목록에서 이미 만든 분석을 고르면 그 이미지로 이동한다', await page.locator('.fab-btn[data-cmd="themes"].on').count() === 1);
+ok('목록에서 이미 만든 분석을 고르면 그 이미지로 이동한다', (await curType()) === 'themes');
 ok('손글씨 글꼴(Single Day)이 실제로 불러와져 그림에 쓰인다', await page.evaluate(() => document.fonts.check('40px "Single Day"') && [...document.fonts].some((f) => f.family.includes('Single Day') && f.status === 'loaded')));
 const pager1 = await page.locator('#pagerText').innerText();
 console.log('   pager:', pager1);
@@ -158,7 +159,7 @@ console.log('   책 2 제목:', await page.locator('#bookTitle').innerText(), '/
 await shot('07-book2');
 
 // 책 2 분석 (소개가 있으면 바로, 없으면 자료 입력)
-await page.click('.fab-btn[data-cmd="mentalmodel"]');
+await analyze('mentalmodel');
 await page.waitForFunction(() => { const s = document.querySelector('#status'); return s && !s.hidden && (s.classList.contains('err') || /보관 완료/.test(s.innerText)); });
 let st2 = await statusText();
 console.log('   책 2 /mentalmodel 상태:', st2);
@@ -170,7 +171,7 @@ if (/부족/.test(st2)) {
 }
 await waitStatus(/보관 완료/); await idle();
 await shot('09-book2-mentalmodel');
-ok('책 2 사고 모델 생성', await page.locator('.fab-btn[data-cmd="mentalmodel"].on').count() === 1);
+ok('책 2 사고 모델 생성', (await curType()) === 'mentalmodel');
 
 // 목차 사진 → 글자 읽기 → 목차 입력 → 장별 지도 (책 2에 시험용 목차 사진을 사용)
 await page.click('#btnMenu'); await page.click('text=분석 자료 입력');
@@ -182,7 +183,7 @@ await page.waitForFunction(() => /프롤로그/.test(document.querySelector('#sh
 const tocVal = await page.inputValue('textarea[aria-label="목차"]');
 ok('목차 페이지 사진에서 글자를 읽어 목차 칸에 넣는다', /제1장 습관은 복리로 쌓인다/.test(tocVal) && /에필로그 다시, 시작/.test(tocVal), tocVal.split('\n').length + '줄');
 await page.click('#sheet .btn.accent');
-await page.click('.fab-btn[data-cmd="chaptermap"]');
+await analyze('chaptermap');
 await waitStatus(/보관 완료/); await idle();
 const chap = await page.evaluate(() => { const S = window.__atlas.S; return S.book.toc.map((t) => t.raw); });
 ok('읽은 목차가 순서 그대로 장별 지도에 쓰인다', chap.length === 6 && chap[0].startsWith('프롤로그') && chap[5].startsWith('에필로그'), chap.join(' / '));
@@ -259,7 +260,7 @@ await page.click('#actAnalyze'); await page.click('#analyzeMenu [data-cmd="mater
 await page.waitForSelector('textarea[aria-label="내 메모와 본문"]');
 await page.fill('textarea[aria-label="내 메모와 본문"]', '인류는 이야기를 믿는 힘으로 협력했다. 농업은 풍요와 노동의 굴레를 함께 가져왔다. 과학은 무지를 인정하는 데서 시작했다.');
 await page.click('#sheet .btn.accent');
-await page.click('.fab-btn[data-cmd="mindmap"]');
+await analyze('mindmap');
 await waitStatus(/보관 완료/); await idle();
 const order1 = await page.evaluate(() => window.__atlas.S.items.map((x) => x.kind + (x.analysisType ? ':' + x.analysisType : '')));
 console.log('   저장 순서:', order1.join(' > '));

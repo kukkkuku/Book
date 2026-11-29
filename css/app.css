@@ -262,3 +262,14 @@ body.busy .act, body.busy .fab-btn, body.busy .btn-main { pointer-events: none; 
 #analyzeMenu button[data-cmd="materials"] small { font-family: inherit; }
 #analyzeMenu em { font-style: normal; font-size: 12px; font-weight: 800; color: #1d1d22; background: #efd596; padding: 3px 9px; border-radius: 10px; white-space: nowrap; }
 #analyzeMenu hr { border: 0; border-top: 1px solid #3a3b36; margin: 4px 8px; }
+
+/* 오른쪽 플로팅 버튼을 없애고 분석하기 하나로 모았으므로 이미지가 카드 전체를 쓴다 */
+#bookView #stageImg { width: 100%; height: calc(100% - 62px); top: 8px; }
+#bookView #empty { right: 0; }
+#bookView #broken { right: 0; }
+#bookView #dock { right: 10px; }
+#bookView .zoom-btn { right: 10px; }
+#bookView .zoom-btn.left { right: auto; left: 10px; }
+#bookView #actAnalyze.on { background: var(--gold); color: var(--gold-ink); box-shadow: none; }
+#analyzeMenu button.now { background: rgba(239,213,150,.14); }
+#analyzeMenu em.done { background: #3a3b36; color: #efd596; }

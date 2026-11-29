@@ -172,7 +172,7 @@ function renderStage() {
 
 function updateFab() {
   const it = S.preview ? null : currentItem();
-  $$('.fab-btn').forEach((b) => b.classList.toggle('on', !!it && it.kind === 'analysis' && it.analysisType === b.dataset.cmd));
+  $('#actAnalyze').classList.toggle('on', !!it && it.kind === 'analysis');
   $('#rowBook').hidden = !S.book;
   $('#rowNew').hidden = !!S.book;
 }
@@ -513,7 +513,7 @@ async function runAnalysis(type, { force = false } = {}) {
     return showStatus({ kind: 'info', title: '이미 보관된 분석이에요', sub: '같은 자료로 만든 이미지를 열었어요. 자료를 바꾸면 새로 만들어요', hideAfter: 3500 });
   }
   setBusy(true);
-  $$('.fab-btn').forEach((b) => b.setAttribute('aria-busy', String(b.dataset.cmd === type)));
+  $('#actAnalyze').setAttribute('aria-busy', 'true');
   try {
     showStatus({ kind: 'busy', title: '분석 만드는 중…', sub: `${CMD_BY_ID[type].cmd} · ${CMD_BY_ID[type].name}` });
     await sleep(30);
@@ -527,7 +527,7 @@ async function runAnalysis(type, { force = false } = {}) {
   } catch (e) {
     console.error(e);
     showStatus({ kind: 'err', title: '분석 이미지를 만들지 못했어요', sub: String(e.message || e), actions: [{ label: '다시 시도', main: true, fn: () => runAnalysis(type) }] });
-  } finally { $$('.fab-btn').forEach((b) => b.removeAttribute('aria-busy')); setBusy(false); }
+  } finally { $('#actAnalyze').removeAttribute('aria-busy'); setBusy(false); }
 }
 
 async function regenerateAnalysis(item) {
@@ -618,10 +618,12 @@ function toggleAnalyzeMenu() {
   const menu = $('#analyzeMenu');
   if (!menu.hidden) return closeAnalyzeMenu();
   const done = new Set(S.items.filter((x) => x.kind === 'analysis' && x.materialHash === x.analysisType + ':' + materialsHash({ ...S.book })).map((x) => x.analysisType));
+  const cur = currentItem();
+  const curType = cur && cur.kind === 'analysis' ? cur.analysisType : '';
   menu.replaceChildren(
-    ...COMMANDS.map((c) => el('button', { role: 'menuitem', 'data-cmd': c.id, onclick: () => { closeAnalyzeMenu(); runAnalysis(c.id); } },
+    ...COMMANDS.map((c) => el('button', { role: 'menuitem', 'data-cmd': c.id, class: c.id === curType ? 'now' : '', onclick: () => { closeAnalyzeMenu(); runAnalysis(c.id); } },
       el('span', {}, el('b', { text: c.name }), el('small', { text: c.cmd })),
-      done.has(c.id) ? el('em', { text: '✓ 만들어 둠' }) : null)),
+      c.id === curType ? el('em', { text: '보는 중' }) : done.has(c.id) ? el('em', { class: 'done', text: '✓ 만들어 둠' }) : null)),
     el('hr'),
     el('button', { role: 'menuitem', 'data-cmd': 'materials', onclick: () => { closeAnalyzeMenu(); openMaterials(); } }, el('span', {}, el('b', { text: '자료 입력' }), el('small', { text: '목차 · 소개 · 메모를 넣어 분석 재료 늘리기' }))),
   );
@@ -1145,7 +1147,6 @@ function bindInputs() {
   $('#actAdd').onclick = () => $('#inAdd').click();
   $('#actAnalyze').onclick = () => toggleAnalyzeMenu();
   $('#menuBack').onclick = () => closeAnalyzeMenu();
-  $$('.fab-btn').forEach((b) => { b.onclick = () => runAnalysis(b.dataset.cmd); });
   $('#btnSettings').onclick = openSettings;
   $('#btnBack').onclick = leaveBook;
   $('#btnMenu').onclick = openMenu;
