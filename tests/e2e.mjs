@@ -1,0 +1,252 @@
+// 종단 검증: 아이폰 크기 화면에서 촬영 사진 입력 → 제목/ISBN 인식 → 분석 → PNG → 보관 → 새로고침 후 순서 확인
+// 사용법: node tests/serve 로 서버(8080)를 띄운 뒤  node tests/e2e.mjs
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { googleResponse } from './google-mock.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.join(here, 'out');
+const BASE = process.env.BASE || 'http://localhost:8080';
+fs.mkdirSync(OUT, { recursive: true });
+const fx = (n) => path.join(here, 'fixtures', n);
+const results = [];
+const ok = (name, cond, detail = '') => { results.push({ name, pass: !!cond, detail }); console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true, locale: 'ko-KR' });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|429|CORS/.test(m.text())) errors.push(m.text()); });
+const googleCalls = [];
+await ctx.route(/googleapis\.com\/books\/v1\/volumes/, async (route) => {
+  const url = route.request().url();
+  googleCalls.push(decodeURIComponent(new URL(url).searchParams.get('q')));
+  await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(googleResponse(url)) });
+});
+// 공개 표지 이미지는 이 샌드박스에서 막혀 있으므로 빠르게 실패시킨다(앱은 자동 표지 카드로 대체)
+await ctx.route(/covers\.openlibrary\.org|books\.google\.com\/books\/content/, (r) => r.abort());
+await page.addInitScript(() => {
+  window.__log = [];
+  const t0 = performance.now();
+  const rec = () => { const s = document.querySelector('#status'); const h = document.querySelector('#bookTitle'); const sub = document.querySelector('#bookSub');
+    if (!s) return; const txt = s.hidden ? '' : (s.querySelector('b') || {}).textContent || '';
+    const last = window.__log[window.__log.length - 1];
+    const entry = `${txt}|${h.textContent}|${sub.textContent}`;
+    if (!last || last.e !== entry) window.__log.push({ t: Math.round(performance.now() - t0), status: txt, title: h.textContent, sub: sub.textContent, e: entry }); };
+  new MutationObserver(rec).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+});
+
+const statusText = async () => (await page.locator('#status').isVisible()) ? (await page.locator('#status b').innerText()) : '';
+async function waitStatus(re, timeout = 120000) { await page.waitForFunction((src) => { const s = document.querySelector('#status'); return s && !s.hidden && new RegExp(src).test(s.innerText); }, re.source, { timeout }); }
+async function idle() { await page.waitForFunction(() => !document.body.classList.contains('busy'), null, { timeout: 180000 }); }
+const shot = (n) => page.screenshot({ path: path.join(OUT, n + '.png') });
+const logSeq = async () => (await page.evaluate(() => window.__log)).map((x) => x.status).filter(Boolean).filter((v, i, a) => a[i - 1] !== v);
+
+await page.goto(BASE + '/index.html');
+await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
+await shot('01-empty');
+ok('첫 화면에 표지/바코드/사진선택과 5개 슬래시 버튼이 있다', (await page.locator('.fab-btn').count()) === 5 && await page.locator('#actCover').isVisible() && await page.locator('#actBarcode').isVisible() && await page.locator('#actPick').isVisible());
+// 스크롤 없이 5개 분석 버튼이 화면 안에 있는지
+const fabInside = await page.evaluate(() => [...document.querySelectorAll('.fab-btn')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }) && document.documentElement.scrollHeight <= innerHeight + 1);
+ok('분석 버튼이 스크롤 없이 한 화면에 모두 보인다', fabInside);
+
+// ───── 책 1: 표지 찍기(기울어진 한국어 가로쓰기, 사피엔스) ─────
+await page.setInputFiles('#inCover', fx('coverSapiens.jpg'));
+await waitStatus(/제목 읽는 중/);
+await shot('02-reading');
+await waitStatus(/제목 인식 완료/);
+const hdr1 = await page.locator('#bookTitle').innerText();
+ok('제목 인식 완료 시 상단에 읽은 제목이 표시된다(확정 전)', /사피엔스/.test(hdr1), hdr1);
+await shot('03-title-recognized');
+await waitStatus(/보관 완료/);
+await idle();
+const seq1 = await logSeq();
+console.log('   상태 순서:', seq1.join(' → '));
+ok('상태 문구가 제목 읽는 중 → 제목 인식 완료 → 도서 검색 중 → 사진 저장 중 → 보관 완료 순서로 나온다', ['제목 읽는 중…', '제목 인식 완료', '도서 검색 중…', '사진 저장 중…', '보관 완료'].every((s, i, a) => seq1.indexOf(s) >= 0 && (i === 0 || seq1.indexOf(s) > seq1.indexOf(a[i - 1]))));
+ok('책 1이 사피엔스로 확정되고 보관된다', (await page.locator('#bookTitle').innerText()) === '사피엔스', await page.locator('#bookTitle').innerText());
+const rec1 = await page.evaluate(() => window.__atlas.S.lastRecog);
+console.log('   인식 기록:', JSON.stringify({ outcome: rec1.outcome, groups: rec1.ocr.groups.map((g) => g.text), decision: rec1.decision && rec1.decision.reason }));
+ok('저자/제목 근거로 확정(작은 영문 부제 아님)', rec1.outcome === 'title-confirmed', rec1.decision && rec1.decision.reason);
+await shot('04-saved-cover');
+
+// 분석: 책 소개가 충분하므로 5가지 모두 생성
+const types = ['themes', 'chaptermap', 'visualnote', 'mentalmodel', 'mindmap'];
+// 장별 지도는 목차가 없으니 부족 안내가 떠야 한다
+await page.click('.fab-btn[data-cmd="chaptermap"]');
+await page.waitForSelector('#status.err');
+ok('목차가 없으면 장별 지도는 만들지 않고 필요한 자료를 안내한다', /목차가 필요/.test(await statusText()));
+await shot('05-chaptermap-needs-toc');
+await page.click('#status .acts button.main');
+await page.waitForSelector('#sheet:not([hidden])');
+await page.fill('textarea[aria-label="목차"]', '1부 인지 혁명\n2부 농업 혁명\n3부 인류의 통합\n4부 과학 혁명');
+await page.click('#sheet .btn.accent');
+await waitStatus(/보관 완료/); await idle();
+ok('목차를 입력하면 장별 지도가 만들어져 같은 자리에 표시된다', await page.locator('.fab-btn[data-cmd="chaptermap"].on').count() === 1);
+let dl = [];
+for (const t of types.filter((x) => x !== 'chaptermap')) {
+  await page.click(`.fab-btn[data-cmd="${t}"]`);
+  await waitStatus(/보관 완료/); await idle();
+  await shot('06-' + t);
+  ok(`/${t} 분석 이미지가 생성·보관됨`, await page.locator(`.fab-btn[data-cmd="${t}"].on`).count() === 1);
+}
+ok('손글씨 글꼴(Single Day)이 실제로 불러와져 그림에 쓰인다', await page.evaluate(() => document.fonts.check('40px "Single Day"') && [...document.fonts].some((f) => f.family.includes('Single Day') && f.status === 'loaded')));
+const pager1 = await page.locator('#pagerText').innerText();
+console.log('   pager:', pager1);
+// PNG 다운로드 (화면에 보이는 이미지 그대로)
+const [download] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
+const dlPath = path.join(OUT, 'download-sapiens-mindmap.png');
+await download.saveAs(dlPath);
+const png = fs.readFileSync(dlPath);
+ok('PNG 다운로드: 올바른 PNG 파일', png.slice(0, 8).toString('hex') === '89504e470d0a1a0a' && png.length > 50000, `${download.suggestedFilename()} ${png.length}B`);
+// 화면의 이미지와 같은 이미지인지(픽셀 크기)
+const shownSize = await page.evaluate(() => { const i = document.querySelector('#stageImg'); return [i.naturalWidth, i.naturalHeight]; });
+const pngSize = [png.readUInt32BE(16), png.readUInt32BE(20)];
+ok('다운로드 PNG 크기 = 화면에 표시된 이미지 크기', shownSize[0] === pngSize[0] && shownSize[1] === pngSize[1], `${shownSize} vs ${pngSize}`);
+
+// ───── 책 2: 바코드 찍기(영문 책, ISBN → Open Library 실제 조회) ─────
+await page.click('#actBarcode', { trial: true });
+await page.setInputFiles('#inBarcode', fx('barTilt.jpg'));
+await waitStatus(/바코드 읽는 중/);
+await waitStatus(/제목 인식 완료/);
+ok('바코드 → ISBN 인식 상태가 상단에 표시', /ISBN|Atomic/.test(await page.locator('#bookSub').innerText() + await page.locator('#bookTitle').innerText()));
+await waitStatus(/보관 완료/); await idle();
+const rec2 = await page.evaluate(() => window.__atlas.S.lastRecog);
+ok('책 2: ISBN 9780735211292 줄무늬로 인식 → 책 확정', rec2.isbn === '9780735211292' && rec2.outcome === 'isbn-confirmed', JSON.stringify({ isbn: rec2.isbn, m: rec2.isbnMethod, o: rec2.outcome }));
+console.log('   책 2 제목:', await page.locator('#bookTitle').innerText(), '/', await page.locator('#bookSub').innerText());
+await shot('07-book2');
+
+// 책 2 분석 (소개가 있으면 바로, 없으면 자료 입력)
+await page.click('.fab-btn[data-cmd="mentalmodel"]');
+await page.waitForFunction(() => { const s = document.querySelector('#status'); return s && !s.hidden && (s.classList.contains('err') || /보관 완료/.test(s.innerText)); });
+let st2 = await statusText();
+console.log('   책 2 /mentalmodel 상태:', st2);
+if (/부족/.test(st2)) {
+  await shot('08-book2-insufficient');
+  await page.click('#status .acts button.main');
+  await page.fill('textarea[aria-label="내 메모와 본문"]', 'Tiny changes often seem insignificant at first, but they compound into remarkable results. Habits are the compound interest of self-improvement. Focus on systems instead of goals. Small environment changes make good habits easier to start. A two-minute rule helps us stay consistent when motivation is low. Identity change comes from the votes we cast with our habits.');
+  await page.click('#sheet .btn.accent');
+}
+await waitStatus(/보관 완료/); await idle();
+await shot('09-book2-mentalmodel');
+ok('책 2 사고 모델 생성', await page.locator('.fab-btn[data-cmd="mentalmodel"].on').count() === 1);
+
+// ───── 책 3: 세로쓰기 표지(어린 왕자) ─────
+await page.setInputFiles('#inCover', fx('coverVertical.jpg'));
+await waitStatus(/제목 인식 완료/);
+const hdr3 = await page.locator('#bookTitle').innerText();
+ok('세로쓰기 표지 제목 인식', /어린왕자|어린 왕자/.test(hdr3), hdr3);
+await waitStatus(/보관 완료|책을 확정하지 않았어요|검색 결과가 없어요/); await idle();
+const rec3 = await page.evaluate(() => window.__atlas.S.lastRecog);
+console.log('   책 3 결과:', rec3.outcome, JSON.stringify(rec3.ocr.groups.map((g) => g.text)), rec3.decision && rec3.decision.reason);
+await shot('10-book3');
+
+// ───── 책 4: 작은 영문 부제만 일치 → 자동 확정 금지 ─────
+await page.setInputFiles('#inCover', fx('coverSubOnly.jpg'));
+await waitStatus(/제목 인식 완료/);
+await page.waitForSelector('#sheet:not([hidden])', { timeout: 120000 });
+const rec4 = await page.evaluate(() => window.__atlas.S.lastRecog);
+ok('작은 영문 부제만 일치하면 자동 확정하지 않고 후보 선택을 요청', rec4.outcome === 'ambiguous', JSON.stringify(rec4.decision && { s: rec4.decision.status, r: rec4.decision.reason, top: rec4.decision.top && rec4.decision.top.title }));
+await shot('11-candidates');
+const candTxt = await page.locator('#sheet').innerText();
+ok('후보에 근거 표시(작은 글씨에서만 일치 등)', /작은 글씨|부제|저자 확인 안 됨/.test(candTxt));
+// 직접 검색으로 전환
+await page.click('text=여기에 없어요');
+await page.waitForSelector('#sheet input[type=search]');
+await page.fill('#sheet input[type=search]', '인류의 기원');
+await page.click('#sheet .btn.accent');
+await page.waitForSelector('#sheet .cand');
+await shot('12-manual');
+await page.locator('#sheet .cand').first().click();
+await waitStatus(/보관 완료/); await idle();
+ok('같은 화면에서 직접 검색해 책 4를 보관', (await page.locator('#bookTitle').innerText()) === '인류의 기원', await page.locator('#bookTitle').innerText());
+
+// ───── 보관함 ─────
+await page.click('#btnLib');
+await page.waitForSelector('#library:not([hidden])');
+await shot('13-library');
+const rows = await page.locator('.book-row').count();
+const libText = await page.locator('#libList').innerText();
+ok('보관함 첫 화면: 표지 썸네일·제목·이미지 수', rows >= 3 && /이미지 \d+장/.test(libText) && (await page.locator('.book-row .th img').count()) >= 3, `${rows}권 / ${libText.replace(/\n/g, ' | ').slice(0, 160)}`);
+
+// ───── 사피엔스 열어서 페이지 찍기 / 사진 추가(여러 장) / 분석 추가 ─────
+await page.locator('.book-row', { hasText: '사피엔스' }).click();
+await page.waitForSelector('#library', { state: 'hidden' });
+await page.setInputFiles('#inPage', fx('barFull.jpg'));
+await waitStatus(/보관 완료/); await idle();
+await page.setInputFiles('#inAdd', [fx('coverHabits.jpg'), fx('barCropRot.jpg')]);
+await waitStatus(/보관 완료/); await idle();
+await page.click('#actAnalyze');
+await page.click('.cmd-item:has-text("/mindmap")');
+await waitStatus(/보관 완료/); await idle();
+const order1 = await page.evaluate(() => window.__atlas.S.items.map((x) => x.kind + (x.analysisType ? ':' + x.analysisType : '')));
+console.log('   저장 순서:', order1.join(' > '));
+await shot('14-added');
+
+// 새로고침 후 같은 순서로 다시 열리는지
+await page.reload();
+await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
+await page.waitForFunction(() => window.__atlas.S.book);
+const afterReload = await page.evaluate(() => ({ title: window.__atlas.S.book.title, order: window.__atlas.S.items.map((x) => x.kind + (x.analysisType ? ':' + x.analysisType : '')), idx: window.__atlas.S.idx }));
+ok('새로고침 후 마지막 책이 그대로 열린다', afterReload.title === '사피엔스');
+ok('새로고침 후 저장 순서가 그대로 유지된다', JSON.stringify(afterReload.order) === JSON.stringify(order1), afterReload.order.join(' > '));
+// 처음부터 넘겨보기: 이전 버튼으로 표지까지, 다음 버튼/스와이프로 끝까지
+for (let i = 0; i < 20; i++) { if (await page.locator('#prev').isDisabled()) break; await page.click('#prev'); }
+ok('이전 버튼으로 표지(첫 장)까지 이동', /^1 \/ \d+ · 표지/.test(await page.locator('#pagerText').innerText()), await page.locator('#pagerText').innerText());
+await shot('15-cover-first');
+const labels = [];
+for (let i = 0; i < afterReload.order.length; i++) {
+  labels.push((await page.locator('#pagerText').innerText()).replace(/^\d+ \/ \d+ · /, ''));
+  if (i < afterReload.order.length - 1) {
+    // 스와이프로 넘기기 (마우스 포인터 이벤트)
+    const box = await page.locator('#stageFrame').boundingBox();
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.8, y); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.2, y, { steps: 6 }); await page.mouse.up();
+    await page.waitForTimeout(120);
+  }
+}
+console.log('   넘겨본 순서:', labels.join(' → '));
+ok('좌우 스와이프로 저장 순서대로 끝까지 넘겨진다', labels.length === afterReload.order.length && labels[0] === '표지' && /분석 · 손글씨 지도/.test(labels[labels.length - 1]), labels.join(' → '));
+// 확대
+await page.click('#zoomBtn');
+await page.waitForSelector('#zoom:not([hidden])');
+const s0 = await page.evaluate(() => document.querySelector('#zoomImg').style.transform);
+await page.click('#zIn'); await page.click('#zIn');
+const s1 = await page.evaluate(() => document.querySelector('#zoomImg').style.transform);
+ok('확대 보기에서 확대 가능', s0 !== s1 && /scale\(/.test(s1), `${s0} → ${s1}`);
+await shot('16-zoom');
+await page.click('#zoomClose');
+
+// ───── 이미지 손상 → 상태 표시 → 원본 사진 다시 넣기 ─────
+await page.evaluate(async () => {
+  const S = window.__atlas.S; const it = S.items[2]; // 세 번째 항목의 파일을 망가뜨림
+  it.blob = new Blob([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])], { type: 'image/jpeg' }); it.rev = (it.rev || 0) + 1;
+  await window.__atlas.DB.putItem(it);
+});
+await page.reload(); await page.waitForFunction(() => window.__atlas && window.__atlas.ready && window.__atlas.S.book);
+await page.evaluate(() => { const S = window.__atlas.S; });
+for (let i = 0; i < 20; i++) { if (await page.locator('#prev').isDisabled()) break; await page.click('#prev'); }
+for (let i = 0; i < 2; i++) await page.click('#next');
+await page.waitForSelector('#broken:not([hidden])');
+await shot('17-broken');
+ok('열리지 않는 이미지는 상태를 표시한다', /이미지를 열 수 없어요/.test(await page.locator('#broken').innerText()));
+const idxBefore = await page.evaluate(() => window.__atlas.S.idx);
+await page.setInputFiles('#inReplace', fx('coverHabits.jpg'));
+await waitStatus(/보관 완료/); await idle();
+await page.waitForSelector('#broken', { state: 'hidden' });
+const idxAfter = await page.evaluate(() => window.__atlas.S.idx);
+ok('같은 페이지에 원본 사진을 다시 넣어 복구', idxBefore === idxAfter && (await page.locator('#stageImg').evaluate((i) => i.complete && i.naturalWidth > 0)), `idx ${idxBefore}→${idxAfter}`);
+await shot('18-recovered');
+await page.reload(); await page.waitForFunction(() => window.__atlas && window.__atlas.ready && window.__atlas.S.book);
+const order2 = await page.evaluate(() => window.__atlas.S.items.map((x) => x.kind + (x.analysisType ? ':' + x.analysisType : '')));
+ok('복구 후 새로고침해도 순서 유지', JSON.stringify(order2) === JSON.stringify(order1));
+
+ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회');
+const failed = results.filter((r) => !r.pass);
+console.log(`\n${results.length - failed.length}/${results.length} 통과`);
+fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
+await browser.close();
+process.exit(failed.length ? 1 : 0);

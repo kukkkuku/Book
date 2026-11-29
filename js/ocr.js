@@ -1,0 +1,183 @@
+// 글자 인식(Tesseract.js, 기기 안에서 실행) + 표지 제목 후보 추출 + ISBN 숫자 인식
+import { loadScriptOnce, rotateCanvas, scaleCanvas } from './util.js';
+import { deskew, verticalLines } from './imgproc.js';
+import { findIsbns } from './isbn.js';
+
+const BASE = new URL('../vendor/', import.meta.url).href;
+let workerP = null;
+let progressCb = null;
+
+export function setOcrProgress(fn) { progressCb = fn; }
+
+async function getWorker() {
+  if (workerP) return workerP;
+  workerP = (async () => {
+    await loadScriptOnce(BASE + 'tesseract/tesseract.min.js');
+    const w = await Tesseract.createWorker(['kor', 'eng'], 1, {
+      workerPath: BASE + 'tesseract/worker.min.js',
+      corePath: BASE + 'tesseract',
+      langPath: BASE + 'tessdata',
+      gzip: true,
+      cacheMethod: 'none',
+      logger: (m) => { if (progressCb) progressCb(m); },
+    });
+    return w;
+  })();
+  workerP.catch(() => { workerP = null; });
+  return workerP;
+}
+
+export async function warmUpOcr() { return getWorker(); }
+
+const PSM = { AUTO: '3', BLOCK: '6', LINE: '7', SPARSE: '11' };
+
+async function recognize(canvas, { psm = PSM.SPARSE, whitelist = '' } = {}) {
+  const w = await getWorker();
+  await w.setParameters({
+    tessedit_pageseg_mode: psm,
+    tessedit_char_whitelist: whitelist,
+    preserve_interword_spaces: '1',
+  });
+  const { data } = await w.recognize(canvas, {}, { blocks: true, text: true });
+  const lines = [];
+  const src = data.lines && data.lines.length ? data.lines : flattenLines(data.blocks);
+  for (const ln of src) {
+    const text = (ln.text || '').replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const b = ln.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 };
+    lines.push({ text, conf: ln.confidence ?? 0, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, h: b.y1 - b.y0, w: b.x1 - b.x0 });
+  }
+  return { text: data.text || '', lines, confidence: data.confidence };
+}
+
+function flattenLines(blocks) {
+  const out = [];
+  for (const b of blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) out.push(l);
+  return out;
+}
+
+// "사 피 엔 스" 처럼 한 글자씩 떨어진 한글을 붙인다
+export function tidyText(t) {
+  let s = String(t || '').replace(/[|_~`^]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const toks = s.split(' ');
+  const single = toks.filter((x) => /^[가-힣]$/.test(x)).length;
+  if (toks.length >= 3 && single / toks.length >= 0.6) s = toks.join('');
+  // 한글 사이에 낀 불필요한 공백 한 칸(글자 하나 + 공백)은 보수적으로 유지
+  return s.replace(/^[^\w가-힣]+|[^\w가-힣!?)\]」』"']+$/g, '').trim();
+}
+
+const isTextish = (s) => (s.match(/[가-힣A-Za-z]/g) || []).length >= 2;
+
+// 줄들을 크기·위치로 묶어 제목 후보 그룹을 만든다
+export function groupLines(lines, imgW, imgH) {
+  const ok = lines
+    .map((l) => ({ ...l, text: tidyText(l.text) }))
+    .filter((l) => l.text && isTextish(l.text) && l.conf >= 40 && l.h >= 8);
+  ok.sort((a, b) => a.y0 - b.y0);
+  const groups = [];
+  for (const l of ok) {
+    const cx = (l.x0 + l.x1) / 2;
+    let g = null;
+    for (const cand of groups) {
+      const last = cand.lines[cand.lines.length - 1];
+      const hRatio = Math.min(l.h, last.h) / Math.max(l.h, last.h);
+      const gap = l.y0 - last.y1;
+      const lcx = (last.x0 + last.x1) / 2;
+      if (hRatio >= 0.7 && gap <= last.h * 0.9 && gap >= -last.h * 0.3 && Math.abs(cx - lcx) <= Math.max(l.w, last.w) * 0.6 + imgW * 0.03) { g = cand; break; }
+    }
+    if (g) g.lines.push(l); else groups.push({ lines: [l] });
+  }
+  const maxH = Math.max(1, ...groups.map((g) => g.lines.reduce((s, l) => s + l.h, 0) / g.lines.length));
+  for (const g of groups) {
+    g.text = g.lines.map((l) => l.text).join(' ').replace(/\s+/g, ' ').trim();
+    g.h = g.lines.reduce((s, l) => s + l.h, 0) / g.lines.length;
+    g.conf = g.lines.reduce((s, l) => s + l.conf, 0) / g.lines.length;
+    g.rel = g.h / maxH; // 가장 큰 글자 대비 크기
+    const letters = (g.text.match(/[가-힣A-Za-z0-9]/g) || []).length;
+    g.score = g.h * Math.sqrt(Math.min(letters, 14)) * (0.6 + g.conf / 250);
+  }
+  groups.sort((a, b) => b.score - a.score);
+  return groups;
+}
+
+// 표지 사진 한 장을 읽는다. onStep 으로 진행 단계를 알린다.
+export async function readCover(canvas, onStep = () => {}) {
+  const base = scaleCanvas(canvas, 1800);
+  const sk = deskew(base);
+  const variants = [];
+  const all = [];
+  const run = async (label, cv, opts, xform) => {
+    const r = await recognize(cv, opts);
+    for (const l of r.lines) all.push({ ...l, variant: label, ...(xform ? xform(l) : {}) });
+    variants.push({ label, lines: r.lines.length });
+    return r;
+  };
+  onStep('read');
+  const main = await run(sk.angle ? `기울기 ${sk.angle.toFixed(1)}° 보정` : '가로쓰기', sk.canvas, { psm: PSM.SPARSE });
+  let groups = groupLines(all, sk.canvas.width, sk.canvas.height);
+  const good = () => groups.filter((g) => g.conf >= 60 && (g.text.match(/[가-힣A-Za-z]/g) || []).length >= 3).length;
+
+  // 세로쓰기 (글자 열을 가로 한 줄로 바꿔 읽기)
+  if (good() < 2) {
+    onStep('vertical');
+    try {
+      const cols = verticalLines(sk.canvas);
+      for (const col of cols) {
+        const r = await recognize(col.canvas, { psm: PSM.LINE });
+        for (const l of r.lines) {
+          const t = tidyText(l.text);
+          if (!isTextish(t) || l.conf < 45) continue;
+          all.push({ ...l, text: t, x0: col.x, x1: col.x + col.h, y0: col.y, y1: col.y + col.h * 1.0, h: col.h, w: col.h, variant: '세로쓰기', vertical: true });
+        }
+        variants.push({ label: '세로쓰기', lines: r.lines.length });
+      }
+      groups = groupLines(all, sk.canvas.width, sk.canvas.height);
+    } catch (e) { /* 세로 변환 실패는 무시하고 계속 */ }
+  }
+  // 사진이 옆으로 누워 있는 경우: 90/270 회전
+  if (good() < 1) {
+    onStep('rotate');
+    for (const deg of [90, 270]) {
+      const rc = rotateCanvas(sk.canvas, deg);
+      const r = await recognize(rc, { psm: PSM.SPARSE });
+      const mean = r.lines.length ? r.lines.reduce((s, l) => s + l.conf, 0) / r.lines.length : 0;
+      variants.push({ label: `${deg}° 회전`, lines: r.lines.length, mean });
+      if (mean >= 55 && r.lines.filter((l) => isTextish(l.text) && l.conf >= 55).length >= 1) {
+        for (const l of r.lines) all.push({ ...l, variant: `${deg}° 회전` });
+        groups = groupLines(all, rc.width, rc.height);
+        if (good() >= 1) break;
+      }
+    }
+  }
+  const lines = all.filter((l) => isTextish(tidyText(l.text)) && l.conf >= 40).map((l) => ({ ...l, text: tidyText(l.text) }));
+  return { groups, lines, text: lines.map((l) => l.text).join('\n'), variants, rawText: main.text };
+}
+
+// 사진 속 인쇄된 ISBN 숫자를 읽는다 (줄무늬가 잘렸을 때). 4방향 × 기울기 보정.
+export async function readIsbnDigits(canvas, onStep = () => {}) {
+  const base = scaleCanvas(canvas, 2000);
+  const tried = [];
+  for (const deg of [0, 90, 270, 180]) {
+    onStep(deg);
+    let cv = deg ? rotateCanvas(base, deg) : base;
+    const sk = deskew(cv);
+    cv = sk.canvas;
+    for (const [psm, wl] of [[PSM.SPARSE, ''], [PSM.SPARSE, '0123456789-ISBNisbn: ']]) {
+      const r = await recognize(cv, { psm, whitelist: wl });
+      const text = r.lines.map((l) => l.text).join('\n') + '\n' + r.text;
+      const ids = findIsbns(text);
+      tried.push({ deg, psm, wl: !!wl, text: text.slice(0, 120) });
+      if (ids.length) return { isbn: ids[0], all: ids, rotation: deg, skew: sk.angle, tried };
+    }
+  }
+  return { isbn: null, all: [], tried };
+}
+
+// 목차·본문 사진에서 글자를 읽어 문단 형태로 돌려준다
+export async function readTextBlock(canvas) {
+  const base = scaleCanvas(canvas, 2200);
+  const sk = deskew(base);
+  const r = await recognize(sk.canvas, { psm: PSM.AUTO });
+  const lines = r.lines.filter((l) => l.conf >= 35).map((l) => tidyText(l.text)).filter(Boolean);
+  return lines.join('\n');
+}

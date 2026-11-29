@@ -1,0 +1,211 @@
+// 사진 전처리: 기울기 보정, 세로쓰기 열 → 가로 한 줄 변환
+import { rotateCanvas, scaleCanvas } from './util.js';
+
+function grayOf(canvas, maxSide) {
+  const c = scaleCanvas(canvas, maxSide);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const { data, width, height } = g.getImageData(0, 0, c.width, c.height);
+  const gray = new Uint8Array(width * height);
+  for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+    gray[j] = (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000;
+  }
+  return { gray, w: width, h: height };
+}
+
+function otsu(gray) {
+  const hist = new Array(256).fill(0);
+  for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+  const total = gray.length;
+  let sum = 0;
+  for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sumB = 0, wB = 0, best = 0, thr = 127;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (!wB) continue;
+    const wF = total - wB;
+    if (!wF) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF;
+    const v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > best) { best = v; thr = t; }
+  }
+  return thr;
+}
+
+// 잉크(글자) 마스크: 소수 쪽 색을 글자로 본다
+export function inkMask(gray) {
+  const thr = otsu(gray);
+  let dark = 0;
+  for (let i = 0; i < gray.length; i++) if (gray[i] <= thr) dark++;
+  const inkIsDark = dark <= gray.length / 2;
+  const mask = new Uint8Array(gray.length);
+  for (let i = 0; i < gray.length; i++) mask[i] = (gray[i] <= thr) === inkIsDark ? 1 : 0;
+  return mask;
+}
+
+// 글자 줄이 기울어진 각도(시계 방향이 +)를 추정한다. 보정하려면 rotateCanvas(src, -angle)
+// 주변 평균과 크게 다른 픽셀(글자 획·가장자리)만 잡는 마스크: 배경색·글자색에 상관없이 동작
+function strokeMask(gray, w, h, r, thr) {
+  const I = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) { row += gray[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + row; }
+  }
+  const mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+      const sum = I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+      const mean = sum / ((x1 - x0) * (y1 - y0));
+      mask[y * w + x] = Math.abs(gray[y * w + x] - mean) > thr ? 1 : 0;
+    }
+  }
+  return mask;
+}
+
+export function estimateSkew(canvas, debug) {
+  const { gray, w, h } = grayOf(canvas, 520);
+  const mask = strokeMask(gray, w, h, Math.max(4, Math.round(w / 70)), 24);
+  const pts = [];
+  const step = Math.max(1, Math.floor(Math.sqrt((w * h) / 70000)));
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) if (mask[y * w + x]) pts.push(x, y);
+  if (pts.length < 600) return 0;
+  const diag = Math.ceil(Math.hypot(w, h));
+  const score = (deg) => {
+    const a = (deg * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a);
+    const bins = new Float32Array(diag * 2 + 2);
+    for (let i = 0; i < pts.length; i += 2) bins[Math.round(pts[i + 1] * c - pts[i] * s + diag)]++;
+    let sc = 0;
+    for (let i = 0; i < bins.length; i++) sc += bins[i] * bins[i];
+    return sc;
+  };
+  const base = score(0);
+  let best = 0, bestSc = base;
+  for (let d = -20; d <= 20; d += 1) { const sc = score(d); if (sc > bestSc) { bestSc = sc; best = d; } }
+  let fine = best;
+  for (let d = best - 1; d <= best + 1; d += 0.25) { const sc = score(d); if (sc > bestSc) { bestSc = sc; fine = d; } }
+  if (debug) return { fine, ratio: bestSc / base };
+  if (Math.abs(fine) < 0.6 || Math.abs(fine) > 15 || bestSc / base < 1.06) return 0;
+  return fine;
+}
+
+export function deskew(canvas) {
+  const a = estimateSkew(canvas);
+  if (!a) return { canvas, angle: 0 };
+  return { canvas: rotateCanvas(canvas, -a), angle: a };
+}
+
+// 세로쓰기: 글자 덩어리를 열(column)로 묶고, 각 열을 글자 단위로 잘라 가로 한 줄 이미지로 이어 붙인다.
+export function verticalLines(canvas) {
+  const { gray, w, h } = grayOf(canvas, 1000);
+  const mask = inkMask(gray);
+  // 연결 요소 라벨링 (4-이웃, 반복 스택)
+  const lab = new Int32Array(w * h);
+  const comps = [];
+  const stack = [];
+  for (let y0 = 0; y0 < h; y0++) {
+    for (let x0 = 0; x0 < w; x0++) {
+      const i0 = y0 * w + x0;
+      if (!mask[i0] || lab[i0]) continue;
+      const id = comps.length + 1;
+      let minx = x0, maxx = x0, miny = y0, maxy = y0, n = 0;
+      stack.push(i0); lab[i0] = id;
+      while (stack.length) {
+        const i = stack.pop();
+        const x = i % w, y = (i / w) | 0;
+        n++;
+        if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+        if (x > 0 && mask[i - 1] && !lab[i - 1]) { lab[i - 1] = id; stack.push(i - 1); }
+        if (x < w - 1 && mask[i + 1] && !lab[i + 1]) { lab[i + 1] = id; stack.push(i + 1); }
+        if (y > 0 && mask[i - w] && !lab[i - w]) { lab[i - w] = id; stack.push(i - w); }
+        if (y < h - 1 && mask[i + w] && !lab[i + w]) { lab[i + w] = id; stack.push(i + w); }
+      }
+      comps.push({ minx, maxx, miny, maxy, n });
+    }
+  }
+  const cand = comps.filter((c) => {
+    const cw = c.maxx - c.minx + 1, ch = c.maxy - c.miny + 1;
+    return cw >= 6 && ch >= 6 && cw <= w * 0.25 && ch <= h * 0.25 && c.n >= 12;
+  });
+  cand.sort((a, b) => (a.minx + a.maxx) - (b.minx + b.maxx));
+  // x 중심이 비슷한 요소끼리 열로 묶기
+  const cols = [];
+  for (const c of cand) {
+    const cx = (c.minx + c.maxx) / 2, cw = c.maxx - c.minx + 1;
+    let hit = null;
+    for (const col of cols) {
+      if (Math.abs(col.cx - cx) <= Math.max(col.w, cw) * 0.7) { hit = col; break; }
+    }
+    if (hit) {
+      hit.items.push(c);
+      hit.minx = Math.min(hit.minx, c.minx); hit.maxx = Math.max(hit.maxx, c.maxx);
+      hit.cx = (hit.minx + hit.maxx) / 2; hit.w = hit.maxx - hit.minx + 1;
+    } else cols.push({ items: [c], minx: c.minx, maxx: c.maxx, cx, w: cw });
+  }
+  const out = [];
+  for (const col of cols) {
+    // y 순으로 쌓여 있는지 확인: 세로로 길고 글자가 3개 이상
+    const items = col.items.sort((a, b) => a.miny - b.miny);
+    // 세로로 끊김이 큰 경우 분리
+    let runs = [[items[0]]];
+    for (let i = 1; i < items.length; i++) {
+      const prev = items[i - 1], cur = items[i];
+      if (cur.miny - Math.max(...runs[runs.length - 1].map((q) => q.maxy)) > col.w * 1.2) runs.push([cur]);
+      else runs[runs.length - 1].push(cur);
+    }
+    for (const run of runs) {
+      const y0 = Math.min(...run.map((q) => q.miny)), y1 = Math.max(...run.map((q) => q.maxy));
+      const x0 = Math.min(...run.map((q) => q.minx)), x1 = Math.max(...run.map((q) => q.maxx));
+      const cw = x1 - x0 + 1, len = y1 - y0 + 1;
+      if (run.length < 3 || len < cw * 2.4 || cw < 10 || cw > w * 0.22) continue;
+      out.push({ x0, x1, y0, y1, cw, len, count: run.length });
+    }
+  }
+  if (!out.length) return [];
+  // 원본 좌표로 변환하여 타일링
+  const k = canvas.width / w;
+  const lines = [];
+  out.sort((a, b) => b.x0 - a.x0); // 세로쓰기는 오른쪽 열부터 읽는다
+  for (const col of out.slice(0, 4)) {
+    const sx = Math.max(0, Math.floor(col.x0 * k - col.cw * k * 0.15));
+    const sw = Math.min(canvas.width - sx, Math.ceil(col.cw * k * 1.3));
+    const sy = Math.max(0, Math.floor(col.y0 * k)), sh = Math.min(canvas.height - sy, Math.ceil(col.len * k));
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    const img = g.getImageData(sx, sy, sw, sh);
+    // 가로 한 칸 폭 ≈ 글자 높이(정사각 글자 가정)
+    const pitch = col.cw * k * 1.05;
+    // 행별 잉크량
+    const rowInk = new Float32Array(sh);
+    for (let y = 0; y < sh; y++) {
+      let s = 0;
+      for (let x = 0; x < sw; x++) { const p = (y * sw + x) * 4; s += 255 - (img.data[p] * 299 + img.data[p + 1] * 587 + img.data[p + 2] * 114) / 1000; }
+      rowInk[y] = s;
+    }
+    const n = Math.max(1, Math.round(sh / pitch));
+    const p = sh / n;
+    // 칸 경계가 글자 한가운데를 가르지 않도록 오프셋(경계 잉크 최소) 탐색
+    let bestOff = 0, bestV = Infinity;
+    for (let off = -p * 0.3; off <= p * 0.3; off += 1) {
+      let v = 0;
+      for (let i = 1; i < n; i++) { const y = Math.round(i * p + off); if (y > 0 && y < sh) v += rowInk[y]; }
+      if (v < bestV) { bestV = v; bestOff = off; }
+    }
+    const H = 80, gap = 10;
+    const cellW = Math.round(H * (sw / p));
+    const line = document.createElement('canvas');
+    line.width = n * (cellW + gap) + gap; line.height = H + 2 * gap;
+    const lg = line.getContext('2d');
+    lg.fillStyle = '#fff'; lg.fillRect(0, 0, line.width, line.height);
+    const src = document.createElement('canvas'); src.width = sw; src.height = sh;
+    src.getContext('2d').putImageData(img, 0, 0);
+    for (let i = 0; i < n; i++) {
+      const ty0 = Math.max(0, Math.round(i * p + (i ? bestOff : 0)));
+      const ty1 = Math.min(sh, Math.round((i + 1) * p + (i < n - 1 ? bestOff : 0)));
+      if (ty1 - ty0 < 2) continue;
+      lg.drawImage(src, 0, ty0, sw, ty1 - ty0, gap + i * (cellW + gap), gap, cellW, H);
+    }
+    lines.push({ canvas: line, x: col.x0 * k, y: sy, h: sw, chars: n });
+  }
+  return lines;
+}

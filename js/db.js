@@ -1,0 +1,150 @@
+// IndexedDB 보관소: 책(books), 이미지(items), 설정(meta)
+import { uid } from './util.js';
+
+const DB_NAME = 'reading-atlas';
+const DB_VER = 1;
+let dbp = null;
+
+function open() {
+  if (dbp) return dbp;
+  dbp = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('books')) {
+        const s = db.createObjectStore('books', { keyPath: 'id' });
+        s.createIndex('updatedAt', 'updatedAt');
+      }
+      if (!db.objectStoreNames.contains('items')) {
+        const s = db.createObjectStore('items', { keyPath: 'id' });
+        s.createIndex('bookId', 'bookId');
+        s.createIndex('bookSeq', ['bookId', 'seq']);
+      }
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('보관소가 다른 탭에서 사용 중이에요'));
+  });
+  return dbp;
+}
+
+const wrap = (req) => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+const txDone = (tx) => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('저장이 취소됐어요')); });
+
+export async function requestPersistence() {
+  try { if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist(); } catch (e) { /* 무시 */ }
+  return false;
+}
+
+export async function getMeta(key, def = null) {
+  const db = await open();
+  const r = await wrap(db.transaction('meta').objectStore('meta').get(key));
+  return r ? r.value : def;
+}
+export async function setMeta(key, value) {
+  const db = await open();
+  const tx = db.transaction('meta', 'readwrite');
+  tx.objectStore('meta').put({ key, value });
+  await txDone(tx);
+}
+
+export function newBookRecord(fields = {}) {
+  const now = Date.now();
+  return {
+    id: uid(),
+    title: '', subtitle: '', authors: [], publisher: '', year: '', isbn: '',
+    description: '', toc: [], tocSource: '', notes: '', wiki: [],
+    cover: '', sources: [], idSource: '', evidence: [],
+    nextSeq: 0, createdAt: now, updatedAt: now,
+    ...fields,
+  };
+}
+
+export async function putBook(book) {
+  const db = await open();
+  book.updatedAt = Date.now();
+  const tx = db.transaction('books', 'readwrite');
+  tx.objectStore('books').put(book);
+  await txDone(tx);
+  return book;
+}
+export async function getBook(id) {
+  const db = await open();
+  return (await wrap(db.transaction('books').objectStore('books').get(id))) || null;
+}
+export async function listBooks() {
+  const db = await open();
+  const books = await wrap(db.transaction('books').objectStore('books').getAll());
+  books.sort((a, b) => b.updatedAt - a.updatedAt);
+  return books;
+}
+export async function findBookByIsbn(isbn) {
+  if (!isbn) return null;
+  const books = await listBooks();
+  return books.find((b) => b.isbn === isbn) || null;
+}
+
+export async function deleteBook(id) {
+  const db = await open();
+  const tx = db.transaction(['books', 'items'], 'readwrite');
+  tx.objectStore('books').delete(id);
+  const idx = tx.objectStore('items').index('bookId');
+  const keys = await wrap(idx.getAllKeys(IDBKeyRange.only(id)));
+  for (const k of keys) tx.objectStore('items').delete(k);
+  await txDone(tx);
+}
+
+// 이미지 추가: seq 는 책마다 저장 순서대로 증가
+export async function addItem(bookId, item) {
+  const db = await open();
+  const tx = db.transaction(['books', 'items'], 'readwrite');
+  const bs = tx.objectStore('books');
+  const book = await wrap(bs.get(bookId));
+  if (!book) { tx.abort(); throw new Error('책을 찾을 수 없어요'); }
+  const seq = book.nextSeq || 0;
+  book.nextSeq = seq + 1;
+  book.updatedAt = Date.now();
+  const rec = { id: uid(), bookId, seq, createdAt: Date.now(), status: 'ok', ...item };
+  bs.put(book);
+  tx.objectStore('items').put(rec);
+  await txDone(tx);
+  return rec;
+}
+
+export async function putItem(item) {
+  const db = await open();
+  const tx = db.transaction('items', 'readwrite');
+  tx.objectStore('items').put(item);
+  await txDone(tx);
+  return item;
+}
+export async function getItem(id) {
+  const db = await open();
+  return (await wrap(db.transaction('items').objectStore('items').get(id))) || null;
+}
+export async function listItems(bookId) {
+  const db = await open();
+  const items = await wrap(db.transaction('items').objectStore('items').index('bookId').getAll(IDBKeyRange.only(bookId)));
+  items.sort((a, b) => a.seq - b.seq);
+  return items;
+}
+export async function countItems(bookId) {
+  const db = await open();
+  return wrap(db.transaction('items').objectStore('items').index('bookId').count(IDBKeyRange.only(bookId)));
+}
+export async function deleteItem(id) {
+  const db = await open();
+  const tx = db.transaction('items', 'readwrite');
+  tx.objectStore('items').delete(id);
+  await txDone(tx);
+}
+
+export async function firstItem(bookId) {
+  const db = await open();
+  return new Promise((res, rej) => {
+    const req = db.transaction('items').objectStore('items').index('bookSeq').openCursor(IDBKeyRange.bound([bookId, 0], [bookId, Infinity]));
+    req.onsuccess = () => res(req.result ? req.result.value : null);
+    req.onerror = () => rej(req.error);
+  });
+}

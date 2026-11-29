@@ -1,0 +1,28 @@
+// 독서 아틀라스 서비스 워커: 앱 파일은 설치 때 저장, 글자 인식 엔진은 처음 쓸 때 저장 → 이후 오프라인에서도 열림
+const VERSION = 'atlas-v1';
+const SHELL = [
+  './', './index.html', './css/app.css', './manifest.webmanifest',
+  './js/app.js', './js/util.js', './js/db.js', './js/ocr.js', './js/imgproc.js', './js/barcode.js', './js/isbn.js',
+  './js/lookup.js', './js/match.js', './js/textproc.js', './js/analysis.js', './js/draw.js', './js/render.js',
+  './fonts/SingleDay.ttf', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
+  './vendor/zxing/zxing.min.js', './vendor/tesseract/tesseract.min.js', './vendor/tesseract/worker.min.js',
+];
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return; // 도서 조회 API 등은 네트워크 그대로
+  // 앱 코드: 네트워크 우선(최신 반영), 실패하면 저장본. 큰 정적 파일(글자 인식 데이터 등): 저장본 우선
+  const heavy = /\/vendor\/|\/fonts\/|\/icons\//.test(url.pathname);
+  if (heavy) {
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then((ch) => ch.put(req, c)); } return r; })));
+  } else {
+    e.respondWith(fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then((ch) => ch.put(req, c)); } return r; }).catch(() => caches.match(req).then((h) => h || caches.match('./index.html'))));
+  }
+});
