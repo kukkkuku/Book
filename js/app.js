@@ -9,6 +9,7 @@ import { COMMANDS, CMD_BY_ID, buildModel } from './analysis.js';
 import { renderAnalysis, renderCoverCard } from './render.js';
 import { parseToc, tocToText, materialsHash } from './textproc.js';
 import { prettyIsbn } from './isbn.js';
+import { exportBookPdf, DEFAULT_COLOR } from './export.js';
 
 const S = {
   book: null, items: [], idx: 0, busy: false,
@@ -521,12 +522,13 @@ async function coverBitmap() {
 const PAGE_KINDS = ['photo', 'page', 'barcode'];
 const pageItems = () => S.items.filter((x) => PAGE_KINDS.includes(x.kind));
 function bookWithPages() { return { ...S.book, pages: pageItems().map((x) => ({ id: x.id, text: (x.meta && x.meta.ocrText) || '' })) }; }
-async function ensurePageOcr() {
-  const need = pageItems().filter((x) => !(x.meta && typeof x.meta.ocrText === 'string'));
+// 사진 목록에서 아직 글자를 읽지 않은 것만 읽어 저장한다 (한 번만)
+async function ocrItems(list, label) {
+  const need = list.filter((x) => PAGE_KINDS.includes(x.kind) && !(x.meta && typeof x.meta.ocrText === 'string'));
   let n = 0;
   for (const it of need) {
     n++;
-    showStatus({ kind: 'busy', title: '사진에서 글자 읽는 중…', sub: `${n} / ${need.length}장 · 찍어 둔 페이지를 분석 자료로 써요` });
+    showStatus({ kind: 'busy', title: '사진에서 글자 읽는 중…', sub: `${n} / ${need.length}장 · ${label}` });
     ocrProgressHook(`${n}/${need.length}장 글자 인식`);
     let text = '';
     try { text = await readTextBlock(await fileToCanvas(it.blob, 2200)); } catch (e) { text = ''; }
@@ -535,6 +537,7 @@ async function ensurePageOcr() {
   }
   return need.length;
 }
+const ensurePageOcr = () => ocrItems(pageItems(), '찍어 둔 페이지를 분석 자료로 써요');
 
 async function runAnalysis(type, { force = false } = {}) {
   if (S.busy) return;
@@ -688,6 +691,8 @@ function openMenu() {
     items.push(menuItem('📝 분석 자료 입력', () => openMaterials()));
     items.push(menuItem('🔄 공개 책 정보 다시 받아오기', () => refreshBookInfo(), { sub: '소개글·목차를 다시 찾아요 (내가 넣은 목차는 지우지 않아요)' }));
     items.push(menuItem('📁 폴더로 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })));
+    items.push(menuItem('🎨 표지 색상 바꾸기', () => openColorSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); await reloadItems(currentItem() && currentItem().id); renderStage(); headerForBook(); })));
+    items.push(menuItem('📄 모은 자료 전체를 PDF로 저장', () => exportSheet(S.book.id), { sub: '책 정보·소개·목차·메모·찍은 페이지 글자·분석 이미지' }));
     if (it && !S.preview) {
       items.push(menuItem('⬇️ 현재 이미지 PNG 다운로드', () => downloadItem(it)));
       items.push(menuItem('📤 사진 앱에 저장 · 공유', () => shareItem(it), { sub: 'iPhone에서는 ‘이미지 저장’을 고르세요' }));
@@ -969,6 +974,110 @@ async function renderLibrary() {
   $('#libBody').replaceChildren(...parts.filter(Boolean));
 }
 
+// ───────────────────────── 표지 색상 ─────────────────────────
+const PALETTE = [
+  ['#2d4a5b', '바다'], ['#1f5c46', '숲'], ['#6b2f3a', '와인'], ['#8a5a1f', '호박'], ['#3b3a73', '남보라'], ['#5b3a6e', '자두'],
+  ['#8c3b2a', '벽돌'], ['#2b2b2b', '먹색'], ['#2f6f73', '청록'], ['#7a6a2c', '올리브'], ['#a14a6a', '장미'], ['#4a5a2e', '이끼'],
+];
+async function applyCoverColor(book, color) {
+  await DB.patchBook(book.id, { color: color || '' });
+  const b = await DB.getBook(book.id);
+  // 앱이 만든 표지 카드는 새 색으로 다시 그린다 (내가 찍은 사진은 그대로 둔다)
+  const cards = (await DB.listItems(book.id)).filter((x) => x.kind === 'cover' && x.meta && x.meta.from === 'generated-card');
+  for (const it of cards) {
+    const c = await renderCoverCard(b);
+    const blob = await canvasToBlob(c, 'image/png');
+    it.blob = blob; it.thumb = await makeThumb(c, 320); it.w = c.width; it.h = c.height; it.mime = blob.type;
+    await DB.putItem(it);
+  }
+  return cards.length;
+}
+function openColorSheet(book, done) {
+  const cur = book.color || '';
+  const finish = async () => { closeSheet(true); if (done) await done(); };
+  const pick = async (color) => {
+    const n = await applyCoverColor(book, color);
+    book.color = color || '';
+    toast(color ? `표지 색을 바꿨어요${n ? ' (색상 표지 카드도 새로 그렸어요)' : ''}` : '표지 색을 원래대로 돌렸어요');
+    await finish();
+  };
+  const custom = el('input', { type: 'color', value: cur || DEFAULT_COLOR, 'aria-label': '직접 색 고르기', class: 'color-custom' });
+  openSheet([
+    el('h2', { text: '표지 색상' }),
+    el('p', { class: 'hint', text: '서재 카드·PDF 표지에 쓰이고, 앱이 만든 색상 표지 카드는 이 색으로 다시 그려요. 내가 찍은 표지 사진은 바뀌지 않아요.' }),
+    el('div', { class: 'palette' }, ...PALETTE.map(([c, name]) => el('button', {
+      class: 'sw' + (c === cur ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': name, title: name, onclick: () => pick(c),
+    }))),
+    el('div', { class: 'row', style: 'margin-top:12px;align-items:center;gap:10px' },
+      el('label', { class: 'custom-wrap' }, '직접 고르기 ', custom),
+      el('button', { class: 'btn', text: '이 색으로', onclick: () => pick(custom.value) })),
+    el('div', { class: 'row', style: 'margin-top:10px' },
+      el('button', { class: 'btn', text: '🖼️ 이 색의 표지 카드 추가', onclick: async () => {
+        closeSheet(true);
+        const b = await DB.getBook(book.id); const col = b.color || DEFAULT_COLOR;
+        if (!b.color) await DB.patchBook(book.id, { color: col });
+        const card = await renderCoverCard(await DB.getBook(book.id));
+        const rec = await saveCanvasItem(book.id, card, { kind: 'cover', mime: 'image/png', meta: { from: 'generated-card' } });
+        if (S.book && S.book.id === book.id) { S.book = await DB.getBook(book.id); await reloadItems(rec.id); renderStage(); }
+        else if (done) await done();
+        toast('색상 표지 카드를 추가했어요');
+      } }),
+      cur ? el('button', { class: 'btn', text: '원래대로', onclick: () => pick('') }) : null),
+  ]);
+}
+
+// ───────────────────────── PDF로 내보내기 ─────────────────────────
+async function exportSheet(bookId) {
+  const book = await DB.getBook(bookId);
+  if (!book) return;
+  const items = await DB.listItems(bookId);
+  const photos = items.filter((x) => PAGE_KINDS.includes(x.kind));
+  const needOcr = photos.filter((x) => !(x.meta && typeof x.meta.ocrText === 'string')).length;
+  const has = (v) => (v && String(v).trim() ? '✓' : '—');
+  openSheet([
+    el('h2', { text: 'PDF로 저장' }),
+    el('p', { class: 'hint', text: `‘${book.title}’에 모은 자료를 한 파일로 묶어요.` }),
+    el('ul', { class: 'pdf-list' },
+      el('li', { text: `${has(book.title)} 책 정보 (제목·저자·출판사·ISBN)` }),
+      el('li', { text: `${has(book.description)} 책 소개 · ${(book.toc || []).length ? '✓' : '—'} 목차 · ${has(book.notes)} 내 메모` }),
+      el('li', { text: `${photos.length ? '✓' : '—'} 찍은 페이지 사진 ${photos.length}장${needOcr ? ` (글자를 아직 안 읽은 ${needOcr}장은 같이 읽어 담아요)` : ''}` }),
+      el('li', { text: `이미지 전체 ${items.length}장 (표지·분석 포함)` })),
+    el('div', { class: 'row', style: 'margin-top:14px' },
+      el('button', { class: 'btn accent', id: 'pdfGo', text: 'PDF 만들기', onclick: () => runExport(book.id) }),
+      el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+  ]);
+}
+async function runExport(bookId) {
+  if (S.busy) return;
+  closeSheet(true); setBusy(true);
+  try {
+    const book = await DB.getBook(bookId);
+    let items = await DB.listItems(bookId);
+    await ocrItems(items, 'PDF에 글자도 함께 담아요');
+    items = await DB.listItems(bookId);
+    const res = await exportBookPdf(book, items, (t) => showStatus({ kind: 'busy', title: 'PDF 만드는 중…', sub: t }));
+    hideStatus();
+    const name = `${safeFileName(book.title || 'book')}-독서정리.pdf`;
+    const url = URL.createObjectURL(res.blob); libUrls.push(url);
+    const file = new File([res.blob], name, { type: 'application/pdf' });
+    const mb = (res.blob.size / 1048576).toFixed(1);
+    openSheet([
+      el('h2', { text: 'PDF가 준비됐어요' }),
+      el('p', { class: 'hint', text: `${res.pages}쪽 · ${mb}MB (정리 ${res.infoPages}쪽 + 이미지 ${res.pages - res.infoPages}장)${res.skipped ? ` · 읽지 못한 이미지 ${res.skipped}장 제외` : ''}` }),
+      el('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' },
+        el('a', { class: 'btn accent', id: 'pdfDl', href: url, download: name, text: '📥 PDF 내려받기' }),
+        el('button', { class: 'btn', id: 'pdfShare', text: '📤 파일 앱·공유', onclick: async () => {
+          try {
+            if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: book.title });
+            else toast('이 브라우저는 공유를 지원하지 않아요. ‘PDF 내려받기’를 눌러 주세요');
+          } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
+        } }),
+        el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+    ]);
+    window.__lastPdf = { name, size: res.blob.size, pages: res.pages, blob: res.blob };
+  } catch (e) { showStatus({ kind: 'err', title: 'PDF를 만들지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
+}
+
 async function bookCard(b) {
   const [cnt, first] = await Promise.all([DB.countItems(b.id), DB.firstItem(b.id)]);
   const th = el('div', { class: 'th' }, '📕');
@@ -978,11 +1087,13 @@ async function bookCard(b) {
     const img = el('img', { src: u, alt: '' }); img.onerror = () => img.remove();
     th.replaceChildren(img);
   }
-  return el('li', { class: 'book-card', 'data-book': b.id },
+  const li = el('li', { class: 'book-card' + (b.color ? ' colored' : ''), 'data-book': b.id },
     el('button', { class: 'hit', 'aria-label': b.title, onclick: () => openBookFromLibrary(b.id) }),
     th,
     el('div', {}, el('small', { text: `${fmtDate(b.createdAt)} 추가${(b.authors || [])[0] ? ' · ' + b.authors[0] : ''}` }), el('h3', { text: b.title }), el('span', { class: 'cnt', text: `이미지 ${cnt}장` })),
     el('button', { class: 'more', 'aria-label': `${b.title} 더 보기`, onclick: (e) => { e.stopPropagation(); bookCardMenu(b); }, text: '⋯' }));
+  if (b.color) li.style.setProperty('--bc', b.color);
+  return li;
 }
 
 function enterFolder(id) { S.openFolder = id; setHashFolder(id); renderLibrary(); $('#libBody').scrollTop = 0; }
@@ -1025,6 +1136,8 @@ function bookCardMenu(b) {
   openSheet([
     el('h2', { text: b.title }),
     menuItem('📁 폴더로 이동', () => moveSheet(b)),
+    menuItem('🎨 표지 색상 바꾸기', () => openColorSheet(b, () => renderLibrary())),
+    menuItem('📄 모은 자료 전체를 PDF로 저장', () => exportSheet(b.id)),
     menuItem('🗑️ 서재에서 지우기', async () => { if (!confirm(`‘${b.title}’과(와) 저장한 이미지를 모두 삭제할까요?`)) return; await DB.deleteBook(b.id); renderLibrary(); }, { danger: true }),
   ]);
 }

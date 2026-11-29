@@ -464,6 +464,10 @@ function renderMindmap(m) {
 }
 
 // ─────────────────────────── 표지 카드 (표지 사진이 없을 때) ───────────────────────────
+function mixHex(hex, to, t) {
+  const a = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), b = [1, 3, 5].map((i) => parseInt(to.slice(i, i + 2), 16));
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`;
+}
 export async function renderCoverCard(book) {
   await ensureFonts();
   const w = 900, h = 1200;
@@ -472,7 +476,8 @@ export async function renderCoverCard(book) {
   const hues = [[210, 45], [160, 30], [20, 35], [280, 30], [340, 30]];
   const [hh] = hues[Math.floor(r() * hues.length)];
   const g = ctx.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, `hsl(${hh},45%,26%)`); g.addColorStop(1, `hsl(${hh + 24},50%,14%)`);
+  if (/^#[0-9a-f]{6}$/i.test(book.color || '')) { g.addColorStop(0, mixHex(book.color, '#ffffff', 0.04)); g.addColorStop(1, mixHex(book.color, '#000000', 0.5)); }
+  else { g.addColorStop(0, `hsl(${hh},45%,26%)`); g.addColorStop(1, `hsl(${hh + 24},50%,14%)`); }
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 3; rr(ctx, 40, 40, w - 80, h - 80, 20); ctx.stroke();
   const t = fitText(ctx, book.title || '제목 없음', { maxW: w - 200, maxH: 520, size: 100, min: 44, weight: 800, lh: 1.2, maxLines: 6 });

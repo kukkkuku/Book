@@ -287,3 +287,14 @@ button.empty-card { display: block; width: 100%; font: inherit; color: var(--ink
 button.empty-card:active { background: #f4efde; }
 .pill-add { display: inline-block; margin-top: 14px; background: var(--forest); color: #fff; font-weight: 800; padding: 10px 20px; border-radius: 16px; }
 #analyzeMenu .menu-note { font-size: 12.5px; color: #efd596; padding: 8px 14px 6px; line-height: 1.4; }
+
+/* 표지 색상 · PDF */
+.palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 4px; }
+.palette .sw { aspect-ratio: 1; border-radius: 14px; border: 3px solid transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); min-height: 44px; }
+.palette .sw.on { border-color: var(--ink); }
+.custom-wrap { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+.color-custom { width: 52px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: none; }
+.pdf-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7; color: var(--ink); }
+#sheet a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.book-card.colored { border-left: 6px solid var(--bc); }
+.book-card.colored .th { background: var(--bc); }

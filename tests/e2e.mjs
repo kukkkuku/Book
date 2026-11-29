@@ -470,6 +470,50 @@ await page.waitForSelector('#folderGrid');
 ok('폴더를 지워도 책은 지워지지 않고 첫 화면으로 나온다', (await page.locator('.book-card', { hasText: '사피엔스' }).count()) === 1 && (await page.locator('.folder-tile[data-folder]').count()) === 0);
 await shot('21-after-folder-delete');
 
+
+// ── 표지 색상 변경 ──
+await page.locator('.book-card', { hasText: '사피엔스' }).locator('.more').click();
+await page.click('#sheet >> text=표지 색상 바꾸기');
+await page.waitForSelector('#sheet .palette .sw');
+await page.click('#sheet .palette .sw[data-color="#6b2f3a"]');
+await page.waitForFunction(() => { const c = document.querySelector('.book-card.colored'); return c && getComputedStyle(c).getPropertyValue('--bc').trim() === '#6b2f3a'; });
+ok('표지 색을 바꾸면 서재 카드에 그 색이 입혀진다', true);
+const savedColor = await page.evaluate(async () => (await window.__atlas.DB.listBooks()).find((b) => /사피엔스/.test(b.title)).color);
+ok('표지 색은 책에 저장된다', savedColor === '#6b2f3a', savedColor);
+await shot('22-library-colored');
+await page.reload(); await page.waitForSelector('.book-card');
+ok('새로고침 뒤에도 표지 색이 남아 있다', (await page.locator('.book-card.colored').count()) === 1);
+// 색상 카드 추가 → 책 화면에서 보이고, 색을 바꾸면 카드가 다시 그려진다
+await page.locator('.book-card', { hasText: '사피엔스' }).locator('.hit').click();
+await page.waitForSelector('#stage img, #stage canvas', { timeout: 8000 }).catch(() => {});
+await page.click('#btnMenu');
+await page.click('#sheet >> text=표지 색상 바꾸기');
+await page.click('#sheet >> text=표지 카드 추가');
+await page.evaluate(async () => { for (let k = 0; k < 60; k++) { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); if ((await window.__atlas.DB.listItems(b.id)).some((i) => i.meta && i.meta.from === 'generated-card')) return; await new Promise((r) => setTimeout(r, 200)); } });
+const before = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await window.__atlas.DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card'); return it.blob.size; });
+await page.click('#btnMenu');
+await page.click('#sheet >> text=표지 색상 바꾸기');
+await page.click('#sheet .palette .sw[data-color="#1f5c46"]');
+await page.waitForTimeout(1200);
+const after = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await window.__atlas.DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card'); return it.blob.size; });
+ok('색상 표지 카드는 색을 바꾸면 다시 그려진다', before !== after, `${before} → ${after}`);
+await shot('23-book-colored-card');
+
+// ── PDF 내보내기 ──
+await page.click('#btnMenu');
+await page.click('#sheet >> text=PDF로 저장');
+await page.click('#pdfGo');
+await page.waitForSelector('#pdfDl', { timeout: 120000 });
+const pdfInfo = await page.evaluate(async () => {
+  const p = window.__lastPdf; const buf = new Uint8Array(await p.blob.arrayBuffer());
+  let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return { name: p.name, size: p.size, pages: p.pages, b64: btoa(bin), dl: document.querySelector('#pdfDl').getAttribute('download') };
+});
+fs.writeFileSync(path.join(OUT, 'book.pdf'), Buffer.from(pdfInfo.b64, 'base64'));
+ok('PDF가 만들어지고 파일 이름이 책 제목을 따른다', pdfInfo.size > 20000 && /사피엔스.*독서정리\.pdf$/.test(pdfInfo.dl), `${pdfInfo.dl} ${pdfInfo.pages}쪽 ${pdfInfo.size}B`);
+await shot('24-pdf-ready');
+await page.click('#sheet >> text=닫기');
+
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');
 const failed = results.filter((r) => !r.pass);
