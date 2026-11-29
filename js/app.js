@@ -608,6 +608,30 @@ function openMaterials(forType) {
   ]);
 }
 
+// ───────────────────────── 분석하기 드롭다운 ─────────────────────────
+function closeAnalyzeMenu() {
+  $('#analyzeMenu').hidden = true; $('#menuBack').hidden = true;
+  $('#actAnalyze').setAttribute('aria-expanded', 'false');
+}
+function toggleAnalyzeMenu() {
+  if (!S.book) return toast('먼저 책을 보관해 주세요');
+  const menu = $('#analyzeMenu');
+  if (!menu.hidden) return closeAnalyzeMenu();
+  const done = new Set(S.items.filter((x) => x.kind === 'analysis' && x.materialHash === x.analysisType + ':' + materialsHash({ ...S.book })).map((x) => x.analysisType));
+  menu.replaceChildren(
+    ...COMMANDS.map((c) => el('button', { role: 'menuitem', 'data-cmd': c.id, onclick: () => { closeAnalyzeMenu(); runAnalysis(c.id); } },
+      el('span', {}, el('b', { text: c.name }), el('small', { text: c.cmd })),
+      done.has(c.id) ? el('em', { text: '✓ 만들어 둠' }) : null)),
+    el('hr'),
+    el('button', { role: 'menuitem', 'data-cmd': 'materials', onclick: () => { closeAnalyzeMenu(); openMaterials(); } }, el('span', {}, el('b', { text: '자료 입력' }), el('small', { text: '목차 · 소개 · 메모를 넣어 분석 재료 늘리기' }))),
+  );
+  const r = $('#actAnalyze').getBoundingClientRect();
+  menu.style.bottom = `${window.innerHeight - r.top + 8}px`;
+  menu.style.right = `${Math.max(10, window.innerWidth - r.right)}px`;
+  menu.hidden = false; $('#menuBack').hidden = false;
+  $('#actAnalyze').setAttribute('aria-expanded', 'true');
+}
+
 // ───────────────────────── 메뉴 ─────────────────────────
 function menuItem(label, onclick, { danger = false, sub = '' } = {}) {
   return el('button', { class: 'menu-item' + (danger ? ' danger' : ''), onclick: () => { closeSheet(true); onclick(); } }, el('span', {}, label, sub ? el('small', { text: sub }) : null));
@@ -976,7 +1000,7 @@ function startCapture() {
 async function leaveBook() {
   if (S.busy) return;
   if (S.preview) { try { URL.revokeObjectURL(S.preview.url); } catch (e) { /* 무시 */ } S.preview = null; }
-  hideStatus(); closeSheet(true); closeZoom();
+  hideStatus(); closeSheet(true); closeZoom(); closeAnalyzeMenu();
   S.book = null; S.items = []; S.idx = 0;
   await renderLibrary();
   showView('library');
@@ -1078,7 +1102,6 @@ function bindZoom() {
   $('#zOut').onclick = () => { const r = st.getBoundingClientRect(); zZoomAt(1 / 1.5, r.width / 2, r.height / 2); };
   $('#zReset').onclick = zFit;
   $('#zPrev').onclick = () => zoomNav(-1); $('#zNext').onclick = () => zoomNav(1);
-  $('#zShot').onclick = () => $('#inPage').click();
   $('#zAlbum').onclick = () => $('#inAdd').click();
   $('#zoomDl').onclick = () => { const it = currentItem(); if (it) downloadItem(it); };
   window.addEventListener('resize', () => { if (Z.open) zFit(); });
@@ -1112,7 +1135,6 @@ function bindInputs() {
   pick('#inCover', (f) => runRecognition(f, 'cover'));
   pick('#inBarcode', (f) => runRecognition(f, 'barcode'));
   pick('#inPick', (f) => runRecognition(f, 'pick'));
-  pick('#inPage', (f) => addPhotos(f, 'page'));
   pick('#inAdd', (f) => addPhotos(f, 'photo'));
   pick('#inReplace', (f) => replaceCurrent(f[0]));
   pick('#inText', (f) => ocrTextPhoto(f[0]));
@@ -1120,9 +1142,9 @@ function bindInputs() {
   $('#actBarcode').onclick = () => { setMode('barcode'); $('#inBarcode').click(); };
   $('#actPick').onclick = () => { setMode('pick'); $('#inPick').click(); };
   $('#manualBtn').onclick = () => openManual({});
-  $('#actPage').onclick = () => $('#inPage').click();
   $('#actAdd').onclick = () => $('#inAdd').click();
-  $('#actMaterials').onclick = () => openMaterials();
+  $('#actAnalyze').onclick = () => toggleAnalyzeMenu();
+  $('#menuBack').onclick = () => closeAnalyzeMenu();
   $$('.fab-btn').forEach((b) => { b.onclick = () => runAnalysis(b.dataset.cmd); });
   $('#btnSettings').onclick = openSettings;
   $('#btnBack').onclick = leaveBook;

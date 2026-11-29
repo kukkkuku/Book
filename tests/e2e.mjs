@@ -121,6 +121,16 @@ for (const t of types.filter((x) => x !== 'chaptermap')) {
   await shot('06-' + t);
   ok(`/${t} 분석 이미지가 생성·보관됨`, await page.locator(`.fab-btn[data-cmd="${t}"].on`).count() === 1);
 }
+// 아래 버튼은 사진 추가 / 분석하기 두 개, 분석하기를 누르면 목록이 펼쳐진다
+ok('책 화면 아래 버튼은 사진 추가·분석하기 두 개뿐이다', (await page.locator('#rowBook .act:visible').count()) === 2 && /사진 추가/.test(await page.locator('#actAdd').innerText()) && /분석하기/.test(await page.locator('#actAnalyze').innerText()));
+await page.click('#actAnalyze');
+await page.waitForSelector('#analyzeMenu:not([hidden])');
+await page.waitForTimeout(350); await shot('06b-analyze-menu');
+const menuTxt = await page.locator('#analyzeMenu').innerText();
+ok('분석하기 목록: 5가지 분석 + 자료 입력, 이미 만든 분석은 표시', ['핵심 주제', '장별 지도', '비주얼 노트', '사고 모델', '손글씨 지도', '자료 입력'].every((t) => menuTxt.includes(t)) && (menuTxt.match(/만들어 둠/g) || []).length === 5, menuTxt.replace(/\n/g, ' ').slice(0, 120));
+await page.click('#analyzeMenu [data-cmd="themes"]');
+await page.waitForFunction(() => document.querySelector('#analyzeMenu').hidden && /이미 보관된 분석이에요/.test(document.querySelector('#status').innerText), null, { timeout: 20000 });
+ok('목록에서 이미 만든 분석을 고르면 그 이미지로 이동한다', await page.locator('.fab-btn[data-cmd="themes"].on').count() === 1);
 ok('손글씨 글꼴(Single Day)이 실제로 불러와져 그림에 쓰인다', await page.evaluate(() => document.fonts.check('40px "Single Day"') && [...document.fonts].some((f) => f.family.includes('Single Day') && f.status === 'loaded')));
 const pager1 = await page.locator('#pagerText').innerText();
 console.log('   pager:', pager1);
@@ -240,12 +250,12 @@ ok('서재: 표지 썸네일·제목·이미지 수가 보이는 책 목록', ro
 
 // ───── 사피엔스 열어서 페이지 찍기 / 사진 추가(여러 장) / 분석 추가 ─────
 await openBook('사피엔스');
-await page.setInputFiles('#inPage', fx('barFull.jpg'));
+await page.setInputFiles('#inAdd', fx('barFull.jpg'));
 await waitStatus(/보관 완료/); await idle();
 await page.setInputFiles('#inAdd', [fx('coverHabits.jpg'), fx('barCropRot.jpg')]);
 await waitStatus(/보관 완료/); await idle();
 // 자료 입력 → 자료가 바뀌었으니 같은 분석도 새 이미지로 만들어 이어서 보관
-await page.click('#actMaterials');
+await page.click('#actAnalyze'); await page.click('#analyzeMenu [data-cmd="materials"]');
 await page.waitForSelector('textarea[aria-label="내 메모와 본문"]');
 await page.fill('textarea[aria-label="내 메모와 본문"]', '인류는 이야기를 믿는 힘으로 협력했다. 농업은 풍요와 노동의 굴레를 함께 가져왔다. 과학은 무지를 인정하는 데서 시작했다.');
 await page.click('#sheet .btn.accent');
@@ -294,7 +304,6 @@ await page.waitForFunction((n) => window.__atlas.S.items.length === n + 1 && !do
 const zi = await page.evaluate(() => ({ open: !document.querySelector('#zoom').hidden, info: document.querySelector('#zoomInfo').textContent, kind: window.__atlas.S.items[window.__atlas.S.idx].kind, last: window.__atlas.S.idx === window.__atlas.S.items.length - 1, shown: document.querySelector('#zoomImg').naturalWidth > 0 }));
 ok('확대 보기에서 바로 사진 추가: 열린 채로 방금 추가한 사진이 보인다', zi.open && zi.kind === 'photo' && zi.last && zi.shown && /추가한 사진/.test(zi.info), JSON.stringify(zi));
 await shot('16b-zoom-added');
-await page.click('#zShot', { trial: true });
 await page.click('#zoomClose');
 order1.push('photo');
 

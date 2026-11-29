@@ -251,3 +251,14 @@ body.busy .act, body.busy .fab-btn, body.busy .btn-main { pointer-events: none; 
 #zoomAdd { display: flex; gap: 8px; padding: 8px 12px 0; }
 #zoomAdd button { flex: 1; height: 46px; border-radius: 16px; background: #efd596; color: #2a2310; font-weight: 800; font-size: 15px; }
 #zoomAdd button:active { filter: brightness(.92); }
+
+/* 분석하기 드롭다운 */
+#menuBack { position: fixed; inset: 0; z-index: 44; background: transparent; }
+#analyzeMenu { position: fixed; z-index: 45; width: min(320px, calc(100vw - 20px)); background: #25261f; color: #ebe7da; border-radius: 20px; box-shadow: inset 0 0 0 1.5px #4a4b44, 0 14px 40px rgba(0,0,0,.55); padding: 6px; animation: up .16s ease-out; }
+#analyzeMenu button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 11px 14px; border-radius: 14px; color: inherit; min-height: 52px; }
+#analyzeMenu button:active { background: rgba(255,255,255,.1); }
+#analyzeMenu b { display: block; font-size: 16px; font-weight: 800; }
+#analyzeMenu small { display: block; font-size: 11.5px; color: #cfc6a8; font-family: ui-monospace, Menlo, monospace; margin-top: 1px; }
+#analyzeMenu button[data-cmd="materials"] small { font-family: inherit; }
+#analyzeMenu em { font-style: normal; font-size: 12px; font-weight: 800; color: #1d1d22; background: #efd596; padding: 3px 9px; border-radius: 10px; white-space: nowrap; }
+#analyzeMenu hr { border: 0; border-top: 1px solid #3a3b36; margin: 4px 8px; }
