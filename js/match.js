@@ -141,3 +141,6 @@ export function decide(cands, ocr, isbnsSeen = []) {
   }
   return { status, reason, ranked: scored, top };
 }
+
+// 표지와 조금이라도 관련 있는 후보만 보여 준다(제목 일치·저자·출판사·ISBN 중 하나라도 근거가 있어야 함)
+export const plausible = (ev) => !!(ev.isbn || ev.author || ev.publisher || ev.mainCov >= 0.5);

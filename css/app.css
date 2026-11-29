@@ -281,3 +281,8 @@ body.busy .act, body.busy .fab-btn, body.busy .btn-main { pointer-events: none; 
 #zoomCtl button { min-width: 44px; height: 40px; padding: 0 12px; border-radius: 20px; background: rgba(20,20,18,.78); color: #ebe7da; box-shadow: inset 0 0 0 1.5px #4a4b44; font-size: 18px; font-weight: 800; }
 #zoomCtl button#zReset { font-size: 13px; }
 #zoomCtl button:active { background: rgba(60,60,52,.9); }
+
+/* 비어 있는 영역도 책 추가 버튼 */
+button.empty-card { display: block; width: 100%; font: inherit; color: var(--ink2); }
+button.empty-card:active { background: #f4efde; }
+.pill-add { display: inline-block; margin-top: 14px; background: var(--forest); color: #fff; font-weight: 800; padding: 10px 20px; border-radius: 16px; }

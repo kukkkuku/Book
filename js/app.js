@@ -4,7 +4,7 @@ import * as DB from './db.js';
 import { readCover, readTextBlock, warmUpOcr, setOcrProgress } from './ocr.js';
 import { scanIsbn, scanBars } from './barcode.js';
 import { lookupByIsbn, searchCandidates, wikiSearch, parseIsbnInput, mergeAll } from './lookup.js';
-import { decide, evidenceChips, norm } from './match.js';
+import { decide, evidenceChips, norm, plausible } from './match.js';
 import { COMMANDS, CMD_BY_ID, buildModel } from './analysis.js';
 import { renderAnalysis, renderCoverCard } from './render.js';
 import { parseToc, tocToText, materialsHash } from './textproc.js';
@@ -349,7 +349,7 @@ async function runRecognition(files, mode) {
 
     if (!titleGuess && !isbn) {
       rec.outcome = 'nothing';
-      showStatus({ kind: 'err', title: '제목이나 ISBN을 읽지 못했어요', sub: '아래에서 ISBN이나 제목을 직접 검색할 수 있어요', actions: [{ label: '직접 검색', main: true, fn: () => openManual({ ctx: sCtx }) }, { label: '다시 찍기', fn: () => { S.preview = null; renderStage(); hideStatus(); } }] });
+      showStatus({ kind: 'err', title: '제목이나 ISBN을 읽지 못했어요', sub: '아래에서 ISBN이나 제목을 직접 검색할 수 있어요', actions: [{ label: '직접 검색', main: true, fn: () => openManual({ ctx: sCtx }) }, { label: '다시 찍기', fn: () => retake() }] });
       setHeader({ title: '독서 아틀라스', sub: '책을 찾지 못했어요' });
       setBusy(false);
       return openManual({ ctx: sCtx });
@@ -425,12 +425,27 @@ function candRow(c, { onPick, ev, pick = '선택' }) {
     ));
 }
 
+// 사진이 잘못 찍혔거나 못 읽었을 때: 지금 사진을 버리고 같은 방식으로 바로 다시 찍는다
+function retake() {
+  if (S.busy) return;
+  closeSheet(true); hideStatus();
+  if (S.preview) { try { URL.revokeObjectURL(S.preview.url); } catch (e) { /* 무시 */ } S.preview = null; }
+  S.book = null; S.items = []; S.idx = 0;
+  headerForBook(); renderStage();
+  const input = { cover: '#inCover', barcode: '#inBarcode', pick: '#inPick' }[S.mode] || '#inCover';
+  $(input).click();
+}
+const retakeBtn = () => el('button', { class: 'btn accent block', id: 'retakeBtn', style: 'margin-top:12px', onclick: () => retake(), text: '📷 다시 찍기' });
+
 function openCandidates(dec, sCtx, errors) {
   return new Promise((resolve) => {
+    const shown = dec.ranked.filter((r) => plausible(r.ev)).slice(0, 6);
+    const read = sCtx.ocrTitle ? `표지에서 읽은 글자: ‘${sCtx.ocrTitle}’` : '';
     openSheet([
-      el('h2', { text: '이 책이 맞나요?' }),
-      el('p', { class: 'hint', text: `${dec.reason}. 표지 글자와 가장 잘 맞는 순서로 보여 드려요. 맞는 책을 직접 골라 주세요.` }),
-      el('div', { class: 'list' }, dec.ranked.slice(0, 6).map((r) => candRow(r.cand, {
+      el('h2', { text: shown.length ? '이 책이 맞나요?' : '표지 제목을 확신하지 못했어요' }),
+      el('p', { class: 'hint', text: shown.length ? `${dec.reason}. 표지 글자와 가장 잘 맞는 순서로 보여 드려요. 맞는 책을 직접 골라 주세요.` : '표지 글자와 맞는 책을 찾지 못했어요. 표지가 정면으로 크게 나오게 다시 찍거나, 직접 검색해 주세요.' }),
+      read ? el('p', { class: 'hint', style: 'margin-top:-4px', text: read }) : null,
+      shown.length ? el('div', { class: 'list' }, shown.map((r) => candRow(r.cand, {
         ev: r.ev,
         onPick: async (c) => {
           closeSheet(true);
@@ -438,9 +453,10 @@ function openCandidates(dec, sCtx, errors) {
           try { await createBookFrom(c, { ...sCtx, idSource: '직접 선택', evidence: evidenceChips(r.ev).filter((x) => x.ok).map((x) => x.text) }); } finally { setBusy(false); }
           resolve(c);
         },
-      }))),
+      }))) : null,
       errSummary(errors) ? el('div', { class: 'note warn', text: errSummary(errors) }) : null,
-      el('button', { class: 'btn sub block', style: 'margin-top:12px', onclick: () => { closeSheet(true); openManual({ ctx: sCtx, query: sCtx.ocrTitle }); resolve(null); }, text: '여기에 없어요 · 직접 검색' }),
+      retakeBtn(),
+      el('button', { class: 'btn sub block', style: 'margin-top:8px', onclick: () => { closeSheet(true); openManual({ ctx: sCtx, query: sCtx.ocrTitle }); resolve(null); }, text: shown.length ? '여기에 없어요 · 직접 검색' : '직접 검색' }),
     ], { onClose: () => resolve(null) });
   });
 }
@@ -489,6 +505,7 @@ function openManual({ ctx = {}, query = '', isbn = '', note = '' } = {}) {
     el('p', { class: 'hint', text: 'ISBN 숫자나 책 제목으로 찾아요. 같은 화면에서 바로 책을 골라 보관할 수 있어요.' }),
     el('div', { class: 'row' }, input, el('button', { class: 'btn accent', style: 'flex:none', onclick: run, text: '검색' })),
     msg, list,
+    S.preview ? retakeBtn() : null,
   ]);
   if (isbn || query) setTimeout(run, 30);
 }
@@ -917,8 +934,8 @@ async function renderLibrary() {
 
   if (!shown.length) {
     parts.push(active
-      ? el('div', { class: 'empty-card', id: 'folderEmpty' }, svgEl(folderSvg(active.id, 0).replace('<svg ', '<svg style="width:96px;height:96px;display:block;margin:0 auto 4px" ')), el('b', { text: '이 폴더는 비어 있어요' }), '「책 추가」로 바로 넣거나, 서재 첫 화면에서 책 카드의 ⋯ 메뉴로 옮겨 담아요.')
-      : (!books.length ? el('div', { class: 'empty-card' }, el('div', { class: 'big', text: '📚' }), el('b', { text: '아직 책이 없어요' }), '오른쪽 위 「책 추가」를 눌러 표지나 뒷면 바코드를 찍어 보세요.') : ''));
+      ? el('button', { class: 'empty-card', id: 'folderEmpty', onclick: () => startCapture() }, svgEl(folderSvg(active.id, 0).replace('<svg ', '<svg style="width:96px;height:96px;display:block;margin:0 auto 4px" ')), el('b', { text: '이 폴더는 비어 있어요' }), '여기를 눌러 책을 바로 추가하거나, 서재 첫 화면에서 책 카드의 ⋯ 메뉴로 옮겨 담아요.', el('span', { class: 'pill-add', text: '＋ 책 추가' }))
+      : (!books.length ? el('button', { class: 'empty-card', id: 'emptyAdd', onclick: () => startCapture() }, el('div', { class: 'big', text: '📚' }), el('b', { text: '아직 책이 없어요' }), '여기를 눌러 표지나 뒷면 바코드를 찍어 보세요.', el('span', { class: 'pill-add', text: '＋ 책 추가' })) : ''));
   } else {
     const ul = el('ul', { class: 'book-list', id: 'bookList' });
     for (const b of shown) ul.append(await bookCard(b));

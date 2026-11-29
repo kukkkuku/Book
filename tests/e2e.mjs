@@ -76,6 +76,11 @@ await page.goto(BASE + '/index.html');
 await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
 await shot('01-library-empty');
 ok('서재 첫 화면: 책 추가 버튼 · 오른쪽 설정 버튼 · 새 폴더', await page.locator('#btnAddBook').isVisible() && await page.locator('#btnSettings').isVisible() && await page.locator('#folderNew').isVisible());
+// 책이 없을 때의 빈 영역도 책 추가 버튼이다
+await page.click('#emptyAdd');
+await page.waitForSelector('#bookView:not([hidden])');
+ok('서재가 비어 있을 때 "아직 책이 없어요" 영역을 눌러도 촬영 화면으로 넘어간다', /표지에서 책 제목을 읽어요/.test(await page.locator('#bookTitle').innerText()));
+await page.click('#btnBack'); await page.waitForSelector('#library:not([hidden])');
 await page.click('#btnAddBook');
 await page.waitForSelector('#bookView:not([hidden])');
 await shot('01b-capture');
@@ -213,6 +218,26 @@ await page.waitForSelector('#sheet .cand');
 ok('직접 입력한 ISBN으로 책 정보를 찾는다', /Atomic Habits/.test(await page.locator('#sheet .cand').first().innerText()));
 await page.locator('#sheet .cand').first().click();
 await waitStatus(/이미 보관한 책이에요|보관 완료/); await idle();
+
+// ───── 다시 찍기: 못 읽은 사진은 같은 방식으로 바로 다시 찍을 수 있다 ─────
+await newBook();
+await page.setInputFiles('#inCover', fx('blank.jpg'));
+await page.waitForSelector('#sheet:not([hidden])', { timeout: 120000 });
+await idle();
+ok('못 읽은 사진의 직접 검색 시트에 다시 찍기 버튼이 있다', await page.locator('#sheet #retakeBtn').isVisible());
+const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#sheet #retakeBtn')]);
+const afterRetake = await page.evaluate(() => ({ preview: !!window.__atlas.S.preview, sheet: !document.querySelector('#sheet').hidden, title: document.querySelector('#bookTitle').innerText }));
+ok('다시 찍기: 이전 사진을 비우고 같은 방식(표지 찍기)의 카메라를 바로 연다', fc && !afterRetake.preview && !afterRetake.sheet && /표지에서 책 제목을 읽어요/.test(afterRetake.title), JSON.stringify(afterRetake));
+// 다시 찍은 사진으로 이어서 인식된다
+await fc.setFiles(fx('coverHabits.jpg'));
+await waitStatus(/이미 보관한 책이에요|보관 완료/); await idle();
+ok('다시 찍은 사진으로 이어서 인식·보관된다', /Atomic Habits/.test(await page.locator('#bookTitle').innerText()));
+// 표지와 상관없는 후보는 목록에서 뺀다
+const plaus = await page.evaluate(async () => {
+  const { plausible } = await import('/js/match.js');
+  return { junk: plausible({ isbn: false, author: false, publisher: false, mainCov: 0.2 }), ok1: plausible({ isbn: false, author: true, publisher: false, mainCov: 0.1 }), ok2: plausible({ isbn: false, author: false, publisher: false, mainCov: 0.8 }) };
+});
+ok('표지와 근거가 전혀 없는 후보(예: 엉뚱한 외국어 책)는 후보 목록에서 제외한다', !plaus.junk && plaus.ok1 && plaus.ok2, JSON.stringify(plaus));
 
 // ───── 책 4: 작은 영문 부제만 일치 → 자동 확정 금지 ─────
 await newBook();
