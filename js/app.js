@@ -730,7 +730,7 @@ async function openSettings() {
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => false) : false;
   const box = el('div', {},
     ...field('카카오 도서 검색 REST API 키 (국내 책 · 추천)', 'kakao', '32자리 영문·숫자', '카카오 로그인 → 앱 만들기 → 앱 키 → REST API 키를 복사해 붙여넣어요.', 'https://developers.kakao.com/console/app', '카카오 개발자 콘솔 열기'),
-    ...field('국립중앙도서관 ISBN 서지정보 인증키 (국내 책 · 목차·소개 포함)', 'nl', '인증키', '회원가입 후 OpenAPI 인증키를 신청해요.', 'https://www.nl.go.kr/seoji/contents/S80100000000.do', '신청 안내 열기'),
+    ...field('국립중앙도서관 ISBN 서지정보 인증키 (국내 책 · 목차·소개 포함)', 'nl', '인증키', '국립중앙도서관 회원가입 → Open API 인증키 신청 → 담당자 승인(시간이 걸릴 수 있어요) 순서예요.', 'https://www.nl.go.kr/NL/contents/N31101010000.do', 'Open API 이용안내 열기'),
     ...field('Google Books API 키 (선택)', 'google', 'AIza…', '없어도 되지만 공용 한도(429)에 걸리면 조회가 막혀요.', 'https://console.cloud.google.com/apis/library/books.googleapis.com', 'API 키 만들기'),
   );
   openSheet([
@@ -787,6 +787,8 @@ async function addPhotos(files, kind) {
     }
     await reloadItems(lastId); renderStage();
     showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 4500 });
+    // 확대 보기에서 추가했다면 방금 추가한 사진을 그 자리에서 바로 보여 준다
+    if (Z.open) { zoomRefresh(); toast(`보관 완료 · 사진 ${files.length}장을 추가했어요`, 3200); }
   } catch (e) { showStatus({ kind: 'err', title: '사진을 저장하지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
 }
 
@@ -1021,6 +1023,13 @@ function zoomNav(d) {
   if (!url) { closeZoom(); return; }
   img.onload = zFit; img.src = url; zoomInfo();
 }
+// 현재 항목으로 확대 보기를 다시 그린다 (사진 추가·교체 뒤)
+function zoomRefresh() {
+  const url = urlFor(currentItem());
+  if (!url) { closeZoom(); return; }
+  const img = $('#zoomImg');
+  img.onload = zFit; img.src = url; zoomInfo();
+}
 function closeZoom() { Z.open = false; $('#zoom').hidden = true; }
 
 function bindZoom() {
@@ -1069,6 +1078,8 @@ function bindZoom() {
   $('#zOut').onclick = () => { const r = st.getBoundingClientRect(); zZoomAt(1 / 1.5, r.width / 2, r.height / 2); };
   $('#zReset').onclick = zFit;
   $('#zPrev').onclick = () => zoomNav(-1); $('#zNext').onclick = () => zoomNav(1);
+  $('#zShot').onclick = () => $('#inPage').click();
+  $('#zAlbum').onclick = () => $('#inAdd').click();
   $('#zoomDl').onclick = () => { const it = currentItem(); if (it) downloadItem(it); };
   window.addEventListener('resize', () => { if (Z.open) zFit(); });
 }

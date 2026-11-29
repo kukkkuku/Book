@@ -245,3 +245,9 @@ body.busy .act, body.busy .fab-btn, body.busy .btn-main { pointer-events: none; 
 #bookView .zoom-btn { right: 118px; }
 #bookView .zoom-btn.left { right: auto; left: 10px; }
 #bookView #manualBtn { margin-top: 16px; color: var(--gold); font-weight: 700; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; padding: 8px; }
+
+/* 확대 보기 아래: 사진 추가 */
+#zoomBottom { display: grid; }
+#zoomAdd { display: flex; gap: 8px; padding: 8px 12px 0; }
+#zoomAdd button { flex: 1; height: 46px; border-radius: 16px; background: #efd596; color: #2a2310; font-weight: 800; font-size: 15px; }
+#zoomAdd button:active { filter: brightness(.92); }

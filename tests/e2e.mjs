@@ -26,6 +26,21 @@ await ctx.route(/googleapis\.com\/books\/v1\/volumes/, async (route) => {
   googleCalls.push(decodeURIComponent(new URL(url).searchParams.get('q')));
   await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(googleResponse(url)) });
 });
+// Open Library: 실제 서버를 먼저 호출하고 연결이 안 되면 같은 형식의 대체 응답을 쓴다(시험이 외부 서버 상태에 흔들리지 않도록).
+// 이 샌드박스에서는 시험 도구의 요청이 프록시를 거치지 못해 대부분 대체 응답이 쓰인다. 실제 Open Library 호출은 tests/live.mjs 로 따로 확인한다.
+const OL_FALLBACK = {
+  '9780441172719': { title: 'Dune', authors: [{ name: 'Frank Herbert' }], publishers: [{ name: 'Ace' }], publish_date: '2005' },
+  '9780735211292': { title: 'Atomic Habits', authors: [{ name: 'James Clear' }], publishers: [{ name: 'Avery' }], publish_date: '2018' },
+};
+let olFallbacks = 0;
+await ctx.route(/openlibrary\.org\//, async (route) => {
+  try { await route.fulfill({ response: await route.fetch({ timeout: 20000 }) }); } catch (e) {
+    olFallbacks++;
+    const m = route.request().url().match(/ISBN:(\d{13})/);
+    const body = m && OL_FALLBACK[m[1]] ? { ['ISBN:' + m[1]]: OL_FALLBACK[m[1]] } : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  }
+});
 // 공개 표지 이미지는 이 샌드박스에서 막혀 있으므로 빠르게 실패시킨다(앱은 자동 표지 카드로 대체)
 await ctx.route(/covers\.openlibrary\.org|books\.google\.com\/books\/content/, (r) => r.abort());
 await page.addInitScript(() => {
@@ -272,7 +287,16 @@ await page.click('#zIn'); await page.click('#zIn');
 const s1 = await page.evaluate(() => document.querySelector('#zoomImg').style.transform);
 ok('확대 보기에서 확대 가능', s0 !== s1 && /scale\(/.test(s1), `${s0} → ${s1}`);
 await shot('16-zoom');
+// 확대해서 보다가 바로 사진 추가 → 확대 보기가 열린 채로 방금 추가한 사진이 보인다
+const nBefore = await page.evaluate(() => window.__atlas.S.items.length);
+await page.setInputFiles('#inAdd', fx('barTilt.jpg'));
+await page.waitForFunction((n) => window.__atlas.S.items.length === n + 1 && !document.body.classList.contains('busy'), nBefore, { timeout: 60000 });
+const zi = await page.evaluate(() => ({ open: !document.querySelector('#zoom').hidden, info: document.querySelector('#zoomInfo').textContent, kind: window.__atlas.S.items[window.__atlas.S.idx].kind, last: window.__atlas.S.idx === window.__atlas.S.items.length - 1, shown: document.querySelector('#zoomImg').naturalWidth > 0 }));
+ok('확대 보기에서 바로 사진 추가: 열린 채로 방금 추가한 사진이 보인다', zi.open && zi.kind === 'photo' && zi.last && zi.shown && /추가한 사진/.test(zi.info), JSON.stringify(zi));
+await shot('16b-zoom-added');
+await page.click('#zShot', { trial: true });
 await page.click('#zoomClose');
+order1.push('photo');
 
 // ───── 이미지 손상 → 상태 표시 → 원본 사진 다시 넣기 ─────
 await page.evaluate(async () => {
@@ -346,7 +370,7 @@ ok('폴더를 지워도 책은 지워지지 않고 첫 화면으로 나온다', 
 await shot('21-after-folder-delete');
 
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
-console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회');
+console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} 통과`);
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
