@@ -1048,15 +1048,7 @@ function bindInputs() {
   $('#manualBtn').onclick = () => openManual({});
   $('#actPage').onclick = () => $('#inPage').click();
   $('#actAdd').onclick = () => $('#inAdd').click();
-  $('#actAnalyze').onclick = () => {
-    if (!S.book) return toast('먼저 책을 보관해 주세요');
-    openSheet([
-      el('h2', { text: '분석 추가' }),
-      el('p', { class: 'hint', text: '확인된 소개·목차·내 자료로 한 장짜리 이미지를 만들어 이 책에 이어서 보관해요.' }),
-      el('div', { class: 'list' }, COMMANDS.map((c) => el('button', { class: 'cmd-item', onclick: () => runAnalysis(c.id, { force: true }) }, el('b', { text: c.cmd }), el('span', { text: `${c.name} · ${c.desc}` })))),
-      el('button', { class: 'btn sub block', style: 'margin-top:12px', onclick: () => openMaterials(), text: '📝 분석 자료 입력' }),
-    ]);
-  };
+  $('#actMaterials').onclick = () => openMaterials();
   $$('.fab-btn').forEach((b) => { b.onclick = () => runAnalysis(b.dataset.cmd); });
   $('#btnSettings').onclick = openSettings;
   $('#btnBack').onclick = leaveBook;

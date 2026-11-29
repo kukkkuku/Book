@@ -228,8 +228,12 @@ await page.setInputFiles('#inPage', fx('barFull.jpg'));
 await waitStatus(/보관 완료/); await idle();
 await page.setInputFiles('#inAdd', [fx('coverHabits.jpg'), fx('barCropRot.jpg')]);
 await waitStatus(/보관 완료/); await idle();
-await page.click('#actAnalyze');
-await page.click('.cmd-item:has-text("/mindmap")');
+// 자료 입력 → 자료가 바뀌었으니 같은 분석도 새 이미지로 만들어 이어서 보관
+await page.click('#actMaterials');
+await page.waitForSelector('textarea[aria-label="내 메모와 본문"]');
+await page.fill('textarea[aria-label="내 메모와 본문"]', '인류는 이야기를 믿는 힘으로 협력했다. 농업은 풍요와 노동의 굴레를 함께 가져왔다. 과학은 무지를 인정하는 데서 시작했다.');
+await page.click('#sheet .btn.accent');
+await page.click('.fab-btn[data-cmd="mindmap"]');
 await waitStatus(/보관 완료/); await idle();
 const order1 = await page.evaluate(() => window.__atlas.S.items.map((x) => x.kind + (x.analysisType ? ':' + x.analysisType : '')));
 console.log('   저장 순서:', order1.join(' > '));
