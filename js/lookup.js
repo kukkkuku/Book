@@ -5,14 +5,15 @@ export class LookupError extends Error {
   constructor(source, message, status) { super(message); this.source = source; this.status = status; }
 }
 
-async function fetchJson(url, source, timeout = 12000) {
+async function fetchJson(url, source, timeout = 12000, headers = {}) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeout);
   try {
-    const r = await fetch(url, { signal: ctl.signal, headers: { Accept: 'application/json' } });
+    const r = await fetch(url, { signal: ctl.signal, headers: { Accept: 'application/json', ...headers } });
     if (!r.ok) {
       let msg = `${source} 응답 ${r.status}`;
       if (r.status === 429) msg = `${source} 요청 한도에 걸렸어요(429)`;
+      if (r.status === 401 || r.status === 403) msg = `${source} 키가 올바르지 않아요(${r.status})`;
       throw new LookupError(source, msg, r.status);
     }
     return await r.json();
@@ -127,6 +128,59 @@ export async function olByIsbn(isbn) {
   return book;
 }
 
+// ───────── 카카오 도서 검색 (REST 키 필요) ─────────
+function fromKakao(d) {
+  const isbns = String(d.isbn || '').split(/\s+/).map(normalizeIsbn).filter(Boolean);
+  return {
+    source: 'kakao', sourceId: d.url || '',
+    title: String(d.title || '').trim(), subtitle: '',
+    authors: d.authors || [], publisher: d.publisher || '',
+    year: String(d.datetime || '').slice(0, 4), isbn: isbns[0] || '', isbns,
+    description: String(d.contents || '').trim(), cover: String(d.thumbnail || '').replace(/^http:/, 'https:'),
+    toc: [], lang: 'ko', link: d.url || '',
+  };
+}
+export async function kakaoSearch(query, { key, target = 'title', max = 10 } = {}) {
+  if (!key) return [];
+  const t = target === 'isbn' ? '&target=isbn' : target === 'title' ? '&target=title' : '';
+  const j = await fetchJson(`https://dapi.kakao.com/v3/search/book?query=${encodeURIComponent(query)}${t}&size=${max}`, '카카오 도서', 12000, { Authorization: `KakaoAK ${key}` });
+  return (j.documents || []).map(fromKakao).filter((c) => c.title);
+}
+
+// ───────── 국립중앙도서관 ISBN 서지정보 (인증키 필요) ─────────
+// 지은이만 남긴다 (옮긴이·그린이·감수자 항목은 제외)
+const cleanNlAuthors = (a) => String(a || '').split(/[;,]/).map((x) => x.trim()).filter((x) => x && !/(옮김|옮긴이|번역|그림|그린이|감수|해제)/.test(x)).map((x) => x.replace(/\s*(지은이|지음|엮음|엮은이|글|저)\s*[:：]?\s*/g, ' ').trim()).filter(Boolean);
+function fromNl(d) {
+  const isbn = normalizeIsbn(d.EA_ISBN) || normalizeIsbn(d.SET_ISBN) || '';
+  const pd = String(d.PUBLISH_PREDATE || d.INPUT_DATE || '');
+  return {
+    source: 'nl', sourceId: isbn,
+    title: String(d.TITLE || '').trim(), subtitle: String(d.SUBTITLE || '').trim(),
+    authors: cleanNlAuthors(d.AUTHOR), publisher: String(d.PUBLISHER || '').trim(),
+    year: pd.slice(0, 4), isbn, isbns: isbn ? [isbn] : [], description: '', cover: String(d.TITLE_URL || '').replace(/^http:/, 'https:'),
+    toc: [], lang: 'ko', link: '', introUrl: d.BOOK_INTRODUCTION_URL || d.BOOK_SUMMARY_URL || '', tocUrl: d.BOOK_TB_CNT_URL || '',
+  };
+}
+export async function nlSearch(params, { key, max = 10 } = {}) {
+  if (!key) return [];
+  const sp = new URLSearchParams({ cert_key: key, result_style: 'json', page_no: '1', page_size: String(max) });
+  for (const [k, v] of Object.entries(params)) sp.set(k, v);
+  const j = await fetchJson(`https://www.nl.go.kr/seoji/SearchApi.do?${sp}`, '국립중앙도서관');
+  if (j && j.RESULT === 'ERROR') throw new LookupError('국립중앙도서관', `국립중앙도서관 키 문제: ${j.ERR_MESSAGE || j.ERR_CODE}`, 401);
+  return ((j && (j.docs || j.DOCS)) || []).map(fromNl).filter((c) => c.title);
+}
+async function fetchText(url, timeout = 9000) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
+  try { const r = await fetch(url.replace(/^http:/, 'https:'), { signal: ctl.signal }); if (!r.ok) return ''; return await r.text(); } catch (e) { return ''; } finally { clearTimeout(t); }
+}
+// 책 소개·목차 본문 파일(공개 주소)을 받아 온다. 못 받으면 빈 값
+async function nlEnrich(c) {
+  const [intro, toc] = await Promise.all([c.introUrl ? fetchText(c.introUrl) : '', c.tocUrl ? fetchText(c.tocUrl) : '']);
+  if (intro) c.description = stripHtml(intro).slice(0, 6000);
+  if (toc) c.tocText = stripHtml(toc).slice(0, 8000);
+  return c;
+}
+
 // ───────── 위키백과 (사용자가 확인 후 추가) ─────────
 export async function wikiSearch(query, lang = 'ko') {
   const base = `https://${lang}.wikipedia.org/w/api.php`;
@@ -144,41 +198,47 @@ export async function wikiSearch(query, lang = 'ko') {
 }
 
 // ───────── 통합 ─────────
-export async function lookupByIsbn(isbn, { googleKey } = {}) {
-  const errors = [];
-  let google = null, ol = null;
-  await Promise.all([
-    googleSearch(`isbn:${isbn}`, { key: googleKey, max: 3 }).then((r) => { google = r.find((c) => c.isbn === isbn) || r[0] || null; }).catch((e) => errors.push(e)),
-    olByIsbn(isbn).then((r) => { ol = r; }).catch((e) => errors.push(e)),
-  ]);
-  return { book: mergeCandidates(google, ol, isbn), google, ol, errors };
-}
-
 const hasHangul = (s) => /[가-힣]/.test(s || '');
-// 두 출처를 합친다: 한글 제목 우선, 목차는 Open Library 가 있을 때만
-export function mergeCandidates(google, ol, isbn) {
-  if (!google && !ol) return null;
-  const a = google, b = ol;
-  const pick = (f) => (a && a[f]) || (b && b[f]) || '';
-  let title = pick('title'), subtitle = pick('subtitle');
-  if (a && b && !hasHangul(a.title) && hasHangul(b.title)) { title = b.title; subtitle = b.subtitle; }
+
+// 국내 출처(국립중앙도서관 → 카카오)를 앞에 두고 합친다: 한글 제목·저자 우선, 소개는 가장 긴 것, 목차는 있는 것
+export function mergeAll(list, isbn) {
+  const src = list.filter(Boolean);
+  if (!src.length) return null;
+  const first = (f, pred = (x) => !!x) => { for (const c of src) if (pred(c[f])) return c[f]; return ''; };
+  const withKo = src.some((c) => hasHangul(c.title));
+  const title = withKo ? (src.find((c) => hasHangul(c.title)) || src[0]).title : src[0].title;
+  const titleSrc = src.find((c) => c.title === title) || src[0];
+  const authors = (src.find((c) => (c.authors || []).length && hasHangul((c.authors || []).join(''))) || src.find((c) => (c.authors || []).length) || { authors: [] }).authors;
+  const description = src.map((c) => c.description || '').sort((a, b) => b.length - a.length)[0] || '';
+  const tocSrc = src.find((c) => (c.toc && c.toc.length) || c.tocText);
   return {
-    source: [a && 'google', b && 'openlibrary'].filter(Boolean).join('+'),
-    title, subtitle,
-    authors: (a && a.authors.length ? a.authors : b && b.authors) || [],
-    publisher: pick('publisher'), year: pick('year'), isbn: isbn || pick('isbn'),
-    description: (a && a.description) || (b && b.description) || '',
-    cover: pick('cover'),
-    toc: (b && b.toc && b.toc.length ? b.toc : (a && a.toc)) || [],
-    tocSource: b && b.toc && b.toc.length ? 'Open Library' : '',
-    lang: pick('lang'),
-    link: pick('link'),
-    sourceNotes: [a && 'Google Books', b && 'Open Library'].filter(Boolean),
+    source: [...new Set(src.map((c) => c.source))].join('+'),
+    title, subtitle: titleSrc.subtitle || first('subtitle'), authors,
+    publisher: first('publisher'), year: first('year'), isbn: isbn || first('isbn'),
+    description, cover: first('cover'),
+    toc: tocSrc && tocSrc.toc ? tocSrc.toc : [], tocText: tocSrc && tocSrc.tocText ? tocSrc.tocText : '',
+    tocSource: tocSrc ? ({ nl: '국립중앙도서관', openlibrary: 'Open Library' }[tocSrc.source] || tocSrc.source) : '',
+    lang: first('lang'), link: first('link'),
+    sourceNotes: [...new Set(src.map((c) => ({ nl: '국립중앙도서관', kakao: '카카오 도서', google: 'Google Books', openlibrary: 'Open Library' }[c.source] || c.source)))],
   };
+}
+// 이전 이름 호환
+export function mergeCandidates(google, ol, isbn) { return mergeAll([google, ol], isbn); }
+
+export async function lookupByIsbn(isbn, { keys = {} } = {}) {
+  const errors = [];
+  const got = { nl: null, kakao: null, google: null, ol: null };
+  await Promise.all([
+    nlSearch({ isbn }, { key: keys.nl, max: 3 }).then(async (r) => { const c = r.find((x) => x.isbn === isbn) || r[0]; if (c) got.nl = await nlEnrich(c); }).catch((e) => errors.push(e)),
+    kakaoSearch(isbn, { key: keys.kakao, target: 'isbn', max: 3 }).then((r) => { got.kakao = r.find((x) => x.isbn === isbn || (x.isbns || []).includes(isbn)) || r[0] || null; }).catch((e) => errors.push(e)),
+    googleSearch(`isbn:${isbn}`, { key: keys.google, max: 3 }).then((r) => { got.google = r.find((c) => c.isbn === isbn) || r[0] || null; }).catch((e) => errors.push(e)),
+    olByIsbn(isbn).then((r) => { got.ol = r; }).catch((e) => errors.push(e)),
+  ]);
+  return { book: mergeAll([got.nl, got.kakao, got.google, got.ol], isbn), got, errors };
 }
 
 // 제목(들)로 후보 검색
-export async function searchCandidates(queries, { googleKey } = {}) {
+export async function searchCandidates(queries, { keys = {} } = {}) {
   const errors = [];
   const results = [];
   const seenQ = new Set();
@@ -188,8 +248,10 @@ export async function searchCandidates(queries, { googleKey } = {}) {
     seenQ.add(qq);
     const korean = /[가-힣]/.test(qq);
     const jobs = [
-      googleSearch(`intitle:${qq}`, { key: googleKey, max: 8 }).then((r) => results.push(...r)).catch((e) => errors.push(e)),
-      googleSearch(qq, { key: googleKey, max: 8 }).then((r) => results.push(...r)).catch((e) => errors.push(e)),
+      kakaoSearch(qq, { key: keys.kakao, target: 'title', max: 10 }).then((r) => results.push(...r)).catch((e) => errors.push(e)),
+      nlSearch({ title: qq }, { key: keys.nl, max: 10 }).then((r) => results.push(...r)).catch((e) => errors.push(e)),
+      googleSearch(`intitle:${qq}`, { key: keys.google, max: 8 }).then((r) => results.push(...r)).catch((e) => errors.push(e)),
+      googleSearch(qq, { key: keys.google, max: 8 }).then((r) => results.push(...r)).catch((e) => errors.push(e)),
       olSearch({ q: qq }, { max: 6 }).then((r) => results.push(...r)).catch((e) => errors.push(e)),
     ];
     await Promise.all(jobs);

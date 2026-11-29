@@ -75,7 +75,7 @@ export function findIsbns(text) {
   return found;
 }
 
+// 하이픈 구간은 출판사마다 달라 추측하면 틀리므로 숫자만 보여 준다
 export function prettyIsbn(s) {
-  if (!s || s.length !== 13) return s || '';
-  return `${s.slice(0, 3)}-${s.slice(3, 5)}-${s.slice(5, 9)}-${s.slice(9, 12)}-${s.slice(12)}`;
+  return s || '';
 }

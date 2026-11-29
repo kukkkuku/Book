@@ -3,7 +3,7 @@ import { $, $$, el, sleep, fileToCanvas, canvasToBlob, makeThumb, fmtDate, safeF
 import * as DB from './db.js';
 import { readCover, readTextBlock, warmUpOcr, setOcrProgress } from './ocr.js';
 import { scanIsbn, scanBars } from './barcode.js';
-import { lookupByIsbn, searchCandidates, wikiSearch, parseIsbnInput, mergeCandidates } from './lookup.js';
+import { lookupByIsbn, searchCandidates, wikiSearch, parseIsbnInput, mergeAll } from './lookup.js';
 import { decide, evidenceChips, norm } from './match.js';
 import { COMMANDS, CMD_BY_ID, buildModel } from './analysis.js';
 import { renderAnalysis, renderCoverCard } from './render.js';
@@ -13,7 +13,7 @@ import { prettyIsbn } from './isbn.js';
 const S = {
   book: null, items: [], idx: 0, busy: false,
   preview: null, // 인식 중 보여줄 사진 { url }
-  googleKey: '', urls: new Map(), lastRecog: null, sheetResolve: null,
+  keys: { google: '', kakao: '', nl: '' }, urls: new Map(), lastRecog: null, sheetResolve: null,
 };
 window.__atlas = { S, DB };
 
@@ -214,7 +214,7 @@ async function createBookFrom(cand, ctx = {}) {
   showStatus({ kind: 'busy', title: '사진 저장 중…', sub: '책 정보를 보관함에 넣고 있어요' });
   let enriched = cand;
   if (cand.isbn && !cand.enriched) {
-    try { const r = await lookupByIsbn(cand.isbn, { googleKey: S.googleKey }); if (r.book) enriched = { ...mergeCandidates(cand, r.book, cand.isbn), title: cand.title || r.book.title }; } catch (e) { /* 기본 정보만 */ }
+    try { const r = await lookupByIsbn(cand.isbn, { keys: S.keys }); if (r.book) enriched = { ...mergeAll([r.book, cand], cand.isbn), title: cand.title || r.book.title }; } catch (e) { /* 기본 정보만 */ }
   }
   const dup = enriched.isbn ? await DB.findBookByIsbn(enriched.isbn) : null;
   let book = dup;
@@ -224,8 +224,9 @@ async function createBookFrom(cand, ctx = {}) {
     book = DB.newBookRecord({
       title: enriched.title || ctx.ocrTitle || '제목 없음', subtitle: enriched.subtitle || '', authors: enriched.authors || [],
       publisher: enriched.publisher || '', year: enriched.year || '', isbn: enriched.isbn || '',
-      description: enriched.description || '', toc: (enriched.toc || []).map((t) => ({ label: '', title: t.title, raw: t.title, level: t.level || 0 })),
-      tocSource: (enriched.toc || []).length ? (enriched.tocSource || '공개 도서 정보') : '',
+      description: enriched.description || '',
+      toc: enriched.tocText ? parseToc(enriched.tocText) : (enriched.toc || []).map((t) => ({ label: '', title: t.title, raw: t.title, level: t.level || 0 })),
+      tocSource: (enriched.tocText || (enriched.toc || []).length) ? (enriched.tocSource || '공개 도서 정보') : '',
       cover: enriched.cover || '', sources: enriched.sourceNotes || (enriched.source ? [enriched.source] : []),
       idSource: ctx.idSource || '', evidence: ctx.evidence || [],
     });
@@ -343,7 +344,7 @@ async function runRecognition(files, mode) {
     showStatus({ kind: 'busy', title: '도서 검색 중…', sub: isbn ? `ISBN ${prettyIsbn(isbn)}` : `‘${titleGuess}’` });
     let errors = [];
     if (isbn) {
-      const r = await lookupByIsbn(isbn, { googleKey: S.googleKey });
+      const r = await lookupByIsbn(isbn, { keys: S.keys });
       errors = r.errors;
       if (r.book) {
         rec.outcome = 'isbn-confirmed';
@@ -357,7 +358,7 @@ async function runRecognition(files, mode) {
     if (titleGuess) {
       const qs = [...new Set(ocr.groups.slice(0, 4).map((g) => g.text).filter((t) => (t.match(/[가-힣A-Za-z]/g) || []).length >= 2))];
       if (ocr.groups.length >= 2) qs.push((ocr.groups[0].text + ' ' + ocr.groups[1].text).trim());
-      const sr = await searchCandidates(qs.slice(0, 5), { googleKey: S.googleKey });
+      const sr = await searchCandidates(qs.slice(0, 5), { keys: S.keys });
       errors = errors.concat(sr.errors);
       const dec = decide(sr.candidates, ocr, isbn ? [isbn] : []);
       rec.decision = { status: dec.status, reason: dec.reason, top: dec.top ? { title: dec.top.cand.title, ev: dec.top.ev } : null, n: sr.candidates.length };
@@ -368,7 +369,7 @@ async function runRecognition(files, mode) {
         setBusy(false); return b;
       }
       rec.outcome = dec.ranked.length ? 'ambiguous' : 'no-result';
-      showStatus({ kind: 'err', title: dec.ranked.length ? '책을 확정하지 않았어요' : '검색 결과가 없어요', sub: dec.ranked.length ? dec.reason : errSummary(errors) || '아래에서 직접 검색해 보세요' });
+      showStatus({ kind: 'err', title: dec.ranked.length ? '책을 확정하지 않았어요' : '검색 결과가 없어요', sub: dec.ranked.length ? dec.reason : (errSummary(errors) || '아래에서 직접 검색해 보세요') + keyHint(titleGuess), actions: dec.ranked.length ? [] : keyActions() });
       setHeader({ title: titleGuess, tag: '읽은 제목 · 확인 필요' });
       setBusy(false);
       if (dec.ranked.length) return openCandidates(dec, sCtx, errors);
@@ -376,7 +377,7 @@ async function runRecognition(files, mode) {
     }
     // ISBN 만 있고 정보가 없는 경우
     rec.outcome = 'isbn-not-found';
-    showStatus({ kind: 'err', title: '이 ISBN의 책 정보를 찾지 못했어요', sub: errSummary(errors) || `ISBN ${prettyIsbn(isbn)} · 아래에서 제목을 직접 입력해 저장할 수 있어요` });
+    showStatus({ kind: 'err', title: '이 ISBN의 책 정보를 찾지 못했어요', sub: (errSummary(errors) || `ISBN ${prettyIsbn(isbn)}`) + keyHint(isbn), actions: keyActions() });
     setBusy(false);
     return openManual({ ctx: sCtx, isbn, note: errSummary(errors) });
   } catch (e) {
@@ -385,6 +386,11 @@ async function runRecognition(files, mode) {
     showStatus({ kind: 'err', title: '인식 중 문제가 생겼어요', sub: String(e && e.message || e), actions: [{ label: '직접 검색', main: true, fn: () => openManual({}) }] });
   } finally { setBusy(false); }
 }
+
+// 국내 도서 조회 키가 없으면 안내
+const hasKoKey = () => !!(S.keys.kakao || S.keys.nl);
+function keyHint(seed) { return hasKoKey() ? '' : ' · 국내 책은 설정에서 카카오/국립중앙도서관 키를 넣으면 찾아요'; }
+function keyActions() { return hasKoKey() ? [] : [{ label: '국내 도서 키 넣기', main: true, fn: () => openSettings() }]; }
 
 function errSummary(errors) {
   const m = [...new Set((errors || []).map((e) => e.message))];
@@ -441,12 +447,12 @@ function openManual({ ctx = {}, query = '', isbn = '', note = '' } = {}) {
     const code = parseIsbnInput(q);
     try {
       if (code) {
-        const r = await lookupByIsbn(code, { googleKey: S.googleKey });
+        const r = await lookupByIsbn(code, { keys: S.keys });
         list.replaceChildren();
         if (r.book) list.append(candRow({ ...r.book, enriched: true }, { onPick: pickCand }));
         else { msg.textContent = `ISBN ${prettyIsbn(code)} 정보를 찾지 못했어요. ${errSummary(r.errors)}`; list.append(saveTyped(code)); }
       } else {
-        const r = await searchCandidates([q], { googleKey: S.googleKey });
+        const r = await searchCandidates([q], { keys: S.keys });
         list.replaceChildren();
         r.candidates.slice(0, 8).forEach((c) => list.append(candRow(c, { onPick: pickCand })));
         if (!r.candidates.length) msg.textContent = '검색 결과가 없어요. ' + errSummary(r.errors);
@@ -637,17 +643,28 @@ async function deleteBook() {
 }
 
 async function openSettings() {
-  const key = el('input', { type: 'text', value: S.googleKey, placeholder: 'AIza… (선택)', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Google Books API 키' });
+  const field = (label, k, ph, help, link, linkText) => [
+    el('label', {}, label),
+    el('input', { type: 'text', value: S.keys[k] || '', placeholder: ph, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': label, dataset: { key: k } }),
+    el('p', { class: 'hint', style: 'margin:6px 0 0' }, help, ' ', el('a', { href: link, target: '_blank', rel: 'noopener', style: 'color:var(--accent);font-weight:700', text: linkText })),
+  ];
   let est = '';
   try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); est = `사용 ${(e.usage / 1048576).toFixed(1)}MB / 한도 약 ${Math.round(e.quota / 1048576)}MB`; } } catch (e) { /* 무시 */ }
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => false) : false;
+  const box = el('div', {},
+    ...field('카카오 도서 검색 REST API 키 (국내 책 · 추천)', 'kakao', '32자리 영문·숫자', '카카오 로그인 → 앱 만들기 → 앱 키 → REST API 키를 복사해 붙여넣어요.', 'https://developers.kakao.com/console/app', '카카오 개발자 콘솔 열기'),
+    ...field('국립중앙도서관 ISBN 서지정보 인증키 (국내 책 · 목차·소개 포함)', 'nl', '인증키', '회원가입 후 OpenAPI 인증키를 신청해요.', 'https://www.nl.go.kr/seoji/contents/S80100000000.do', '신청 안내 열기'),
+    ...field('Google Books API 키 (선택)', 'google', 'AIza…', '없어도 되지만 공용 한도(429)에 걸리면 조회가 막혀요.', 'https://console.cloud.google.com/apis/library/books.googleapis.com', 'API 키 만들기'),
+  );
   openSheet([
-    el('h2', { text: '설정' }),
-    el('label', {}, 'Google Books API 키 (선택)'),
-    key,
-    el('p', { class: 'hint', style: 'margin-top:6px', text: '키 없이도 동작하지만 공개 조회 한도(429)에 걸리면 한국어 책을 못 찾을 수 있어요. 무료 키를 넣으면 안정적이에요. 키는 이 기기의 이 브라우저에만 저장돼요.' }),
+    el('h2', { text: '설정 · 도서 조회 키' }),
+    el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기의 이 브라우저에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }),
+    box,
     el('div', { class: 'note', text: `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 중요한 이미지는 PNG로 저장해 두세요.`, style: 'white-space:pre-line' }),
-    el('button', { class: 'btn accent block', onclick: async () => { S.googleKey = key.value.trim(); await DB.setMeta('googleKey', S.googleKey); closeSheet(true); toast('설정을 저장했어요'); }, text: '저장' }),
+    el('button', { class: 'btn accent block', onclick: async () => {
+      for (const i of box.querySelectorAll('input[data-key]')) S.keys[i.dataset.key] = i.value.trim();
+      await DB.setMeta('keys', S.keys); closeSheet(true); toast('설정을 저장했어요');
+    }, text: '저장' }),
   ]);
 }
 
@@ -914,7 +931,7 @@ async function cacheOcrAssets() {
 async function init() {
   bindInputs(); bindStage(); bindZoom();
   headerForBook(); renderStage();
-  try { S.googleKey = (await DB.getMeta('googleKey', '')) || ''; } catch (e) { /* 무시 */ }
+  try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; } catch (e) { /* 무시 */ }
   DB.requestPersistence();
   try {
     const last = await DB.getMeta('lastBook');
