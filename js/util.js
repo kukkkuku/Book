@@ -63,18 +63,16 @@ export function loadImageFromBlob(blob) {
 }
 
 // 사진 파일 → 캔버스 (EXIF 회전 적용, 긴 변 maxSide 로 축소)
+// <img> 로 먼저 읽는다: 브라우저가 EXIF 방향을 적용해 주는 가장 호환성 좋은 경로 (iPhone 사진은 대부분 EXIF 회전 값이 있다)
 export async function fileToCanvas(file, maxSide = 2000) {
-  let bmp = null;
+  let src = null, w = 0, h = 0, revoke = null, bmp = null;
   try {
-    bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  } catch (e) {
-    try { bmp = await createImageBitmap(file); } catch (e2) { bmp = null; }
-  }
-  let src, w, h, revoke = null;
-  if (bmp) { src = bmp; w = bmp.width; h = bmp.height; }
-  else {
     const { img, url } = await loadImageFromBlob(file);
+    try { if (img.decode) await img.decode(); } catch (e) { /* onload 로 충분 */ }
     src = img; w = img.naturalWidth; h = img.naturalHeight; revoke = url;
+  } catch (e) {
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e2) { bmp = await createImageBitmap(file); }
+    src = bmp; w = bmp.width; h = bmp.height;
   }
   const k = Math.min(1, maxSide / Math.max(w, h));
   const c = document.createElement('canvas');
@@ -82,6 +80,7 @@ export async function fileToCanvas(file, maxSide = 2000) {
   c.height = Math.max(1, Math.round(h * k));
   const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high';
   g.drawImage(src, 0, 0, c.width, c.height);
   if (bmp && bmp.close) bmp.close();
   if (revoke) URL.revokeObjectURL(revoke);

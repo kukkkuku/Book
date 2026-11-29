@@ -17,8 +17,8 @@ export function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// 공백 기준 줄바꿈, 한 단어가 너무 길면 글자 단위로 자른다
-export function wrapLines(ctx, text, maxW) {
+// 공백 기준 줄바꿈, 한 단어가 너무 길면 글자 단위로 자른다 (자른 경우 info.broke = true)
+export function wrapLines(ctx, text, maxW, info) {
   const out = [];
   for (const para of String(text).split('\n')) {
     const words = para.split(/\s+/).filter(Boolean);
@@ -30,6 +30,7 @@ export function wrapLines(ctx, text, maxW) {
       pushLine();
       if (ctx.measureText(w).width <= maxW) { line = w; continue; }
       // 긴 단어 글자 단위
+      if (info) info.broke = true;
       let part = '';
       for (const ch of w) {
         if (ctx.measureText(part + ch).width > maxW && part) { out.push(part); part = ch; } else part += ch;
@@ -47,7 +48,9 @@ export function fitText(ctx, text, { maxW, maxH, size, min = 14, lh = 1.3, weigh
   let s = size;
   for (; s >= min; s -= 1) {
     ctx.font = fontOf(s, weight, family);
-    const lines = wrapLines(ctx, text, maxW);
+    const info = {};
+    const lines = wrapLines(ctx, text, maxW, info);
+    if (info.broke) continue; // 단어 한가운데서 끊기는 크기는 건너뛰고 더 작게
     if (lines.length <= maxLines && lines.length * s * lh <= maxH) return { size: s, lines, h: lines.length * s * lh, lh: s * lh };
   }
   ctx.font = fontOf(min, weight, family);

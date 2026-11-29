@@ -29,7 +29,7 @@ async function getWorker() {
 
 export async function warmUpOcr() { return getWorker(); }
 
-const PSM = { AUTO: '3', BLOCK: '6', LINE: '7', SPARSE: '11' };
+const PSM = { AUTO: '3', COLUMN: '4', BLOCK: '6', LINE: '7', SPARSE: '11' };
 
 async function recognize(canvas, { psm = PSM.SPARSE, whitelist = '' } = {}) {
   const w = await getWorker();
@@ -177,7 +177,9 @@ export async function readIsbnDigits(canvas, onStep = () => {}) {
 export async function readTextBlock(canvas) {
   const base = scaleCanvas(canvas, 2200);
   const sk = deskew(base);
-  const r = await recognize(sk.canvas, { psm: PSM.AUTO });
+  // 한 단(칸) 읽기가 목차·본문에 가장 안정적이다. 줄이 너무 적으면 블록 읽기로 한 번 더.
+  let r = await recognize(sk.canvas, { psm: PSM.COLUMN });
+  if (r.lines.length < 3) { const r2 = await recognize(sk.canvas, { psm: PSM.BLOCK }); if (r2.lines.length > r.lines.length) r = r2; }
   const lines = r.lines.filter((l) => l.conf >= 35).map((l) => tidyText(l.text)).filter(Boolean);
   return lines.join('\n');
 }

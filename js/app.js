@@ -256,8 +256,9 @@ async function createBookFrom(cand, ctx = {}) {
   const hint = /^[\x00-\x7FÀ-ɏʼʹā-ſ'’ʼ\-,.:; ]+$/.test(book.title) && /^97(889|811)/.test(book.isbn)
     ? ' · 한글 제목은 ⋯ 메뉴의 ‘책 정보 수정’에서 바꿀 수 있어요' : '';
   showStatus({
-    kind: 'ok', title: isNew ? '보관 완료' : '이미 보관한 책이에요', hideAfter: 6000,
-    sub: isNew ? `‘${book.title}’ 표지를 보관함에 저장했어요${hint}` : `‘${book.title}’을 열었어요. 새 사진은 이 책에 추가했어요`,
+    kind: 'ok', title: isNew ? '보관 완료' : '이미 보관한 책이에요', hideAfter: hint ? 0 : 6000,
+    sub: isNew ? `‘${book.title}’ 표지를 보관함에 저장했어요${hint ? ' · 조회된 제목이 로마자 표기예요' : ''}` : `‘${book.title}’을 열었어요. 새 사진은 이 책에 추가했어요`,
+    actions: hint ? [{ label: '한글 제목 입력', main: true, fn: async () => { await editBookInfo(); hideStatus(); } }, { label: '그대로 두기', fn: hideStatus }] : [],
   });
   return book;
 }
@@ -898,6 +899,18 @@ function bindInputs() {
   $('#btnMenu').onclick = openMenu;
 }
 
+// 글자 인식 엔진 파일을 앱 저장소에 담아 둔다 → 이후 오프라인에서도 인식 가능
+async function cacheOcrAssets() {
+  if (!('caches' in window)) return;
+  const conn = navigator.connection;
+  if (conn && (conn.saveData || /2g/.test(conn.effectiveType || ''))) return;
+  const c = await caches.open('atlas-v1');
+  const base = new URL('./vendor/', document.baseURI).href;
+  for (const f of ['tesseract/tesseract-core-simd-lstm.wasm.js', 'tesseract/tesseract-core-lstm.wasm.js', 'tessdata/kor.traineddata.gz', 'tessdata/eng.traineddata.gz']) {
+    try { if (!(await c.match(base + f))) await c.add(base + f); } catch (e) { /* 다음에 다시 */ }
+  }
+}
+
 async function init() {
   bindInputs(); bindStage(); bindZoom();
   headerForBook(); renderStage();
@@ -911,7 +924,9 @@ async function init() {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   // 글자 인식 엔진은 첫 촬영 전에 미리 데워 둔다 (실패해도 무방)
-  setTimeout(() => { warmUpOcr().catch(() => {}); }, 2500);
+  setTimeout(() => {
+    warmUpOcr().then(cacheOcrAssets).catch(() => {});
+  }, 2500);
   window.__atlas.ready = true;
 }
 init();

@@ -133,6 +133,22 @@ await waitStatus(/보관 완료/); await idle();
 await shot('09-book2-mentalmodel');
 ok('책 2 사고 모델 생성', await page.locator('.fab-btn[data-cmd="mentalmodel"].on').count() === 1);
 
+// 목차 사진 → 글자 읽기 → 목차 입력 → 장별 지도 (책 2에 시험용 목차 사진을 사용)
+await page.click('#btnMenu'); await page.click('text=분석 자료 입력');
+await page.waitForSelector('textarea[aria-label="목차"]');
+await page.evaluate(() => { document.querySelector('#sheet [aria-label="목차"]').dataset.t = '1'; });
+await page.click('text=목차 사진에서 글자 읽기', { noWaitAfter: true }).catch(() => {});
+await page.setInputFiles('#inText', fx('tocPhoto.jpg'));
+await page.waitForFunction(() => /프롤로그/.test(document.querySelector('#sheet [aria-label="목차"]').value) && !document.querySelector('#sheet [aria-label="목차"]').disabled, null, { timeout: 120000 });
+const tocVal = await page.inputValue('textarea[aria-label="목차"]');
+ok('목차 페이지 사진에서 글자를 읽어 목차 칸에 넣는다', /제1장 습관은 복리로 쌓인다/.test(tocVal) && /에필로그 다시, 시작/.test(tocVal), tocVal.split('\n').length + '줄');
+await page.click('#sheet .btn.accent');
+await page.click('.fab-btn[data-cmd="chaptermap"]');
+await waitStatus(/보관 완료/); await idle();
+const chap = await page.evaluate(() => { const S = window.__atlas.S; return S.book.toc.map((t) => t.raw); });
+ok('읽은 목차가 순서 그대로 장별 지도에 쓰인다', chap.length === 6 && chap[0].startsWith('프롤로그') && chap[5].startsWith('에필로그'), chap.join(' / '));
+await shot('09b-book2-chaptermap');
+
 // ───── 책 3: 세로쓰기 표지(어린 왕자) ─────
 await page.setInputFiles('#inCover', fx('coverVertical.jpg'));
 await waitStatus(/제목 인식 완료/);
@@ -162,6 +178,12 @@ await shot('12-manual');
 await page.locator('#sheet .cand').first().click();
 await waitStatus(/보관 완료/); await idle();
 ok('같은 화면에서 직접 검색해 책 4를 보관', (await page.locator('#bookTitle').innerText()) === '인류의 기원', await page.locator('#bookTitle').innerText());
+
+// ───── 사진 선택(앨범에서 여러 장): 표지 + 바코드 사진을 함께 → 이미 보관한 책이면 그 책에 추가 ─────
+await page.setInputFiles('#inPick', [fx('coverHabits.jpg'), fx('barTilt.jpg')]);
+await waitStatus(/이미 보관한 책이에요|보관 완료/); await idle();
+const recPick = await page.evaluate(() => ({ r: window.__atlas.S.lastRecog, t: window.__atlas.S.book.title, n: window.__atlas.S.items.length, kinds: window.__atlas.S.items.map((x) => x.kind) }));
+ok('사진 선택(여러 장): 바코드 사진에서 ISBN을 읽어 이미 보관한 책에 새 사진을 추가', recPick.r.isbn === '9780735211292' && recPick.t === 'Atomic Habits' && recPick.kinds.filter((k) => k === 'page' || k === 'barcode').length >= 2, JSON.stringify({ outcome: recPick.r.outcome, n: recPick.n, kinds: recPick.kinds }));
 
 // ───── 보관함 ─────
 await page.click('#btnLib');

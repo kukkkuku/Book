@@ -37,7 +37,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #home { position: relative; min-height: 0; }
 #stage { position: absolute; inset: 0 90px 0 10px; display: grid; }
 #stageFrame { position: relative; border-radius: 22px; background: #e9e1d0; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); touch-action: none; user-select: none; -webkit-user-select: none; }
-#stageImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }
+#stageImg { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 54px); object-fit: contain; -webkit-user-drag: none; }
 #empty { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; padding: 20px; text-align: center; }
 .empty-art { font-size: 64px; margin-bottom: 6px; }
 #empty h2 { margin: 0 0 12px; font-size: 20px; }
