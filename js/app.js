@@ -586,6 +586,7 @@ function openMaterials(forType) {
   openSheet([
     el('h2', { text: '분석 자료 입력' }),
     el('p', { class: 'hint', text: need }),
+    el('button', { class: 'btn sub block', id: 'refreshInfo', style: 'margin-bottom:4px', onclick: () => { closeSheet(true); refreshBookInfo({ reopenMaterials: forType || true }); }, text: '🔄 공개 책 정보 다시 받아오기 (소개글·목차)' }),
     el('label', {}, '책 소개 · 줄거리'), desc,
     el('label', {}, '목차 ', tocCount), toc,
     el('button', { class: 'btn sub', style: 'margin-top:8px', onclick: ocrInto(toc), text: '📷 목차 사진에서 글자 읽기' }),
@@ -617,6 +618,7 @@ function openMenu() {
   if (S.book) {
     items.push(menuItem('✏️ 책 정보 수정 (제목·저자)', editBookInfo));
     items.push(menuItem('📝 분석 자료 입력', () => openMaterials()));
+    items.push(menuItem('🔄 공개 책 정보 다시 받아오기', () => refreshBookInfo(), { sub: '소개글·목차를 다시 찾아요 (내가 넣은 목차는 지우지 않아요)' }));
     items.push(menuItem('📁 폴더로 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })));
     if (it && !S.preview) {
       items.push(menuItem('⬇️ 현재 이미지 PNG 다운로드', () => downloadItem(it)));
@@ -626,6 +628,67 @@ function openMenu() {
     items.push(menuItem('🗑️ 이 책 삭제', () => deleteBook(), { danger: true }));
   }
   openSheet([el('h2', { text: '메뉴' }), ...items]);
+}
+
+// 이미 저장한 책의 공개 정보(소개글·목차 등)를 다시 받아 온다.
+// 규칙: 더 풍부할 때만 소개글을 바꾸고, 내가 넣었거나 이미 있는 목차는 지우지 않는다.
+const hangul = (t) => /[가-힣]/.test(t || '');
+function applyFetched(b, f) {
+  const changes = [];
+  const cur = b.description || '';
+  if (f.description && (!cur.trim() || f.description.length > cur.length + 20 || (!hangul(cur) && hangul(f.description)))) {
+    b.description = f.description; changes.push(`소개글 ${cur.length}자 → ${f.description.length}자`);
+  }
+  if (!(b.toc || []).length && (f.tocText || (f.toc || []).length)) {
+    b.toc = f.tocText ? parseToc(f.tocText) : f.toc.map((t) => ({ label: '', title: t.title, raw: t.title, level: t.level || 0 }));
+    b.tocSource = f.tocSource || '공개 도서 정보';
+    if (b.toc.length) changes.push(`목차 ${b.toc.filter((x) => x.level === 0).length}개`); else b.tocSource = '';
+  }
+  for (const k of ['subtitle', 'publisher', 'year']) if (!b[k] && f[k]) { b[k] = f[k]; changes.push(k === 'publisher' ? '출판사' : k === 'year' ? '출판 연도' : '부제'); }
+  if (!(b.authors || []).length && (f.authors || []).length) { b.authors = f.authors; changes.push('저자'); }
+  if (!b.isbn && f.isbn) { b.isbn = f.isbn; changes.push('ISBN'); }
+  b.sources = [...new Set([...(b.sources || []), ...(f.sourceNotes || [])])];
+  return changes;
+}
+
+async function refreshBookInfo({ reopenMaterials = false } = {}) {
+  const b = S.book;
+  if (!b || S.busy) return;
+  const finish = async (f, errors) => {
+    const changes = f ? applyFetched(b, f) : [];
+    await DB.putBook(b); S.book = await DB.getBook(b.id); headerForBook();
+    if (changes.length) showStatus({ kind: 'ok', title: '정보를 다시 받았어요', sub: `새로 채운 것: ${changes.join(' · ')}`, hideAfter: 7000 });
+    else showStatus({ kind: 'info', title: '새로 받은 정보가 없어요', sub: (errSummary(errors) || '지금 찾을 수 있는 공개 정보는 이미 다 들어 있어요') + keyHint(), actions: keyActions(), hideAfter: hasKoKey() ? 7000 : 0 });
+    if (reopenMaterials) openMaterials(typeof reopenMaterials === 'string' ? reopenMaterials : undefined);
+  };
+  setBusy(true);
+  try {
+    showStatus({ kind: 'busy', title: '도서 검색 중…', sub: '공개 책 정보를 다시 받아오는 중' });
+    let isbn = b.isbn;
+    if (!isbn) {
+      // ISBN이 없는 책(직접 만든 책)은 제목으로 후보를 찾아 고르게 한다
+      const sr = await searchCandidates([b.title], { keys: S.keys });
+      if (!sr.candidates.length) { setBusy(false); return finish(null, sr.errors); }
+      hideStatus(); setBusy(false);
+      openSheet([
+        el('h2', { text: '이 책이 맞나요?' }),
+        el('p', { class: 'hint', text: `‘${b.title}’에 해당하는 책을 골라 주세요. 고른 책의 소개글·목차를 가져와요.` }),
+        el('div', { class: 'list' }, sr.candidates.slice(0, 6).map((c) => candRow(c, { onPick: async (cand) => {
+          closeSheet(true); setBusy(true);
+          try {
+            showStatus({ kind: 'busy', title: '도서 검색 중…' });
+            const r = cand.isbn ? await lookupByIsbn(cand.isbn, { keys: S.keys }) : { book: cand, errors: [] };
+            await finish(r.book || cand, r.errors);
+          } finally { setBusy(false); }
+        } }))),
+      ]);
+      return;
+    }
+    const r = await lookupByIsbn(isbn, { keys: S.keys });
+    await finish(r.book, r.errors);
+  } catch (e) {
+    showStatus({ kind: 'err', title: '다시 받아오지 못했어요', sub: String(e.message || e) });
+  } finally { setBusy(false); }
 }
 
 async function editBookInfo() {

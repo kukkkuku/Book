@@ -67,6 +67,21 @@ await page.screenshot({ path: path.join(here, 'out', 'kr-2-found.png') });
 await page.click('.fab-btn[data-cmd="chaptermap"]');
 await page.waitForFunction(() => /보관 완료/.test(document.querySelector('#status').innerText), null, { timeout: 60000 });
 ok('가져온 목차로 장별 지도 생성', await page.locator('.fab-btn[data-cmd="chaptermap"].on').count() === 1);
+// 4b) 이미 저장한 책의 소개글·목차 다시 받아오기: 짧아진 소개글은 길어지고, 비어 있던 목차는 채워진다
+await page.evaluate(async () => { const { S, DB } = window.__atlas; await DB.patchBook(S.book.id, { description: '짧음', toc: [], tocSource: '' }); S.book = await DB.getBook(S.book.id); });
+await page.waitForFunction(() => !document.body.classList.contains('busy'));
+await page.click('#btnMenu'); await page.click('text=공개 책 정보 다시 받아오기');
+await page.waitForFunction(() => /정보를 다시 받았어요/.test(document.querySelector('#status').innerText), null, { timeout: 60000 });
+const rf = await page.evaluate(() => ({ d: window.__atlas.S.book.description.length, toc: window.__atlas.S.book.toc.length, src: window.__atlas.S.book.tocSource }));
+ok('책 정보 다시 받아오기: 소개글이 길어지고 목차가 채워진다', rf.d > 100 && rf.toc === 4 && rf.src === '국립중앙도서관', JSON.stringify(rf));
+// 사용자가 넣은 목차는 다시 받아와도 지우지 않는다
+await page.evaluate(async () => { const { S, DB } = window.__atlas; await DB.patchBook(S.book.id, { toc: [{ label: '', title: '내가 쓴 장', raw: '내가 쓴 장', level: 0 }], tocSource: '직접 입력' }); S.book = await DB.getBook(S.book.id); });
+await page.click('#btnMenu'); await page.click('text=공개 책 정보 다시 받아오기');
+await page.waitForFunction(() => /새로 받은 정보가 없어요|정보를 다시 받았어요/.test(document.querySelector('#status').innerText), null, { timeout: 60000 });
+const rf2 = await page.evaluate(() => window.__atlas.S.book.toc.map((t) => t.raw));
+ok('이미 있는 목차는 덮어쓰지 않는다', rf2.length === 1 && rf2[0] === '내가 쓴 장', rf2.join());
+await page.waitForFunction(() => !document.body.classList.contains('busy'));
+
 // 5) 제목 직접 검색에도 국내 출처가 쓰인다
 await page.click('#btnBack'); await page.click('#btnAddBook'); await page.click('#manualBtn');
 await page.fill('#sheet input[type=search]', '사피엔스'); await page.click('#sheet .btn.accent');
