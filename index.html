@@ -70,7 +70,11 @@
             <div id="status" role="status" aria-live="polite" hidden></div>
           </div>
           <button id="dlBtn" class="zoom-btn left" aria-label="PNG 저장" hidden>PNG</button>
-          <button id="zoomBtn" class="zoom-btn" aria-label="확대해서 보기" hidden>⤢</button>
+          <div id="zoomCtl" hidden>
+            <button id="zOut" aria-label="축소">−</button>
+            <button id="zReset" aria-label="화면에 맞춤">맞춤</button>
+            <button id="zIn" aria-label="확대">＋</button>
+          </div>
         </div>
       </div>
     </main>
@@ -92,28 +96,6 @@
 <!-- 하단 시트 (직접 검색, 후보 선택, 자료 입력, 메뉴 등) -->
 <div id="sheetBack" hidden></div>
 <div id="sheet" hidden role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
-
-<!-- 확대 보기 -->
-<div id="zoom" hidden>
-  <div id="zoomTop">
-    <button id="zoomClose" aria-label="닫기">✕</button>
-    <span id="zoomInfo"></span>
-    <button id="zoomDl" aria-label="PNG 저장">PNG</button>
-  </div>
-  <div id="zoomStage"><img id="zoomImg" alt="" draggable="false"></div>
-  <div id="zoomBottom">
-    <div id="zoomAdd">
-      <button id="zAlbum">🖼️ 사진 추가</button>
-    </div>
-    <div id="zoomBar">
-      <button id="zPrev" aria-label="이전">‹</button>
-      <button id="zOut" aria-label="축소">−</button>
-      <button id="zReset" aria-label="화면에 맞춤">맞춤</button>
-      <button id="zIn" aria-label="확대">＋</button>
-      <button id="zNext" aria-label="다음">›</button>
-    </div>
-  </div>
-</div>
 
 <div id="menuBack" hidden></div>
 <div id="analyzeMenu" role="menu" hidden></div>

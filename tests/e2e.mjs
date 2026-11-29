@@ -290,22 +290,35 @@ for (let i = 0; i < afterReload.order.length; i++) {
 }
 console.log('   넘겨본 순서:', labels.join(' → '));
 ok('좌우 스와이프로 저장 순서대로 끝까지 넘겨진다', labels.length === afterReload.order.length && labels[0] === '표지' && /분석 · 손글씨 지도/.test(labels[labels.length - 1]), labels.join(' → '));
-// 확대
-await page.click('#zoomBtn');
-await page.waitForSelector('#zoom:not([hidden])');
-const s0 = await page.evaluate(() => document.querySelector('#zoomImg').style.transform);
+// 확대·이동은 별도 화면 없이 책 화면 안에서 한다
+ok('별도 확대 화면이 없다(한 화면으로 합침)', (await page.locator('#zoom').count()) === 0 && (await page.locator('#zoomBtn').count()) === 0);
+const tr = () => page.evaluate(() => document.querySelector('#stageImg').style.transform);
+await page.waitForFunction(() => document.querySelector('#stageImg').naturalWidth > 0);
+const s0 = await tr();
+const fit0 = await page.evaluate(() => { const i = document.querySelector('#stageImg').getBoundingClientRect(), f = document.querySelector('#stageFrame').getBoundingClientRect(); return { w: Math.round(i.width), fw: Math.round(f.width), inside: i.left >= f.left - 1 && i.right <= f.right + 1 && i.bottom <= f.bottom + 1 }; });
+ok('책 화면에서 이미지가 카드 폭에 맞춰 잘리지 않고 크게 보인다', fit0.inside && fit0.w >= fit0.fw * 0.9, JSON.stringify(fit0));
 await page.click('#zIn'); await page.click('#zIn');
-const s1 = await page.evaluate(() => document.querySelector('#zoomImg').style.transform);
-ok('확대 보기에서 확대 가능', s0 !== s1 && /scale\(/.test(s1), `${s0} → ${s1}`);
-await shot('16-zoom');
-// 확대해서 보다가 바로 사진 추가 → 확대 보기가 열린 채로 방금 추가한 사진이 보인다
+const s1 = await tr();
+ok('책 화면에서 바로 확대할 수 있다(＋ 버튼)', s0 !== s1 && /scale\(/.test(s1), `${s0} → ${s1}`);
+await shot('16-zoom-inline');
+await page.click('#zReset');
+ok('맞춤 버튼으로 원래 크기로 돌아온다', (await tr()) === s0, await tr());
+// 두 번 탭으로 확대, 확대한 상태에서 끌면 이동, 맞춤 상태에서 밀면 다음 장
+const box = await page.locator('#stageFrame').boundingBox();
+await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+const sz = await tr();
+await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.45, { steps: 5 }); await page.mouse.up();
+const sp = await tr();
+ok('두 번 탭으로 확대되고, 확대한 상태에서 끌면 이동한다(장이 넘어가지 않음)', sz !== s0 && sp !== sz && (await page.evaluate(() => window.__atlas.S.idx)) === afterReload.order.length - 1, `${sz} → ${sp}`);
+await page.click('#zReset');
+// 책 화면에서 사진 추가하면 방금 추가한 사진이 바로 그 자리에 보인다
 const nBefore = await page.evaluate(() => window.__atlas.S.items.length);
 await page.setInputFiles('#inAdd', fx('barTilt.jpg'));
 await page.waitForFunction((n) => window.__atlas.S.items.length === n + 1 && !document.body.classList.contains('busy'), nBefore, { timeout: 60000 });
-const zi = await page.evaluate(() => ({ open: !document.querySelector('#zoom').hidden, info: document.querySelector('#zoomInfo').textContent, kind: window.__atlas.S.items[window.__atlas.S.idx].kind, last: window.__atlas.S.idx === window.__atlas.S.items.length - 1, shown: document.querySelector('#zoomImg').naturalWidth > 0 }));
-ok('확대 보기에서 바로 사진 추가: 열린 채로 방금 추가한 사진이 보인다', zi.open && zi.kind === 'photo' && zi.last && zi.shown && /추가한 사진/.test(zi.info), JSON.stringify(zi));
-await shot('16b-zoom-added');
-await page.click('#zoomClose');
+await page.waitForFunction(() => document.querySelector('#stageImg').naturalWidth > 0 && /추가한 사진/.test(document.querySelector('#pagerText').textContent));
+const zi = await page.evaluate(() => ({ kind: window.__atlas.S.items[window.__atlas.S.idx].kind, last: window.__atlas.S.idx === window.__atlas.S.items.length - 1, shown: document.querySelector('#stageImg').naturalWidth > 0, pager: document.querySelector('#pagerText').textContent }));
+ok('사진 추가 후 방금 추가한 사진이 같은 화면에 바로 보인다', zi.kind === 'photo' && zi.last && zi.shown, JSON.stringify(zi));
+await shot('16b-photo-added');
 order1.push('photo');
 
 // ───── 이미지 손상 → 상태 표시 → 원본 사진 다시 넣기 ─────

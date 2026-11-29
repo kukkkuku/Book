@@ -133,14 +133,14 @@ function renderStage() {
   broken.hidden = true;
   img.onerror = null;
   if (S.preview) {
-    img.hidden = false; empty.hidden = true; pager.hidden = true; $('#zoomBtn').hidden = true; $('#dlBtn').hidden = true;
-    img.src = S.preview.url; $('#rowNew').hidden = !!S.book;
+    img.hidden = false; empty.hidden = true; pager.hidden = true; $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true;
+    img.onload = zFit; img.src = S.preview.url; $('#rowNew').hidden = !!S.book;
     return updateFab();
   }
   const it = currentItem();
   if (!S.book || !it) {
     img.hidden = true; img.removeAttribute('src'); empty.hidden = !!S.book; pager.hidden = true; $('#rowNew').hidden = !!S.book;
-    $('#zoomBtn').hidden = true; $('#dlBtn').hidden = true;
+    $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true;
     return updateFab();
   }
   empty.hidden = true;
@@ -154,15 +154,15 @@ function renderStage() {
       el('button', { onclick: () => $('#inReplace').click(), text: '원본 사진 다시 넣기' }),
       ...(it.kind === 'analysis' ? [el('button', { class: 'btn sub', onclick: () => regenerateAnalysis(it), text: '분석 다시 만들기' })] : []),
     );
-    $('#zoomBtn').hidden = true; $('#dlBtn').hidden = true;
+    $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true;
   };
   if (!url) { showBroken(); } else {
     img.hidden = false;
     img.onerror = showBroken;
-    img.onload = () => { broken.hidden = true; img.hidden = false; };
+    img.onload = () => { broken.hidden = true; img.hidden = false; zFit(); };
     img.src = url;
     img.alt = `${S.book.title} ${itemLabel(it)}`;
-    $('#zoomBtn').hidden = false; $('#dlBtn').hidden = false;
+    $('#zoomCtl').hidden = false; $('#dlBtn').hidden = false;
   }
   pager.hidden = S.items.length <= 0;
   $('#pagerText').textContent = `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}`;
@@ -814,7 +814,6 @@ async function addPhotos(files, kind) {
     await reloadItems(lastId); renderStage();
     showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 4500 });
     // 확대 보기에서 추가했다면 방금 추가한 사진을 그 자리에서 바로 보여 준다
-    if (Z.open) { zoomRefresh(); toast(`보관 완료 · 사진 ${files.length}장을 추가했어요`, 3200); }
   } catch (e) { showStatus({ kind: 'err', title: '사진을 저장하지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
 }
 
@@ -1002,82 +1001,66 @@ function startCapture() {
 async function leaveBook() {
   if (S.busy) return;
   if (S.preview) { try { URL.revokeObjectURL(S.preview.url); } catch (e) { /* 무시 */ } S.preview = null; }
-  hideStatus(); closeSheet(true); closeZoom(); closeAnalyzeMenu();
+  hideStatus(); closeSheet(true); closeAnalyzeMenu();
   S.book = null; S.items = []; S.idx = 0;
   await renderLibrary();
   showView('library');
 }
 
-// ───────────────────────── 확대 보기 ─────────────────────────
-const Z = { open: false, scale: 1, x: 0, y: 0, base: 1, nw: 0, nh: 0, ptrs: new Map(), start: null, lastTap: 0 };
-function zApply() { $('#zoomImg').style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.scale})`; }
+// ───────────────────────── 이미지 보기: 확대·이동·넘기기를 책 화면 안에서 ─────────────────────────
+// (예전의 별도 확대 화면을 없애고, 책 화면의 큰 이미지가 그대로 확대·이동·스와이프를 지원한다)
+const Z = { scale: 1, x: 0, y: 0, base: 1, nw: 0, nh: 0, ptrs: new Map(), start: null, lastTap: 0, pinch: null };
+const PAGER_H = 58; // 아래 쪽 넘김 막대가 차지하는 높이(이미지가 가려지지 않게 비워 둔다)
+const zArea = () => { const f = $('#stageFrame'); return { cw: f.clientWidth, ch: Math.max(80, f.clientHeight - PAGER_H) }; };
+function zApply() { $('#stageImg').style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.scale})`; }
 function zFit() {
-  const st = $('#zoomStage'), img = $('#zoomImg');
-  const cw = st.clientWidth, ch = st.clientHeight;
-  Z.nw = img.naturalWidth || 1; Z.nh = img.naturalHeight || 1;
+  const img = $('#stageImg');
+  if (!img.naturalWidth) return;
+  const { cw, ch } = zArea();
+  Z.nw = img.naturalWidth; Z.nh = img.naturalHeight;
   Z.base = Math.min(cw / Z.nw, ch / Z.nh);
-  Z.scale = Z.base; Z.x = (cw - Z.nw * Z.scale) / 2; Z.y = (ch - Z.nh * Z.scale) / 2;
+  Z.scale = Z.base; Z.x = (cw - Z.nw * Z.scale) / 2; Z.y = (ch - Z.nh * Z.scale) / 2 + 4;
   img.style.width = Z.nw + 'px'; img.style.height = Z.nh + 'px';
   zApply();
 }
 function zClamp() {
-  const st = $('#zoomStage'), cw = st.clientWidth, ch = st.clientHeight;
+  const { cw, ch } = zArea();
   const w = Z.nw * Z.scale, h = Z.nh * Z.scale;
   Z.x = w <= cw ? (cw - w) / 2 : Math.min(0, Math.max(cw - w, Z.x));
-  Z.y = h <= ch ? (ch - h) / 2 : Math.min(0, Math.max(ch - h, Z.y));
+  Z.y = h <= ch ? (ch - h) / 2 + 4 : Math.min(0, Math.max(ch - h, Z.y));
 }
 function zZoomAt(f, cx, cy) {
   const ns = Math.max(Z.base * 0.9, Math.min(Z.base * 10, Z.scale * f));
   const k = ns / Z.scale;
   Z.x = cx - (cx - Z.x) * k; Z.y = cy - (cy - Z.y) * k; Z.scale = ns; zClamp(); zApply();
 }
-function openZoom() {
-  const it = currentItem(); if (!it || S.preview) return;
-  const url = urlFor(it); if (!url) return;
-  Z.open = true; $('#zoom').hidden = false;
-  const img = $('#zoomImg');
-  img.onload = zFit; img.src = url;
-  if (img.complete && img.naturalWidth) zFit();
-  zoomInfo();
-}
-function zoomInfo() { $('#zoomInfo').textContent = `${S.idx + 1} / ${S.items.length} · ${itemLabel(currentItem())}`; $('#zPrev').disabled = S.idx <= 0; $('#zNext').disabled = S.idx >= S.items.length - 1; }
-function zoomNav(d) {
-  const n = S.idx + d; if (n < 0 || n >= S.items.length) return;
-  S.idx = n; renderStage();
-  const it = currentItem(); const url = urlFor(it);
-  const img = $('#zoomImg');
-  if (!url) { closeZoom(); return; }
-  img.onload = zFit; img.src = url; zoomInfo();
-}
-// 현재 항목으로 확대 보기를 다시 그린다 (사진 추가·교체 뒤)
-function zoomRefresh() {
-  const url = urlFor(currentItem());
-  if (!url) { closeZoom(); return; }
-  const img = $('#zoomImg');
-  img.onload = zFit; img.src = url; zoomInfo();
-}
-function closeZoom() { Z.open = false; $('#zoom').hidden = true; }
+const zoomed = () => Z.scale > Z.base * 1.02;
 
-function bindZoom() {
-  const st = $('#zoomStage');
-  st.addEventListener('pointerdown', (e) => { st.setPointerCapture(e.pointerId); Z.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); Z.start = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false }; Z.pinch = null; });
+function bindStage() {
+  const st = $('#stageFrame');
+  const onBtn = (e) => !!e.target.closest('button');
+  st.addEventListener('pointerdown', (e) => {
+    if (onBtn(e) || $('#stageImg').hidden) return;
+    st.setPointerCapture(e.pointerId);
+    Z.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    Z.start = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false }; Z.pinch = null;
+  });
   st.addEventListener('pointermove', (e) => {
     const p = Z.ptrs.get(e.pointerId); if (!p) return;
     const rect = st.getBoundingClientRect();
     if (Z.ptrs.size === 2) {
-      const [a, b] = [...Z.ptrs.values()];
-      const other = [...Z.ptrs.entries()].find(([id]) => id !== e.pointerId)[1];
       p.x = e.clientX; p.y = e.clientY;
+      const [a, b] = [...Z.ptrs.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const cx = (a.x + b.x) / 2 - rect.left, cy = (a.y + b.y) / 2 - rect.top;
       if (Z.pinch) zZoomAt(d / Z.pinch.d, cx, cy);
       Z.pinch = { d };
-      void other; Z.start && (Z.start.moved = true);
+      if (Z.start) Z.start.moved = true;
     } else {
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       p.x = e.clientX; p.y = e.clientY;
-      if (Math.hypot(e.clientX - Z.start.x, e.clientY - Z.start.y) > 8) Z.start.moved = true;
-      if (Z.scale > Z.base * 1.02) { Z.x += dx; Z.y += dy; zClamp(); zApply(); }
+      if (Z.start && Math.hypot(e.clientX - Z.start.x, e.clientY - Z.start.y) > 8) Z.start.moved = true;
+      if (zoomed()) { Z.x += dx; Z.y += dy; zClamp(); zApply(); }
     }
   });
   const end = (e) => {
@@ -1085,11 +1068,11 @@ function bindZoom() {
     Z.ptrs.delete(e.pointerId);
     if (Z.ptrs.size === 0 && Z.start) {
       const dx = e.clientX - Z.start.x, dy = e.clientY - Z.start.y;
-      if (Z.scale <= Z.base * 1.02 && Math.abs(dx) > 60 && Math.abs(dy) < 80) zoomNav(dx < 0 ? 1 : -1);
+      if (!zoomed() && Math.abs(dx) > 50 && Math.abs(dy) < 80) go(dx < 0 ? 1 : -1); // 확대 전에는 좌우로 밀어 넘김
       else if (!Z.start.moved && Date.now() - Z.start.t < 300) {
         const now = Date.now(), rect = st.getBoundingClientRect();
-        if (now - Z.lastTap < 320) {
-          if (Z.scale > Z.base * 1.1) { zFit(); } else zZoomAt(2.6, e.clientX - rect.left, e.clientY - rect.top);
+        if (now - Z.lastTap < 320) { // 두 번 탭: 확대 ↔ 맞춤
+          if (zoomed()) zFit(); else zZoomAt(2.6, e.clientX - rect.left, e.clientY - rect.top);
           Z.lastTap = 0;
         } else Z.lastTap = now;
       }
@@ -1098,35 +1081,16 @@ function bindZoom() {
     Z.pinch = null;
   };
   st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
-  st.addEventListener('wheel', (e) => { e.preventDefault(); const r = st.getBoundingClientRect(); zZoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-  $('#zoomClose').onclick = closeZoom;
-  $('#zIn').onclick = () => { const r = st.getBoundingClientRect(); zZoomAt(1.5, r.width / 2, r.height / 2); };
-  $('#zOut').onclick = () => { const r = st.getBoundingClientRect(); zZoomAt(1 / 1.5, r.width / 2, r.height / 2); };
+  st.addEventListener('wheel', (e) => { if ($('#stageImg').hidden) return; e.preventDefault(); const r = st.getBoundingClientRect(); zZoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  const mid = () => { const { cw, ch } = zArea(); return [cw / 2, ch / 2]; };
+  $('#zIn').onclick = () => zZoomAt(1.5, ...mid());
+  $('#zOut').onclick = () => zZoomAt(1 / 1.5, ...mid());
   $('#zReset').onclick = zFit;
-  $('#zPrev').onclick = () => zoomNav(-1); $('#zNext').onclick = () => zoomNav(1);
-  $('#zAlbum').onclick = () => $('#inAdd').click();
-  $('#zoomDl').onclick = () => { const it = currentItem(); if (it) downloadItem(it); };
-  window.addEventListener('resize', () => { if (Z.open) zFit(); });
-}
-
-// ───────────────────────── 스와이프(무대) ─────────────────────────
-function bindStage() {
-  const f = $('#stageFrame');
-  let st = null;
-  f.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; st = { x: e.clientX, y: e.clientY, t: Date.now() }; });
-  f.addEventListener('pointerup', (e) => {
-    if (!st) return;
-    const dx = e.clientX - st.x, dy = e.clientY - st.y, dt = Date.now() - st.t;
-    st = null;
-    if (Math.abs(dx) > 50 && Math.abs(dy) < 70) go(dx < 0 ? 1 : -1);
-    else if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && dt < 350 && !S.preview && currentItem() && !$('#stageImg').hidden) openZoom();
-  });
-  f.addEventListener('pointercancel', () => { st = null; });
   $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
-  $('#zoomBtn').onclick = openZoom;
   $('#dlBtn').onclick = () => { const it = currentItem(); if (it) downloadItem(it); };
+  window.addEventListener('resize', () => zFit());
   window.addEventListener('keydown', (e) => {
-    if (Z.open) { if (e.key === 'Escape') closeZoom(); if (e.key === 'ArrowLeft') zoomNav(-1); if (e.key === 'ArrowRight') zoomNav(1); return; }
+    if (S.view !== 'book' || e.target.closest('input,textarea')) return;
     if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1);
   });
 }
@@ -1165,7 +1129,7 @@ async function cacheOcrAssets() {
 }
 
 async function init() {
-  bindInputs(); bindStage(); bindZoom();
+  bindInputs(); bindStage();
   S.openFolder = hashFolder();
   setMode('cover'); headerForBook(); renderStage();
   try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; } catch (e) { /* 무시 */ }
