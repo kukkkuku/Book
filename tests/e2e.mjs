@@ -159,6 +159,19 @@ const rec3 = await page.evaluate(() => window.__atlas.S.lastRecog);
 console.log('   책 3 결과:', rec3.outcome, JSON.stringify(rec3.ocr.groups.map((g) => g.text)), rec3.decision && rec3.decision.reason);
 await shot('10-book3');
 
+// ───── 아무것도 읽지 못한 사진 → 같은 화면에서 직접 검색 ─────
+await page.setInputFiles('#inCover', fx('blank.jpg'));
+await page.waitForSelector('#sheet:not([hidden])', { timeout: 120000 });
+await idle();
+ok('글자·바코드가 없는 사진이면 실패를 알리고 같은 화면에서 ISBN/제목 직접 검색을 연다', /직접 검색/.test(await page.locator('#sheet h2').innerText()) && /읽지 못했어요/.test(await page.locator('#status').innerText()));
+await shot('10b-nothing-read');
+await page.fill('#sheet input[type=search]', '9780735211292');
+await page.click('#sheet .btn.accent');
+await page.waitForSelector('#sheet .cand');
+ok('직접 입력한 ISBN으로 책 정보를 찾는다', /Atomic Habits/.test(await page.locator('#sheet .cand').first().innerText()));
+await page.locator('#sheet .cand').first().click();
+await waitStatus(/이미 보관한 책이에요|보관 완료/); await idle();
+
 // ───── 책 4: 작은 영문 부제만 일치 → 자동 확정 금지 ─────
 await page.setInputFiles('#inCover', fx('coverSubOnly.jpg'));
 await waitStatus(/제목 인식 완료/);
