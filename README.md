@@ -9,9 +9,9 @@
 3. 왼쪽 위 책장 아이콘 = 보관함. 책을 열면 표지부터 저장 순서대로 넘겨 볼 수 있다 (좌우 스와이프·이전/다음 버튼, 탭하면 확대)
 
 ## 배포 (GitHub Pages)
-빌드가 필요 없는 정적 사이트라 저장소 설정만 켜면 됩니다.
-저장소 **Settings → Pages → Build and deployment → Source: Deploy from a branch → 이 브랜치(`claude/reading-atlas-pwa-cn2zie`) / `/ (root)`** 저장.
-잠시 뒤 `https://kukkkuku.github.io/Book/` 에서 열립니다 (하위 경로에서도 동작하도록 모든 경로가 상대 경로입니다. `.nojekyll` 포함).
+eReader와 같은 방식입니다. 푸시하면 `.github/workflows/deploy-pages.yml`이 앱 파일만 골라 GitHub Pages로 올립니다.
+저장소 **Settings → Pages → Source: GitHub Actions** 로 한 번만 바꿔 두세요. 주소: `https://kukkkuku.github.io/Book/`
+(하위 경로에서도 동작하도록 모든 경로가 상대 경로입니다.)
 
 ## 로컬 실행·검증
 ```bash
