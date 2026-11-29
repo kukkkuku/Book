@@ -15,6 +15,8 @@ await page.goto(BASE + '/index.html');
 await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
 const run = async (file, mode = 'barcode') => {
   net.length = 0;
+  if (await page.locator('#btnBack').isVisible()) { await page.click('#btnBack'); }
+  await page.click('#btnAddBook');
   await page.setInputFiles(mode === 'cover' ? '#inCover' : '#inBarcode', path.join(here, 'fixtures', file));
   await page.waitForFunction(() => { const s = document.querySelector('#status'); return s && !s.hidden && /보관 완료|이미 보관|확정하지|찾지 못|검색 결과가 없어요|문제/.test(s.innerText); }, null, { timeout: 150000 });
   await page.waitForFunction(() => !document.body.classList.contains('busy'));

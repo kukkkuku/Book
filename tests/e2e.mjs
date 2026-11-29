@@ -43,13 +43,25 @@ const statusText = async () => (await page.locator('#status').isVisible()) ? (aw
 async function waitStatus(re, timeout = 120000) { await page.waitForFunction((src) => { const s = document.querySelector('#status'); return s && !s.hidden && new RegExp(src).test(s.innerText); }, re.source, { timeout }); }
 async function idle() { await page.waitForFunction(() => !document.body.classList.contains('busy'), null, { timeout: 180000 }); }
 const shot = (n) => page.screenshot({ path: path.join(OUT, n + '.png') });
+const view = () => page.evaluate(() => window.__atlas.S.view);
+async function toLibrary() {
+  await idle();
+  if (await page.locator('#sheet').isVisible()) await page.click('#sheetBack', { position: { x: 5, y: 5 } });
+  if ((await view()) === 'book') { await page.click('#btnBack'); }
+  await page.waitForSelector('#library:not([hidden])');
+}
+async function newBook() { await toLibrary(); await page.click('#btnAddBook'); await page.waitForSelector('#bookView:not([hidden])'); }
+async function openBook(name) { await toLibrary(); await page.locator('.book-card', { hasText: name }).locator('.hit').first().click(); await page.waitForSelector('#bookView:not([hidden])'); await page.waitForFunction(() => window.__atlas.S.book); }
 const logSeq = async () => (await page.evaluate(() => window.__log)).map((x) => x.status).filter(Boolean).filter((v, i, a) => a[i - 1] !== v);
 
 await page.goto(BASE + '/index.html');
 await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
-await shot('01-empty');
-ok('첫 화면에 표지/바코드/사진선택과 5개 슬래시 버튼이 있다', (await page.locator('.fab-btn').count()) === 5 && await page.locator('#actCover').isVisible() && await page.locator('#actBarcode').isVisible() && await page.locator('#actPick').isVisible());
-// 스크롤 없이 5개 분석 버튼이 화면 안에 있는지
+await shot('01-library-empty');
+ok('서재 첫 화면: 책 추가 버튼 · 오른쪽 설정 버튼 · 새 폴더', await page.locator('#btnAddBook').isVisible() && await page.locator('#btnSettings').isVisible() && await page.locator('#folderNew').isVisible());
+await page.click('#btnAddBook');
+await page.waitForSelector('#bookView:not([hidden])');
+await shot('01b-capture');
+ok('책 추가를 누르면 촬영 화면: 표지 찍기·바코드 찍기·사진 선택과 5개 슬래시 버튼', (await page.locator('.fab-btn').count()) === 5 && await page.locator('#actCover').isVisible() && await page.locator('#actBarcode').isVisible() && await page.locator('#actPick').isVisible() && /표지에서 책 제목을 읽어요/.test(await page.locator('#bookTitle').innerText()));
 const fabInside = await page.evaluate(() => [...document.querySelectorAll('.fab-btn')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }) && document.documentElement.scrollHeight <= innerHeight + 1);
 ok('분석 버튼이 스크롤 없이 한 화면에 모두 보인다', fabInside);
 
@@ -70,6 +82,7 @@ ok('책 1이 사피엔스로 확정되고 보관된다', (await page.locator('#b
 const rec1 = await page.evaluate(() => window.__atlas.S.lastRecog);
 console.log('   인식 기록:', JSON.stringify({ outcome: rec1.outcome, groups: rec1.ocr.groups.map((g) => g.text), decision: rec1.decision && rec1.decision.reason }));
 ok('저자/제목 근거로 확정(작은 영문 부제 아님)', rec1.outcome === 'title-confirmed', rec1.decision && rec1.decision.reason);
+ok('한국어 책의 소개글은 같은 ISBN의 영어판 소개가 섞이지 않고 한글 소개가 쓰인다', await page.evaluate(() => /[가-힣]/.test(window.__atlas.S.book.description)));
 await shot('04-saved-cover');
 
 // 분석: 책 소개가 충분하므로 5가지 모두 생성
@@ -107,7 +120,7 @@ const pngSize = [png.readUInt32BE(16), png.readUInt32BE(20)];
 ok('다운로드 PNG 크기 = 화면에 표시된 이미지 크기', shownSize[0] === pngSize[0] && shownSize[1] === pngSize[1], `${shownSize} vs ${pngSize}`);
 
 // ───── 책 2: 바코드 찍기(영문 책, ISBN → Open Library 실제 조회) ─────
-await page.click('#actBarcode', { trial: true });
+await newBook();
 await page.setInputFiles('#inBarcode', fx('barTilt.jpg'));
 await waitStatus(/바코드 읽는 중/);
 await waitStatus(/제목 인식 완료/);
@@ -150,6 +163,7 @@ ok('읽은 목차가 순서 그대로 장별 지도에 쓰인다', chap.length =
 await shot('09b-book2-chaptermap');
 
 // ───── 책 3: 세로쓰기 표지(어린 왕자) ─────
+await newBook();
 await page.setInputFiles('#inCover', fx('coverVertical.jpg'));
 await waitStatus(/제목 인식 완료/);
 const hdr3 = await page.locator('#bookTitle').innerText();
@@ -160,6 +174,7 @@ console.log('   책 3 결과:', rec3.outcome, JSON.stringify(rec3.ocr.groups.map
 await shot('10-book3');
 
 // ───── 아무것도 읽지 못한 사진 → 같은 화면에서 직접 검색 ─────
+await newBook();
 await page.setInputFiles('#inCover', fx('blank.jpg'));
 await page.waitForSelector('#sheet:not([hidden])', { timeout: 120000 });
 await idle();
@@ -173,6 +188,7 @@ await page.locator('#sheet .cand').first().click();
 await waitStatus(/이미 보관한 책이에요|보관 완료/); await idle();
 
 // ───── 책 4: 작은 영문 부제만 일치 → 자동 확정 금지 ─────
+await newBook();
 await page.setInputFiles('#inCover', fx('coverSubOnly.jpg'));
 await waitStatus(/제목 인식 완료/);
 await page.waitForSelector('#sheet:not([hidden])', { timeout: 120000 });
@@ -193,22 +209,21 @@ await waitStatus(/보관 완료/); await idle();
 ok('같은 화면에서 직접 검색해 책 4를 보관', (await page.locator('#bookTitle').innerText()) === '인류의 기원', await page.locator('#bookTitle').innerText());
 
 // ───── 사진 선택(앨범에서 여러 장): 표지 + 바코드 사진을 함께 → 이미 보관한 책이면 그 책에 추가 ─────
+await newBook();
 await page.setInputFiles('#inPick', [fx('coverHabits.jpg'), fx('barTilt.jpg')]);
 await waitStatus(/이미 보관한 책이에요|보관 완료/); await idle();
 const recPick = await page.evaluate(() => ({ r: window.__atlas.S.lastRecog, t: window.__atlas.S.book.title, n: window.__atlas.S.items.length, kinds: window.__atlas.S.items.map((x) => x.kind) }));
 ok('사진 선택(여러 장): 바코드 사진에서 ISBN을 읽어 이미 보관한 책에 새 사진을 추가', recPick.r.isbn === '9780735211292' && recPick.t === 'Atomic Habits' && recPick.kinds.filter((k) => k === 'page' || k === 'barcode').length >= 2, JSON.stringify({ outcome: recPick.r.outcome, n: recPick.n, kinds: recPick.kinds }));
 
 // ───── 보관함 ─────
-await page.click('#btnLib');
-await page.waitForSelector('#library:not([hidden])');
+await toLibrary();
 await shot('13-library');
-const rows = await page.locator('.book-row').count();
-const libText = await page.locator('#libList').innerText();
-ok('보관함 첫 화면: 표지 썸네일·제목·이미지 수', rows >= 3 && /이미지 \d+장/.test(libText) && (await page.locator('.book-row .th img').count()) >= 3, `${rows}권 / ${libText.replace(/\n/g, ' | ').slice(0, 160)}`);
+const rows = await page.locator('.book-card').count();
+const libText = await page.locator('#bookList').innerText();
+ok('서재: 표지 썸네일·제목·이미지 수가 보이는 책 목록', rows >= 3 && /이미지 \d+장/.test(libText) && (await page.locator('.book-card .th img').count()) >= 3, `${rows}권 / ${libText.replace(/\n/g, ' | ').slice(0, 160)}`);
 
 // ───── 사피엔스 열어서 페이지 찍기 / 사진 추가(여러 장) / 분석 추가 ─────
-await page.locator('.book-row', { hasText: '사피엔스' }).click();
-await page.waitForSelector('#library', { state: 'hidden' });
+await openBook('사피엔스');
 await page.setInputFiles('#inPage', fx('barFull.jpg'));
 await waitStatus(/보관 완료/); await idle();
 await page.setInputFiles('#inAdd', [fx('coverHabits.jpg'), fx('barCropRot.jpg')]);
@@ -223,9 +238,9 @@ await shot('14-added');
 // 새로고침 후 같은 순서로 다시 열리는지
 await page.reload();
 await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
-await page.waitForFunction(() => window.__atlas.S.book);
+await openBook('사피엔스');
 const afterReload = await page.evaluate(() => ({ title: window.__atlas.S.book.title, order: window.__atlas.S.items.map((x) => x.kind + (x.analysisType ? ':' + x.analysisType : '')), idx: window.__atlas.S.idx }));
-ok('새로고침 후 마지막 책이 그대로 열린다', afterReload.title === '사피엔스');
+ok('새로고침 후 서재에서 책이 그대로 열린다', afterReload.title === '사피엔스');
 ok('새로고침 후 저장 순서가 그대로 유지된다', JSON.stringify(afterReload.order) === JSON.stringify(order1), afterReload.order.join(' > '));
 // 처음부터 넘겨보기: 이전 버튼으로 표지까지, 다음 버튼/스와이프로 끝까지
 for (let i = 0; i < 20; i++) { if (await page.locator('#prev').isDisabled()) break; await page.click('#prev'); }
@@ -238,7 +253,7 @@ for (let i = 0; i < afterReload.order.length; i++) {
     // 스와이프로 넘기기 (마우스 포인터 이벤트)
     const box = await page.locator('#stageFrame').boundingBox();
     const y = box.y + box.height / 2;
-    await page.mouse.move(box.x + box.width * 0.8, y); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.2, y, { steps: 6 }); await page.mouse.up();
+    await page.mouse.move(box.x + box.width * 0.5, y); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.08, y, { steps: 6 }); await page.mouse.up();
     await page.waitForTimeout(120);
   }
 }
@@ -260,8 +275,8 @@ await page.evaluate(async () => {
   it.blob = new Blob([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])], { type: 'image/jpeg' }); it.rev = (it.rev || 0) + 1;
   await window.__atlas.DB.putItem(it);
 });
-await page.reload(); await page.waitForFunction(() => window.__atlas && window.__atlas.ready && window.__atlas.S.book);
-await page.evaluate(() => { const S = window.__atlas.S; });
+await page.reload(); await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
+await openBook('사피엔스');
 for (let i = 0; i < 20; i++) { if (await page.locator('#prev').isDisabled()) break; await page.click('#prev'); }
 for (let i = 0; i < 2; i++) await page.click('#next');
 await page.waitForSelector('#broken:not([hidden])');
@@ -274,9 +289,56 @@ await page.waitForSelector('#broken', { state: 'hidden' });
 const idxAfter = await page.evaluate(() => window.__atlas.S.idx);
 ok('같은 페이지에 원본 사진을 다시 넣어 복구', idxBefore === idxAfter && (await page.locator('#stageImg').evaluate((i) => i.complete && i.naturalWidth > 0)), `idx ${idxBefore}→${idxAfter}`);
 await shot('18-recovered');
-await page.reload(); await page.waitForFunction(() => window.__atlas && window.__atlas.ready && window.__atlas.S.book);
+await page.reload(); await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
+await openBook('사피엔스');
 const order2 = await page.evaluate(() => window.__atlas.S.items.map((x) => x.kind + (x.analysisType ? ':' + x.analysisType : '')));
 ok('복구 후 새로고침해도 순서 유지', JSON.stringify(order2) === JSON.stringify(order1));
+
+// ───── 폴더: 만들기 · 폴더 안에서 책 추가 · 이동 · 이름 바꾸기 · 삭제 ─────
+await toLibrary();
+await page.click('#folderNew');
+await page.fill('#sheet input[type=text]', '소설');
+await page.click('#sheet .btn.accent');
+await page.waitForSelector('.folder-tile[data-folder]');
+ok('새 폴더를 만들면 서재 첫 화면에 폴더 캐릭터가 생긴다', /소설/.test(await page.locator('#folderGrid').innerText()) && (await page.locator('.folder-tile svg').count()) >= 2);
+await shot('19-folders');
+await page.locator('.folder-tile[data-folder]').first().click();
+await page.waitForSelector('#folderEmpty');
+ok('폴더를 열면 비어 있다고 알린다', /이 폴더는 비어 있어요/.test(await page.locator('#libBody').innerText()));
+// 폴더 안에서 책 추가 → 그 폴더에 들어간다
+await page.click('#btnAddBook');
+await page.waitForSelector('#bookView:not([hidden])');
+await page.setInputFiles('#inBarcode', fx('barCropOnlyDigits.jpg'));
+await waitStatus(/이미 보관한 책이에요|보관 완료/); await idle();
+const inFolderBook = await page.evaluate(async () => { const S = window.__atlas.S; const f = await window.__atlas.DB.listFolders(); return { title: S.book.title, folderIsSoseol: S.book.folderId === f[0].id }; });
+ok('폴더를 연 채 추가한 새 책(Dune)은 그 폴더에 들어간다', inFolderBook.folderIsSoseol && inFolderBook.title === 'Dune', JSON.stringify(inFolderBook));
+await toLibrary();
+ok('폴더를 열어 둔 채 서재로 돌아오면 같은 폴더가 열려 있다', await page.locator('#folderRename').isVisible());
+await shot('20-folder-open');
+// 이름 바꾸기
+await page.click('#folderRename');
+await page.fill('#sheet input[type=text]', '소설 읽기');
+await page.click('#sheet .btn.accent');
+await page.waitForFunction(() => /소설 읽기/.test(document.querySelector('#libBody').innerText));
+ok('폴더 이름을 바꿀 수 있다', true);
+// 폴더 밖으로 나가 첫 화면에서 책 ⋯ 로 폴더 이동
+await page.click('#folderBack');
+await page.waitForSelector('#folderGrid');
+const tileText = await page.locator('.folder-tile[data-folder]').first().innerText();
+ok('첫 화면 폴더 타일에 책 수가 표시된다', /소설 읽기/.test(tileText) && /책 1/.test(tileText), tileText.replace(/\n/g, ' '));
+await page.locator('.book-card', { hasText: '사피엔스' }).locator('.more').click();
+await page.click('#sheet >> text=폴더로 이동');
+await page.locator('#sheet [data-folder]').first().click();
+await page.waitForFunction(() => /책 2/.test(document.querySelector('.folder-tile[data-folder]').innerText));
+ok('책 카드 ⋯ 메뉴로 폴더에 옮기면 첫 화면 목록에서 빠지고 폴더 책 수가 늘어난다', (await page.locator('.book-card', { hasText: '사피엔스' }).count()) === 0);
+// 폴더 삭제 → 책은 남고 첫 화면으로
+await page.locator('.folder-tile[data-folder]').first().click();
+await page.waitForSelector('#folderDelete');
+page.once('dialog', (d) => d.accept());
+await page.click('#folderDelete');
+await page.waitForSelector('#folderGrid');
+ok('폴더를 지워도 책은 지워지지 않고 첫 화면으로 나온다', (await page.locator('.book-card', { hasText: '사피엔스' }).count()) === 1 && (await page.locator('.folder-tile[data-folder]').count()) === 0);
+await shot('21-after-folder-delete');
 
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회');

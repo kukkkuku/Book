@@ -2,7 +2,7 @@
 import { uid } from './util.js';
 
 const DB_NAME = 'reading-atlas';
-const DB_VER = 1;
+const DB_VER = 2;
 let dbp = null;
 
 function open() {
@@ -21,6 +21,7 @@ function open() {
         s.createIndex('bookSeq', ['bookId', 'seq']);
       }
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('folders')) db.createObjectStore('folders', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -147,4 +148,36 @@ export async function firstItem(bookId) {
     req.onsuccess = () => res(req.result ? req.result.value : null);
     req.onerror = () => rej(req.error);
   });
+}
+
+// ───────── 폴더 (서재 첫 화면의 폴더 캐릭터) ─────────
+export async function listFolders() {
+  const db = await open();
+  const f = await wrap(db.transaction('folders').objectStore('folders').getAll());
+  f.sort((a, b) => a.createdAt - b.createdAt);
+  return f;
+}
+export async function putFolder(folder) {
+  const db = await open();
+  const tx = db.transaction('folders', 'readwrite');
+  tx.objectStore('folders').put(folder);
+  await txDone(tx);
+  return folder;
+}
+export function newFolderRecord(name) { return { id: uid(), name, createdAt: Date.now() }; }
+// 폴더를 지워도 책은 지우지 않고 첫 화면(폴더에 넣지 않은 책)으로 나온다
+export async function deleteFolder(id) {
+  const db = await open();
+  const tx = db.transaction(['folders', 'books'], 'readwrite');
+  tx.objectStore('folders').delete(id);
+  const bs = tx.objectStore('books');
+  const all = await wrap(bs.getAll());
+  for (const b of all) if (b.folderId === id) { b.folderId = ''; bs.put(b); }
+  await txDone(tx);
+}
+export async function patchBook(id, fields) {
+  const b = await getBook(id);
+  if (!b) return null;
+  Object.assign(b, fields);
+  return putBook(b);
 }

@@ -13,6 +13,7 @@ import { prettyIsbn } from './isbn.js';
 const S = {
   book: null, items: [], idx: 0, busy: false,
   preview: null, // 인식 중 보여줄 사진 { url }
+  view: 'library', openFolder: '', mode: 'cover',
   keys: { google: '', kakao: '', nl: '' }, urls: new Map(), lastRecog: null, sheetResolve: null,
 };
 window.__atlas = { S, DB };
@@ -46,16 +47,31 @@ function showStatus({ kind = 'busy', title, sub = '', actions = [], top = false,
 function hideStatus() { clearTimeout(statusTimer); $('#status').hidden = true; }
 function updateStatusSub(text) { const s = $('#status small'); if (s) s.textContent = text; else { const b = $('#status b'); if (b) b.after(el('small', { text })); } }
 
-function setHeader({ title, sub = '', tag = '', tagKind = '' }) {
-  $('#bookTitle').textContent = title || '독서 아틀라스';
+const MODES = {
+  cover: { top: '표지에서 책 제목을 읽어요', empty: '책 표지를 찍어보세요' },
+  barcode: { top: '뒷면 바코드(ISBN)로 책을 찾아요', empty: '뒷면 바코드나 ISBN 숫자를 찍어보세요' },
+  pick: { top: '사진에서 표지나 바코드를 찾아요', empty: '표지나 바코드 사진을 골라보세요' },
+};
+function setHeader({ title, sub = '', tag = '', tagKind = '', hint = false }) {
+  const t = $('#bookTitle');
+  t.textContent = title || '독서 아틀라스';
+  t.classList.toggle('hint', !!hint);
   const sb = $('#bookSub');
   sb.replaceChildren(tag ? el('span', { class: 'tag ' + tagKind, text: tag }) : '', sub);
 }
 
 function headerForBook() {
   const b = S.book;
-  if (!b) return setHeader({ title: '독서 아틀라스', sub: '책을 찍어서 시작해요' });
+  $('#btnMenu').hidden = !b;
+  if (!b) return setHeader({ title: MODES[S.mode].top, hint: true });
   setHeader({ title: b.title, sub: [(b.authors || []).slice(0, 2).join(', '), b.publisher, b.isbn ? 'ISBN ' + b.isbn : ''].filter(Boolean).join(' · ') });
+}
+
+function setMode(m) {
+  S.mode = m;
+  $$('.act.mode').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  $('#emptyMsg').textContent = MODES[m].empty;
+  if (!S.book && !S.preview && !S.busy) headerForBook();
 }
 
 // ───────────────────────── 시트 ─────────────────────────
@@ -118,12 +134,12 @@ function renderStage() {
   img.onerror = null;
   if (S.preview) {
     img.hidden = false; empty.hidden = true; pager.hidden = true; $('#zoomBtn').hidden = true; $('#dlBtn').hidden = true;
-    img.src = S.preview.url;
+    img.src = S.preview.url; $('#rowNew').hidden = !!S.book;
     return updateFab();
   }
   const it = currentItem();
   if (!S.book || !it) {
-    img.hidden = true; img.removeAttribute('src'); empty.hidden = !!S.book; pager.hidden = true;
+    img.hidden = true; img.removeAttribute('src'); empty.hidden = !!S.book; pager.hidden = true; $('#rowNew').hidden = !!S.book;
     $('#zoomBtn').hidden = true; $('#dlBtn').hidden = true;
     return updateFab();
   }
@@ -158,6 +174,7 @@ function updateFab() {
   const it = S.preview ? null : currentItem();
   $$('.fab-btn').forEach((b) => b.classList.toggle('on', !!it && it.kind === 'analysis' && it.analysisType === b.dataset.cmd));
   $('#rowBook').hidden = !S.book;
+  $('#rowNew').hidden = !!S.book;
 }
 
 function go(delta) {
@@ -176,7 +193,6 @@ async function loadBook(id, idx = 0) {
   S.idx = Math.min(idx, Math.max(0, S.items.length - 1));
   S.preview = null;
   headerForBook(); renderStage();
-  DB.setMeta('lastBook', { id, idx: S.idx }).catch(() => {});
   return true;
 }
 async function reloadItems(selectId) {
@@ -184,7 +200,6 @@ async function reloadItems(selectId) {
   if (selectId) { const i = S.items.findIndex((x) => x.id === selectId); if (i >= 0) S.idx = i; }
   S.idx = Math.min(S.idx, Math.max(0, S.items.length - 1));
   S.book = await DB.getBook(S.book.id);
-  DB.setMeta('lastBook', { id: S.book.id, idx: S.idx }).catch(() => {});
 }
 
 // ───────────────────────── 이미지 저장 ─────────────────────────
@@ -228,7 +243,7 @@ async function createBookFrom(cand, ctx = {}) {
       toc: enriched.tocText ? parseToc(enriched.tocText) : (enriched.toc || []).map((t) => ({ label: '', title: t.title, raw: t.title, level: t.level || 0 })),
       tocSource: (enriched.tocText || (enriched.toc || []).length) ? (enriched.tocSource || '공개 도서 정보') : '',
       cover: enriched.cover || '', sources: enriched.sourceNotes || (enriched.source ? [enriched.source] : []),
-      idSource: ctx.idSource || '', evidence: ctx.evidence || [],
+      idSource: ctx.idSource || '', evidence: ctx.evidence || [], folderId: S.openFolder || '',
     });
     await DB.putBook(book);
     // 표지: 내가 찍은 사진 > 공개 표지 이미지 > 자동 표지 카드
@@ -599,10 +614,10 @@ function menuItem(label, onclick, { danger = false, sub = '' } = {}) {
 function openMenu() {
   const it = currentItem();
   const items = [];
-  items.push(menuItem('🔎 책 직접 검색해서 추가', () => openManual({})));
   if (S.book) {
     items.push(menuItem('✏️ 책 정보 수정 (제목·저자)', editBookInfo));
     items.push(menuItem('📝 분석 자료 입력', () => openMaterials()));
+    items.push(menuItem('📁 폴더로 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })));
     if (it && !S.preview) {
       items.push(menuItem('⬇️ 현재 이미지 PNG 다운로드', () => downloadItem(it)));
       items.push(menuItem('📤 사진 앱에 저장 · 공유', () => shareItem(it), { sub: 'iPhone에서는 ‘이미지 저장’을 고르세요' }));
@@ -610,7 +625,6 @@ function openMenu() {
     }
     items.push(menuItem('🗑️ 이 책 삭제', () => deleteBook(), { danger: true }));
   }
-  items.push(menuItem('⚙️ 설정 · 저장 공간', openSettings));
   openSheet([el('h2', { text: '메뉴' }), ...items]);
 }
 
@@ -638,8 +652,8 @@ async function deleteBook() {
   await DB.deleteBook(id);
   S.items.forEach((x) => dropUrls(x.id));
   S.book = null; S.items = []; S.idx = 0;
-  DB.setMeta('lastBook', null).catch(() => {});
-  headerForBook(); renderStage(); toast('책을 삭제했어요');
+  toast('책을 삭제했어요');
+  await leaveBook();
 }
 
 async function openSettings() {
@@ -743,33 +757,165 @@ async function ocrTextPhoto(file) {
 
 function pulseCapture() { $('#rowNew').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 500 }); }
 
-// ───────────────────────── 보관함 ─────────────────────────
-const libUrls = [];
-async function openLibrary() {
-  const books = await DB.listBooks();
-  libUrls.splice(0).forEach((u) => URL.revokeObjectURL(u));
-  const ul = $('#libList');
-  ul.replaceChildren();
-  for (const b of books) {
-    const [cnt, first] = await Promise.all([DB.countItems(b.id), DB.firstItem(b.id)]);
-    const th = el('div', { class: 'th' }, '📕');
-    const src = first && (first.thumb || first.blob);
-    if (src instanceof Blob && src.size) {
-      const u = URL.createObjectURL(src); libUrls.push(u);
-      const img = el('img', { src: u, alt: '' }); img.onerror = () => img.remove();
-      th.replaceChildren(img);
-    }
-    ul.append(el('li', {}, el('button', { class: 'book-row', 'data-book': b.id, onclick: async () => { await loadBook(b.id, 0); closeLibrary(); hideStatus(); } },
-      th,
-      el('div', {}, el('h3', { text: b.title }), el('p', { text: [(b.authors || []).slice(0, 2).join(', '), fmtDate(b.updatedAt)].filter(Boolean).join(' · ') }),
-        el('span', { class: 'cnt', text: `이미지 ${cnt}장` })))));
-  }
-  $('#libEmpty').hidden = books.length > 0;
-  $('#libCount').textContent = books.length ? `책 ${books.length}권` : '';
-  $('#library').hidden = false;
-  $('#app').dataset.view = 'library';
+// ───────────────────────── 서재 (폴더 캐릭터 + 책 카드) · eReader와 같은 구조 ─────────────────────────
+const INK = '#3a3330';
+const FCOLORS = [['#fbdcbd', '#f4c698'], ['#ee8d63', '#df7448'], ['#86b8e2', '#6ea6d8'], ['#cdd48f', '#b9c277'], ['#bfbfbf', '#a6a6a6']];
+const hashId = (id) => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return h; };
+const SW = `stroke="${INK}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
+// 폴더 캐릭터: 색·표정은 id로 정해져 늘 같은 모습, 비면 졸고 책이 있으면 종이가 삐죽 나온다
+function folderSvg(id, count) {
+  const h = hashId(id), [front, back] = FCOLORS[h % FCOLORS.length], mood = (h >> 3) % 3, papers = Math.min(count, 3);
+  const cx = 51, cy = 47;
+  const face = count === 0
+    ? `<g fill="none" ${SW} stroke-width="2.2"><path d="M${cx - 17} ${cy} q4 3.5 8 0"/><path d="M${cx + 9} ${cy} q4 3.5 8 0"/><ellipse cx="${cx}" cy="${cy + 8}" rx="3" ry="2" fill="${INK}" stroke="none"/></g>`
+    : `<circle cx="${cx - 13}" cy="${cy}" r="2.5" fill="${INK}"/><circle cx="${cx + 13}" cy="${cy}" r="2.5" fill="${INK}"/>` +
+      (mood === 0 ? `<path d="M${cx - 6} ${cy + 7} h12" fill="none" ${SW} stroke-width="2.2"/>` : mood === 1 ? `<path d="M${cx - 6} ${cy + 5} q6 6 12 0" fill="none" ${SW} stroke-width="2.2"/>` : `<ellipse cx="${cx}" cy="${cy + 7}" rx="5" ry="3.4" fill="#fff" ${SW} stroke-width="2"/>`);
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="94" rx="30" ry="3.6" fill="#000" opacity="0.08"/>
+<path d="M38 72 V90 H47 M62 72 V90 H71" fill="none" ${SW}/>
+${papers >= 1 ? `<rect x="50" y="3" width="18" height="22" rx="1.5" fill="#fff" transform="rotate(-7 59 14)" ${SW} stroke-width="2.2"/>` : ''}
+${papers >= 2 ? `<rect x="64" y="5" width="18" height="22" rx="1.5" fill="#f4f1ea" transform="rotate(9 73 16)" ${SW} stroke-width="2.2"/>` : ''}
+${papers >= 3 ? `<rect x="34" y="6" width="18" height="22" rx="1.5" fill="#fff" transform="rotate(-14 43 17)" ${SW} stroke-width="2.2"/>` : ''}
+<path d="M10 22 a4 4 0 0 1 4 -4 H38 a4 4 0 0 1 3 1.4 L46 25 H88 a4 4 0 0 1 4 4 V72 H10 Z" fill="${back}" ${SW}/>
+<path d="M10 30 a4 4 0 0 1 4 -4 H88 a4 4 0 0 1 4 4 V70 a4 4 0 0 1 -4 4 H14 a4 4 0 0 1 -4 -4 Z" fill="${front}" ${SW}/>
+<path d="M10 50 q-7 3 -5 10 M92 50 q7 3 5 10" fill="none" ${SW}/>${face}
+<circle cx="${cx - 22}" cy="${cy + 6}" r="4.2" fill="#e9a6c4" opacity="0.85"/><circle cx="${cx + 22}" cy="${cy + 6}" r="4.2" fill="#e9a6c4" opacity="0.85"/></svg>`;
 }
-function closeLibrary() { $('#library').hidden = true; $('#app').dataset.view = 'home'; }
+const NEW_FOLDER_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="94" rx="30" ry="3.6" fill="#000" opacity="0.05"/><path d="M38 72 V90 H47 M62 72 V90 H71" fill="none" stroke="${INK}" stroke-opacity="0.45" stroke-width="2.4" stroke-dasharray="4 4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 22 a4 4 0 0 1 4 -4 H38 a4 4 0 0 1 3 1.4 L46 25 H88 a4 4 0 0 1 4 4 V70 a4 4 0 0 1 -4 4 H14 a4 4 0 0 1 -4 -4 Z" fill="#fff" fill-opacity="0.6" stroke="${INK}" stroke-opacity="0.55" stroke-width="2.4" stroke-dasharray="5 4.5" stroke-linejoin="round"/><path d="M50 38 V62 M38 50 H62" stroke="${INK}" stroke-opacity="0.7" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+const svgEl = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
+
+const libUrls = [];
+const hashFolder = () => { const m = location.hash.match(/^#\/folder\/(.+)$/); return m ? decodeURIComponent(m[1]) : ''; };
+const setHashFolder = (id) => { try { history.replaceState(null, '', id ? `#/folder/${encodeURIComponent(id)}` : location.pathname + location.search); } catch (e) { /* 무시 */ } };
+
+function showView(v) {
+  S.view = v;
+  $('#library').hidden = v !== 'library';
+  $('#bookView').hidden = v !== 'book';
+  $('#app').dataset.view = v;
+}
+
+async function renderLibrary() {
+  const [books, folders] = await Promise.all([DB.listBooks(), DB.listFolders()]);
+  if (S.openFolder && !folders.some((f) => f.id === S.openFolder)) { S.openFolder = ''; setHashFolder(''); }
+  libUrls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  const active = folders.find((f) => f.id === S.openFolder);
+  const inFolder = (id) => books.filter((b) => b.folderId === id);
+  const loose = books.filter((b) => !b.folderId || !folders.some((f) => f.id === b.folderId));
+  const shown = active ? inFolder(active.id) : loose;
+  const add = el('button', { class: 'btn-main', id: 'btnAddBook', onclick: () => startCapture(), text: '책 추가' });
+  const parts = [];
+
+  if (active) {
+    parts.push(el('div', { class: 'folder-nav' },
+      el('button', { id: 'folderBack', onclick: () => enterFolder(''), 'aria-label': '서재로' }, svgEl('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>'), '서재'),
+      el('div', { class: 'icons' },
+        el('button', { id: 'folderRename', 'aria-label': '폴더 이름 바꾸기', onclick: () => renameFolder(active), text: '✎' }),
+        el('button', { id: 'folderDelete', class: 'del', 'aria-label': '폴더 지우기', onclick: () => removeFolder(active, inFolder(active.id).length), text: '🗑' }))));
+    const ttl = el('div', { class: 'ttl' }, svgEl(folderSvg(active.id, inFolder(active.id).length)), el('h1', { class: 'page-title', text: active.name }));
+    parts.push(el('div', { class: 'lib-head' }, ttl, add));
+  } else {
+    parts.push(el('div', { class: 'lib-head' }, el('h1', { class: 'page-title', text: '서재' }), add));
+    const grid = el('div', { class: 'folder-grid', id: 'folderGrid' });
+    for (const f of folders) {
+      const n = inFolder(f.id).length;
+      grid.append(el('button', { class: 'folder-tile', 'data-folder': f.id, onclick: () => enterFolder(f.id) }, svgEl(folderSvg(f.id, n)), el('b', { text: f.name }), el('span', { text: `책 ${n}` })));
+    }
+    grid.append(el('button', { class: 'folder-tile new', id: 'folderNew', onclick: () => newFolder() }, svgEl(NEW_FOLDER_SVG), el('b', { text: '새 폴더' }), el('span', { text: '\u00a0' })));
+    parts.push(grid);
+    if (folders.length && loose.length) parts.push(el('h2', { class: 'sec-title', text: `폴더에 넣지 않은 책 ${loose.length}` }));
+  }
+
+  if (!shown.length) {
+    parts.push(active
+      ? el('div', { class: 'empty-card', id: 'folderEmpty' }, svgEl(folderSvg(active.id, 0).replace('<svg ', '<svg style="width:96px;height:96px;display:block;margin:0 auto 4px" ')), el('b', { text: '이 폴더는 비어 있어요' }), '「책 추가」로 바로 넣거나, 서재 첫 화면에서 책 카드의 ⋯ 메뉴로 옮겨 담아요.')
+      : (!books.length ? el('div', { class: 'empty-card' }, el('div', { class: 'big', text: '📚' }), el('b', { text: '아직 책이 없어요' }), '오른쪽 위 「책 추가」를 눌러 표지나 뒷면 바코드를 찍어 보세요.') : ''));
+  } else {
+    const ul = el('ul', { class: 'book-list', id: 'bookList' });
+    for (const b of shown) ul.append(await bookCard(b));
+    parts.push(ul);
+  }
+  $('#libBody').replaceChildren(...parts.filter(Boolean));
+}
+
+async function bookCard(b) {
+  const [cnt, first] = await Promise.all([DB.countItems(b.id), DB.firstItem(b.id)]);
+  const th = el('div', { class: 'th' }, '📕');
+  const src = first && (first.thumb || first.blob);
+  if (src instanceof Blob && src.size) {
+    const u = URL.createObjectURL(src); libUrls.push(u);
+    const img = el('img', { src: u, alt: '' }); img.onerror = () => img.remove();
+    th.replaceChildren(img);
+  }
+  return el('li', { class: 'book-card', 'data-book': b.id },
+    el('button', { class: 'hit', 'aria-label': b.title, onclick: () => openBookFromLibrary(b.id) }),
+    th,
+    el('div', {}, el('small', { text: `${fmtDate(b.createdAt)} 추가${(b.authors || [])[0] ? ' · ' + b.authors[0] : ''}` }), el('h3', { text: b.title }), el('span', { class: 'cnt', text: `이미지 ${cnt}장` })),
+    el('button', { class: 'more', 'aria-label': `${b.title} 더 보기`, onclick: (e) => { e.stopPropagation(); bookCardMenu(b); }, text: '⋯' }));
+}
+
+function enterFolder(id) { S.openFolder = id; setHashFolder(id); renderLibrary(); $('#libBody').scrollTop = 0; }
+
+async function newFolder(moveBookId) {
+  const name = await askText('새 폴더 이름', '', '예: 소설, 경영, 읽는 중');
+  if (!name) return null;
+  const f = DB.newFolderRecord(name);
+  await DB.putFolder(f);
+  if (moveBookId) await DB.patchBook(moveBookId, { folderId: f.id });
+  await renderLibrary();
+  return f;
+}
+async function renameFolder(f) {
+  const name = await askText('폴더 이름', f.name);
+  if (!name) return;
+  await DB.putFolder({ ...f, name });
+  renderLibrary();
+}
+async function removeFolder(f, n) {
+  if (!confirm(`「${f.name}」 폴더를 지울까요?\n${n ? `안에 있는 책 ${n}권은 지워지지 않고 서재 첫 화면으로 나와요.` : '비어 있는 폴더예요.'}`)) return;
+  await DB.deleteFolder(f.id);
+  enterFolder('');
+}
+
+// 책을 폴더로 옮기는 시트 (책 카드 ⋯ · 책 화면 ⋯ 에서 공통)
+async function moveSheet(book, done) {
+  const folders = await DB.listFolders();
+  const pick = async (folderId) => { closeSheet(true); await DB.patchBook(book.id, { folderId }); if (done) await done(); if (S.view === 'library') renderLibrary(); };
+  openSheet([
+    el('h2', { text: '폴더로 이동' }),
+    el('p', { class: 'hint', text: `「${book.title}」을(를) 담을 폴더를 골라요.` }),
+    el('div', { class: 'list' },
+      ...folders.map((f) => el('button', { class: 'menu-item', 'data-folder': f.id, onclick: () => pick(f.id) }, el('span', {}, '📁 ' + f.name + (f.id === book.folderId ? '  ✓' : '')))),
+      book.folderId ? el('button', { class: 'menu-item', onclick: () => pick('') }, el('span', {}, '↩︎ 폴더에서 빼기')) : null,
+      el('button', { class: 'menu-item', id: 'moveNew', onclick: async () => { closeSheet(true); const f = await newFolder(book.id); if (f && done) await done(); } }, el('span', {}, '＋ 새 폴더 만들어 옮기기'))),
+  ]);
+}
+function bookCardMenu(b) {
+  openSheet([
+    el('h2', { text: b.title }),
+    menuItem('📁 폴더로 이동', () => moveSheet(b)),
+    menuItem('🗑️ 서재에서 지우기', async () => { if (!confirm(`‘${b.title}’과(와) 저장한 이미지를 모두 삭제할까요?`)) return; await DB.deleteBook(b.id); renderLibrary(); }, { danger: true }),
+  ]);
+}
+
+async function openBookFromLibrary(id) {
+  if (await loadBook(id, 0)) { hideStatus(); showView('book'); }
+}
+// 촬영 화면(검은 화면)으로 넘어간다
+function startCapture() {
+  if (S.busy) return;
+  S.book = null; S.items = []; S.idx = 0; S.preview = null;
+  hideStatus(); closeSheet(true);
+  setMode('cover'); headerForBook(); renderStage();
+  showView('book');
+}
+async function leaveBook() {
+  if (S.busy) return;
+  if (S.preview) { try { URL.revokeObjectURL(S.preview.url); } catch (e) { /* 무시 */ } S.preview = null; }
+  hideStatus(); closeSheet(true); closeZoom();
+  S.book = null; S.items = []; S.idx = 0;
+  await renderLibrary();
+  showView('library');
+}
 
 // ───────────────────────── 확대 보기 ─────────────────────────
 const Z = { open: false, scale: 1, x: 0, y: 0, base: 1, nw: 0, nh: 0, ptrs: new Map(), start: null, lastTap: 0 };
@@ -896,9 +1042,10 @@ function bindInputs() {
   pick('#inAdd', (f) => addPhotos(f, 'photo'));
   pick('#inReplace', (f) => replaceCurrent(f[0]));
   pick('#inText', (f) => ocrTextPhoto(f[0]));
-  $('#actCover').onclick = () => $('#inCover').click();
-  $('#actBarcode').onclick = () => $('#inBarcode').click();
-  $('#actPick').onclick = () => $('#inPick').click();
+  $('#actCover').onclick = () => { setMode('cover'); $('#inCover').click(); };
+  $('#actBarcode').onclick = () => { setMode('barcode'); $('#inBarcode').click(); };
+  $('#actPick').onclick = () => { setMode('pick'); $('#inPick').click(); };
+  $('#manualBtn').onclick = () => openManual({});
   $('#actPage').onclick = () => $('#inPage').click();
   $('#actAdd').onclick = () => $('#inAdd').click();
   $('#actAnalyze').onclick = () => {
@@ -911,8 +1058,8 @@ function bindInputs() {
     ]);
   };
   $$('.fab-btn').forEach((b) => { b.onclick = () => runAnalysis(b.dataset.cmd); });
-  $('#btnLib').onclick = openLibrary;
-  $('#libBack').onclick = closeLibrary;
+  $('#btnSettings').onclick = openSettings;
+  $('#btnBack').onclick = leaveBook;
   $('#btnMenu').onclick = openMenu;
 }
 
@@ -930,13 +1077,12 @@ async function cacheOcrAssets() {
 
 async function init() {
   bindInputs(); bindStage(); bindZoom();
-  headerForBook(); renderStage();
+  S.openFolder = hashFolder();
+  setMode('cover'); headerForBook(); renderStage();
   try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; } catch (e) { /* 무시 */ }
   DB.requestPersistence();
-  try {
-    const last = await DB.getMeta('lastBook');
-    if (last && last.id) await loadBook(last.id, last.idx || 0);
-  } catch (e) { console.warn(e); }
+  try { await renderLibrary(); } catch (e) { console.warn(e); }
+  showView('library');
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

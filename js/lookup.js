@@ -209,7 +209,10 @@ export function mergeAll(list, isbn) {
   const title = withKo ? (src.find((c) => hasHangul(c.title)) || src[0]).title : src[0].title;
   const titleSrc = src.find((c) => c.title === title) || src[0];
   const authors = (src.find((c) => (c.authors || []).length && hasHangul((c.authors || []).join(''))) || src.find((c) => (c.authors || []).length) || { authors: [] }).authors;
-  const description = src.map((c) => c.description || '').sort((a, b) => b.length - a.length)[0] || '';
+  // 소개글: 제목이 한글이면 한글 소개를 우선(같은 ISBN이라도 영어판 작품 소개가 섞여 들어올 수 있다), 그 안에서 가장 긴 것
+  const descs = src.map((c) => c.description || '').filter(Boolean);
+  const pool = withKo && descs.some(hasHangul) ? descs.filter(hasHangul) : descs;
+  const description = pool.sort((a, b) => b.length - a.length)[0] || '';
   const tocSrc = src.find((c) => (c.toc && c.toc.length) || c.tocText);
   return {
     source: [...new Set(src.map((c) => c.source))].join('+'),
