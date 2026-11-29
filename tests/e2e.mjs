@@ -40,7 +40,8 @@ await page.addInitScript(() => {
 });
 
 const statusText = async () => (await page.locator('#status').isVisible()) ? (await page.locator('#status b').innerText()) : '';
-async function waitStatus(re, timeout = 120000) { await page.waitForFunction((src) => { const s = document.querySelector('#status'); return s && !s.hidden && new RegExp(src).test(s.innerText); }, re.source, { timeout }); }
+async function waitStatus(re, timeout = 120000) { try { await waitStatus0(re, timeout); } catch (e) { console.log('   [대기 실패] 상태:', await page.evaluate(() => (document.querySelector('#status') || {}).innerText), '| 제목:', await page.evaluate(() => document.querySelector('#bookTitle').innerText), '| 로그:', JSON.stringify(await page.evaluate(() => window.__atlas.S.lastRecog))); throw e; } }
+async function waitStatus0(re, timeout = 120000) { await page.waitForFunction((src) => { const s = document.querySelector('#status'); return s && !s.hidden && new RegExp(src).test(s.innerText); }, re.source, { timeout }); }
 async function idle() { await page.waitForFunction(() => !document.body.classList.contains('busy'), null, { timeout: 180000 }); }
 const shot = (n) => page.screenshot({ path: path.join(OUT, n + '.png') });
 const view = () => page.evaluate(() => window.__atlas.S.view);
