@@ -84,6 +84,8 @@ export function tokenize(text) {
     if (/[가-힣]/.test(w)) {
       const s = stemKo(w);
       if (s.length < 2) continue;
+      if (s.length === 2 && /[은는]$/.test(s)) continue; // '벌은'처럼 한 글자 명사 + 조사
+      if (s.length === 3 && /(에서|에게|으로|까지|부터|처럼|보다)$/.test(s)) continue; // '꽃에서'처럼 한 글자 명사 + 조사
       if (KO_STOP.has(w) || KO_STOP.has(s)) continue;
       if (VERB_END.test(s) && s.length >= 3) continue;
       toks.push({ w: s, surface: w, idx: m.index });
@@ -105,10 +107,24 @@ export function collectSentences(materials) {
   push(materials.description, 'desc');
   for (const w of materials.wiki || []) push(w.extract, 'wiki');
   push(materials.notes, 'user');
+  for (const pg of materials.pages || []) push(reflowOcr(pg.text), 'page'); // 내가 찍은 페이지(글자 인식 결과)
   return out;
 }
 
-export const SRC_LABEL = { desc: '공개 책 소개', wiki: '위키백과', user: '내가 넣은 자료', toc: '목차' };
+// 사진에서 읽은 글자(줄 단위)를 문장 분리가 되도록 이어 붙이고, 쪽번호·잡음 줄은 버린다
+export function reflowOcr(text) {
+  const keep = [];
+  for (const raw of String(text || '').split(/\n/)) {
+    const l = raw.replace(/\s+/g, ' ').trim();
+    if (l.length < 4) continue;
+    const letters = (l.match(/[가-힣A-Za-z]/g) || []).length;
+    if (letters / l.length < 0.55) continue;
+    keep.push(l);
+  }
+  return keep.join(' ');
+}
+
+export const SRC_LABEL = { desc: '공개 책 소개', wiki: '위키백과', user: '내가 넣은 자료', page: '내가 찍은 페이지', toc: '목차' };
 
 // 핵심어·핵심 문장 추출
 export function analyzeText(materials) {
@@ -117,6 +133,9 @@ export function analyzeText(materials) {
   const titleToks = new Set(tokenize([materials.title, materials.subtitle].filter(Boolean).join(' ')).map((t) => t.w));
 
   const sentToks = sentences.map((s) => tokenize(s.text));
+  // 내가 찍은 페이지가 있으면 그것을 분석의 기초로 삼고, 공개 소개글은 보조로 낮춘다
+  const hasPages = sentences.filter((s) => s.src === 'page').length >= 2;
+  const srcW = (src) => (src === 'page' ? 1.5 : src === 'user' ? 1.25 : hasPages && (src === 'desc' || src === 'wiki') ? 0.6 : 1);
   const tocToks = tocTitles.map((t) => tokenize(t));
   const tf = new Map();
   const surf = new Map();
@@ -126,7 +145,7 @@ export function analyzeText(materials) {
     m.set(tok.surface, (m.get(tok.surface) || 0) + 1);
     surf.set(tok.w, m);
   };
-  sentToks.forEach((ts, i) => ts.forEach((t) => bump(t, i === 0 ? 1.3 : 1)));
+  sentToks.forEach((ts, i) => ts.forEach((t) => bump(t, (i === 0 ? 1.3 : 1) * srcW(sentences[i].src))));
   tocToks.forEach((ts) => ts.forEach((t) => bump(t, 1.4)));
 
   // 연속 두 단어(복합어) 후보
@@ -182,7 +201,7 @@ export function analyzeText(materials) {
     }
     const len = s.text.length;
     const lenPenalty = len < 18 ? 0.5 : len > 170 ? 0.6 : 1;
-    sc = (sc / Math.pow(toks.length + 4, 0.6)) * lenPenalty * (i === 0 ? 1.25 : 1);
+    sc = (sc / Math.pow(toks.length + 4, 0.6)) * lenPenalty * (i === 0 ? 1.25 : 1) * srcW(s.src);
     return { ...s, i, score: sc, hit: [...hit] };
   });
   return { sentences: scored, keywords, tocTitles, nSent: sentences.length, chars: sentences.reduce((s, x) => s + x.text.length, 0), surf };
@@ -197,7 +216,7 @@ export function displayWord(kw, surfMap) {
 }
 
 export function materialsHash(m) {
-  return hashStr(JSON.stringify([m.title, m.description, (m.wiki || []).map((w) => w.extract), m.notes, (m.toc || []).map((t) => t.raw)]));
+  return hashStr(JSON.stringify([m.title, m.description, (m.wiki || []).map((w) => w.extract), m.notes, (m.toc || []).map((t) => t.raw), (m.pages || []).map((p) => p.id)]));
 }
 
 // 조사 선택: josa('사과', '은/는') → '는'. 한글이 아니면 '은(는)' 형태로 돌려준다.

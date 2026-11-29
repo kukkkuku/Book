@@ -96,7 +96,7 @@ function insufficient(type, m, A, why) {
     why,
     needs: type === 'chaptermap'
       ? ['책의 목차를 한 줄에 한 장씩 붙여넣거나', '목차 페이지를 찍어서 글자로 읽어 넣어주세요', '확인되지 않은 장 제목은 만들지 않아요']
-      : ['책 소개글이나 서평·메모를 몇 문장 더 넣어주세요', '또는 목차를 4줄 이상 넣어주세요', '본문 중 기억하고 싶은 부분을 사진으로 읽어 넣어도 돼요'],
+      : ['책 페이지를 사진으로 찍어 추가하면 그 글자를 읽어 분석해요', '또는 책 소개글이나 서평·메모를 몇 문장 더 넣어주세요', '또는 목차를 4줄 이상 넣어주세요'],
   };
 }
 
@@ -104,6 +104,7 @@ export function buildModel(type, book) {
   const m = {
     title: book.title, subtitle: book.subtitle, authors: book.authors || [],
     description: book.description || '', wiki: book.wiki || [], notes: book.notes || '', toc: book.toc || [],
+    pages: (book.pages || []).filter((p) => (p.text || '').trim()),
   };
   const A = analyzeText(m);
   const topChapters = m.toc.filter((t) => t.level === 0);
@@ -125,13 +126,14 @@ export function buildModel(type, book) {
   if (A.sentences.some((s) => s.src === 'desc')) srcs.push('desc');
   if (A.sentences.some((s) => s.src === 'wiki')) srcs.push('wiki');
   if (A.sentences.some((s) => s.src === 'user')) srcs.push('user');
+  if (A.sentences.some((s) => s.src === 'page')) srcs.unshift('page');
   if (topChapters.length) srcs.push('toc');
 
   // 키워드가 너무 적은 경우(목차만 있는 경우 포함)에도 목차 제목을 근거 문장처럼 사용
   const tocAsSent = topChapters.map((t, i) => ({ text: t.title, src: 'toc', i: 1000 + i, score: 0.5, hit: [] }));
   const pickSet = A.sentences.length >= 3 ? A : { ...A, sentences: tocAsSent.map((s) => ({ ...s, hit: A.keywords.filter((k) => s.text.includes(k.w.split(' ')[0])).map((k) => k.w) })) };
 
-  const base = { ok: true, type, title: book.title, authors: book.authors, basis: basisLabel(srcs), srcs };
+  const base = { ok: true, type, title: book.title, authors: book.authors, basis: basisLabel(srcs).replace('내가 찍은 페이지', `내가 찍은 페이지 ${m.pages.length}장`), srcs };
   const used = new Set();
   const iconOf = (text, i) => { const n = pickIcon(text, i, used); used.add(n); return n; };
 

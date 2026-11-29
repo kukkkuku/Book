@@ -205,6 +205,46 @@ const rec3 = await page.evaluate(() => window.__atlas.S.lastRecog);
 console.log('   책 3 결과:', rec3.outcome, JSON.stringify(rec3.ocr.groups.map((g) => g.text)), rec3.decision && rec3.decision.reason);
 await shot('10-book3');
 
+// ───── 찍어 둔 페이지가 분석의 기초 자료가 된다 ─────
+// 소개글이 한 문장뿐인 책: 처음에는 자료 부족
+await analyze('mindmap');
+await page.waitForSelector('#status.err');
+ok('소개글이 한 문장뿐이면 처음에는 분석할 자료가 부족하다고 안내한다', /부족/.test(await statusText()) && /사진으로 찍어 추가하면/.test(await page.locator('#status').innerText()), (await statusText()));
+// 페이지 사진 2장 추가
+await page.setInputFiles('#inAdd', [fx('pageBees1.jpg'), fx('pageBees2.jpg')]);
+await waitStatus(/보관 완료/); await idle();
+await page.click('#actAnalyze');
+ok('분석하기 목록에 찍어 둔 페이지를 자료로 쓴다고 알려 준다', /찍어 둔 페이지 2장/.test(await page.locator('#analyzeMenu').innerText()));
+await page.click('#analyzeMenu [data-cmd="mindmap"]');
+await waitStatus(/사진에서 글자 읽는 중/);
+ok('분석하기를 누르면 먼저 사진에서 글자를 읽는다(찍어 둔 페이지)', /사진에서 글자 읽는 중/.test(await statusText()));
+await waitStatus(/보관 완료/); await idle();
+const pg = await page.evaluate(async () => {
+  const { S } = window.__atlas;
+  const photos = S.items.filter((x) => x.kind === 'photo');
+  const an = S.items.filter((x) => x.kind === 'analysis').pop();
+  const { buildModel } = await import('/js/analysis.js');
+  const m = buildModel('mindmap', { ...S.book, pages: photos.map((x) => ({ id: x.id, text: x.meta.ocrText })) });
+  return { n: photos.length, ocr: photos.map((x) => (x.meta.ocrText || '').length), has: photos.every((x) => /벌/.test(x.meta.ocrText || '')), basis: an && an.meta.basis, type: an && an.analysisType, heads: m.ok ? m.branches.map((b) => b.heading + ':' + b.src) : m.why };
+});
+console.log('   페이지 분석:', JSON.stringify(pg));
+ok('찍은 페이지 2장의 글자가 읽혀 저장된다', pg.n === 2 && pg.ocr.every((n) => n > 60) && pg.has, JSON.stringify(pg.ocr));
+ok('분석이 만들어지고 근거에 "내가 찍은 페이지 2장"이 표시된다', pg.type === 'mindmap' && /내가 찍은 페이지 2장/.test(pg.basis || ''), pg.basis);
+ok('분석의 핵심 단어·문장이 찍은 페이지에서 나온다(공개 소개글이 아님)', Array.isArray(pg.heads) && pg.heads.length >= 2 && pg.heads.every((h) => /:page$/.test(h)) && pg.heads.some((h) => /벌|협력|꽃|일벌/.test(h)), JSON.stringify(pg.heads));
+// 같은 자료로 다시 누르면 글자를 다시 읽지 않고 이미 만든 분석으로 이동
+await analyze('mindmap');
+await page.waitForFunction(() => /이미 보관된 분석이에요/.test((document.querySelector('#status') || {}).innerText || ''), null, { timeout: 15000 });
+ok('같은 페이지로 다시 누르면 새로 읽거나 만들지 않고 이미 만든 분석을 연다', true);
+// 페이지를 더 추가하면 같은 분석도 새 자료로 다시 만든다 (새 사진 1장만 읽는다)
+await page.setInputFiles('#inAdd', fx('pageBees1.jpg'));
+await waitStatus(/보관 완료/); await idle();
+await analyze('mindmap');
+await waitStatus(/사진에서 글자 읽는 중/);
+await page.waitForFunction(() => /1 \/ 1장/.test(document.querySelector('#status').innerText) || /보관 완료/.test(document.querySelector('#status').innerText), null, { timeout: 60000 });
+await waitStatus(/보관 완료/); await idle();
+const nA = await page.evaluate(() => window.__atlas.S.items.filter((x) => x.analysisType === 'mindmap').length);
+ok('사진을 더 추가하면 같은 분석을 새 자료로 다시 만든다', nA === 2, `손글씨 지도 ${nA}장`);
+
 // ───── 아무것도 읽지 못한 사진 → 같은 화면에서 직접 검색 ─────
 await newBook();
 await page.setInputFiles('#inCover', fx('blank.jpg'));

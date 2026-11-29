@@ -517,22 +517,42 @@ async function coverBitmap() {
   try { return await createImageBitmap(it.blob); } catch (e) { return null; }
 }
 
+// 사용자가 찍어 둔 페이지(사진)는 분석의 기초 자료다: 사진에서 글자를 읽어 책에 저장해 두고(한 번만) 분석에 쓴다
+const PAGE_KINDS = ['photo', 'page', 'barcode'];
+const pageItems = () => S.items.filter((x) => PAGE_KINDS.includes(x.kind));
+function bookWithPages() { return { ...S.book, pages: pageItems().map((x) => ({ id: x.id, text: (x.meta && x.meta.ocrText) || '' })) }; }
+async function ensurePageOcr() {
+  const need = pageItems().filter((x) => !(x.meta && typeof x.meta.ocrText === 'string'));
+  let n = 0;
+  for (const it of need) {
+    n++;
+    showStatus({ kind: 'busy', title: '사진에서 글자 읽는 중…', sub: `${n} / ${need.length}장 · 찍어 둔 페이지를 분석 자료로 써요` });
+    ocrProgressHook(`${n}/${need.length}장 글자 인식`);
+    let text = '';
+    try { text = await readTextBlock(await fileToCanvas(it.blob, 2200)); } catch (e) { text = ''; }
+    it.meta = { ...(it.meta || {}), ocrText: text, ocrAt: Date.now() };
+    await DB.putItem(it);
+  }
+  return need.length;
+}
+
 async function runAnalysis(type, { force = false } = {}) {
   if (S.busy) return;
   if (!S.book) { toast('먼저 책을 찍어서 보관해 주세요'); pulseCapture(); return; }
   closeSheet(true);
-  const model = buildModel(type, S.book);
-  if (!model.ok) return showInsufficient(type, model);
-  const hash = type + ':' + materialsHash({ ...S.book });
+  const hash = type + ':' + materialsHash(bookWithPages());
   const existing = !force && S.items.find((x) => x.kind === 'analysis' && x.analysisType === type && x.materialHash === hash);
   if (existing) {
     goTo(S.items.indexOf(existing));
-    return showStatus({ kind: 'info', title: '이미 보관된 분석이에요', sub: '같은 자료로 만든 이미지를 열었어요. 자료를 바꾸면 새로 만들어요', hideAfter: 3500 });
+    return showStatus({ kind: 'info', title: '이미 보관된 분석이에요', sub: '같은 자료로 만든 이미지를 열었어요. 자료나 찍은 페이지를 바꾸면 새로 만들어요', hideAfter: 3500 });
   }
   setBusy(true);
   $('#actAnalyze').setAttribute('aria-busy', 'true');
   try {
-    showStatus({ kind: 'busy', title: '분석 만드는 중…', sub: `${CMD_BY_ID[type].cmd} · ${CMD_BY_ID[type].name}` });
+    await ensurePageOcr();
+    const model = buildModel(type, bookWithPages());
+    if (!model.ok) { setBusy(false); return showInsufficient(type, model); }
+    showStatus({ kind: 'busy', title: '분석 만드는 중…', sub: `${CMD_BY_ID[type].cmd} · ${CMD_BY_ID[type].name}${model.basis ? ' · ' + model.basis : ''}` });
     await sleep(30);
     const cb = type === 'chaptermap' ? await coverBitmap() : null;
     const canvas = await renderAnalysis(model, { cover: cb });
@@ -549,10 +569,12 @@ async function runAnalysis(type, { force = false } = {}) {
 
 async function regenerateAnalysis(item) {
   const type = item.analysisType;
-  const model = buildModel(type, S.book);
-  if (!model.ok) return showInsufficient(type, model);
+  if (S.busy) return;
   setBusy(true);
   try {
+    await ensurePageOcr();
+    const model = buildModel(type, bookWithPages());
+    if (!model.ok) { setBusy(false); return showInsufficient(type, model); }
     showStatus({ kind: 'busy', title: '분석 만드는 중…' });
     const cb = type === 'chaptermap' ? await coverBitmap() : null;
     const canvas = await renderAnalysis(model, { cover: cb });
@@ -603,6 +625,7 @@ function openMaterials(forType) {
   openSheet([
     el('h2', { text: '분석 자료 입력' }),
     el('p', { class: 'hint', text: need }),
+    pageItems().length ? el('p', { class: 'hint', style: 'margin-top:-4px', text: `📷 찍어 둔 페이지 ${pageItems().length}장의 글자도 분석에 자동으로 써요. (분석하기를 누를 때 글자를 읽어요)` }) : null,
     el('button', { class: 'btn sub block', id: 'refreshInfo', style: 'margin-bottom:4px', onclick: () => { closeSheet(true); refreshBookInfo({ reopenMaterials: forType || true }); }, text: '🔄 공개 책 정보 다시 받아오기 (소개글·목차)' }),
     el('label', {}, '책 소개 · 줄거리'), desc,
     el('label', {}, '목차 ', tocCount), toc,
@@ -634,10 +657,12 @@ function toggleAnalyzeMenu() {
   if (!S.book) return toast('먼저 책을 보관해 주세요');
   const menu = $('#analyzeMenu');
   if (!menu.hidden) return closeAnalyzeMenu();
-  const done = new Set(S.items.filter((x) => x.kind === 'analysis' && x.materialHash === x.analysisType + ':' + materialsHash({ ...S.book })).map((x) => x.analysisType));
+  const done = new Set(S.items.filter((x) => x.kind === 'analysis' && x.materialHash === x.analysisType + ':' + materialsHash(bookWithPages())).map((x) => x.analysisType));
   const cur = currentItem();
   const curType = cur && cur.kind === 'analysis' ? cur.analysisType : '';
+  const nPages = pageItems().length;
   menu.replaceChildren(
+    ...(nPages ? [el('div', { class: 'menu-note', text: `찍어 둔 페이지 ${nPages}장의 글자를 분석 자료로 써요` })] : []),
     ...COMMANDS.map((c) => el('button', { role: 'menuitem', 'data-cmd': c.id, class: c.id === curType ? 'now' : '', onclick: () => { closeAnalyzeMenu(); runAnalysis(c.id); } },
       el('span', {}, el('b', { text: c.name }), el('small', { text: c.cmd })),
       c.id === curType ? el('em', { text: '보는 중' }) : done.has(c.id) ? el('em', { class: 'done', text: '✓ 만들어 둠' }) : null)),
