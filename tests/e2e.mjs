@@ -205,11 +205,24 @@ const rec3 = await page.evaluate(() => window.__atlas.S.lastRecog);
 console.log('   책 3 결과:', rec3.outcome, JSON.stringify(rec3.ocr.groups.map((g) => g.text)), rec3.decision && rec3.decision.reason);
 await shot('10-book3');
 
+// ───── 껍데기 방지: 소개글 몇 줄만으로는 분석 이미지를 만들지 않는다 ─────
+const gate = await page.evaluate(async () => {
+  const { buildModel } = await import('/js/analysis.js');
+  const { analyzeText } = await import('/js/textproc.js');
+  const blurb = '이 책은 출간 후 오래 사랑받은 베스트셀러의 개정판이다. 저자는 인문학을 바탕으로 한 광고 이야기를 들려준다. 개정판은 사양을 바꾸어 읽기 편하게 만들었다. 기존 도서의 핵심은 그대로 두고 글을 다듬었다. 도서 안의 사진과 그림도 새로 넣었다. 책을 읽는 방법에 대한 저자의 생각이 담겨 있다.';
+  const base = { title: '시험 책', authors: ['시험 저자'], description: blurb, toc: [], wiki: [], notes: '' };
+  const thin = buildModel('themes', base);
+  const kw = analyzeText({ ...base, description: '개정판 개정판 개정판 도서 도서 도서 베스트셀러 베스트셀러 출간 출간 출간 인문학 인문학 인문학 광고 광고 광고 광고' }).keywords.map((k) => k.w);
+  return { thinOk: thin.ok, thinTitle: thin.title, thinWhy: thin.why, kw };
+});
+ok('소개글만 짧게 있으면 분석 이미지를 만들지 않고 자료가 얼마나 부족한지 알려 준다', gate.thinOk === false && /내용이 아직 부족/.test(gate.thinTitle) && /소개글 \d+자/.test(gate.thinWhy), JSON.stringify(gate));
+ok('개정판·도서·출간 같은 출판 용어는 핵심 단어로 뽑지 않는다', !gate.kw.some((w) => /개정판|도서|출간|베스트셀러/.test(w)) && gate.kw.some((w) => /인문학|광고/.test(w)), gate.kw.join(','));
+
 // ───── 찍어 둔 페이지가 분석의 기초 자료가 된다 ─────
 // 소개글이 한 문장뿐인 책: 처음에는 자료 부족
 await analyze('mindmap');
 await page.waitForSelector('#status.err');
-ok('소개글이 한 문장뿐이면 처음에는 분석할 자료가 부족하다고 안내한다', /부족/.test(await statusText()) && /사진으로 찍어 추가하면/.test(await page.locator('#status').innerText()), (await statusText()));
+ok('소개글이 한 문장뿐이면 처음에는 분석할 자료가 부족하다고 안내한다', /부족/.test(await statusText()) && /사진으로 찍어 추가해 주세요/.test(await page.locator('#status').innerText()), (await statusText()));
 // 페이지 사진 2장 추가
 await page.setInputFiles('#inAdd', [fx('pageBees1.jpg'), fx('pageBees2.jpg')]);
 await waitStatus(/보관 완료/); await idle();

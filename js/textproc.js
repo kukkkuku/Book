@@ -39,7 +39,7 @@ export function tocToText(toc) {
 }
 
 // ───────── 문장 / 토큰 ─────────
-const KO_STOP = new Set(('그리고 그러나 하지만 그래서 또한 그리고는 이러한 그러한 저러한 이런 그런 저런 있다 없다 있는 없는 위해 위한 통해 대한 대해 때문 모든 우리 우리는 자신 이것 그것 저것 무엇 어떻게 어떤 하는 하고 하며 하여 하게 같은 같이 이후 가장 매우 많은 많이 다른 다시 이미 아직 바로 정말 이다 아니다 입니다 합니다 됩니다 있습니다 수도 정도 경우 부분 가지 하나 모두 여러 각각 사이 이상 이하 관련 다음 먼저 그동안 지금 현재 오늘 이제 그저 단지 오직 늘 항상 결코 비로소 책은 책이 저자 지은이 옮긴이 출판 출판사 독자 독자들 이야기 내용 소개 수록 담았다 담은 담고 말한다 말하는 이를 이와 이에 이는 이가 그는 그가 그의 그녀 그들 누구 누구나 무엇이 어디 언제 얼마 오히려 비롯 비롯한 등을 등의 등이').split(/\s+/));
+const KO_STOP = new Set(('개정판 개정 증보 증보판 재출간 출간 출간된 출판 출판사 도서 도서관 베스트셀러 스테디셀러 판매 판매된 시리즈 신간 초판 양장 표지 에디션 번역 번역서 독자들 책들 이책 이번 수록된 소개합니다 만나 만나보 그리고 그러나 하지만 그래서 또한 그리고는 이러한 그러한 저러한 이런 그런 저런 있다 없다 있는 없는 위해 위한 통해 대한 대해 때문 모든 우리 우리는 자신 이것 그것 저것 무엇 어떻게 어떤 하는 하고 하며 하여 하게 같은 같이 이후 가장 매우 많은 많이 다른 다시 이미 아직 바로 정말 이다 아니다 입니다 합니다 됩니다 있습니다 수도 정도 경우 부분 가지 하나 모두 여러 각각 사이 이상 이하 관련 다음 먼저 그동안 지금 현재 오늘 이제 그저 단지 오직 늘 항상 결코 비로소 책은 책이 저자 지은이 옮긴이 출판 출판사 독자 독자들 이야기 내용 소개 수록 담았다 담은 담고 말한다 말하는 이를 이와 이에 이는 이가 그는 그가 그의 그녀 그들 누구 누구나 무엇이 어디 언제 얼마 오히려 비롯 비롯한 등을 등의 등이').split(/\s+/));
 const EN_STOP = new Set(('the a an and or but if then than that this these those with without for from into onto over under about above below between among through during before after of to in on at by as is are was were be been being have has had do does did will would can could should may might must not no nor so such it its it\'s he she they them their his her our your you we i me my mine us who whom whose which what when where why how all any both each few more most other some own same only very just also too out up down off again further once here there book books author authors new one two three first second many much even still while because until against per via de la le el en make makes made making get gets got use uses used using way ways often seem seems like help helps want wants take takes also can may easy small big good bad').split(/\s+/));
 
 const PARTICLES = ['에서는', '에서도', '으로는', '으로도', '이라는', '이라고', '에게서', '으로서', '으로써', '이었던', '에서의', '으로의', '에서', '에게', '까지', '부터', '처럼', '보다', '마저', '조차', '한테', '으로', '이며', '이고', '이다', '이란', '라는', '라고', '에는', '에도', '와의', '과의', '로서', '로써', '로는', '이나', '이면', '에만', '만의', '들의', '들은', '들이', '들을', '들도', '은', '는', '이', '가', '을', '를', '의', '에', '도', '로', '와', '과', '만', '며', '고', '들'];
@@ -161,8 +161,11 @@ export function analyzeText(materials) {
   sentToks.forEach(addBi);
   tocToks.forEach(addBi);
 
+  const tocSet = new Set(tocToks.flat().map((t) => t.w));
   const items = [];
   for (const [w, c] of tf) {
+    const cnt = surf.get(w) ? [...surf.get(w).values()].reduce((q, x) => q + x, 0) : 0;
+    if (cnt < 2 && !tocSet.has(w)) continue; // 한 번 나온 말은 핵심어가 아니다
     let score = c;
     if (titleToks.has(w)) score *= 0.5; // 제목에 이미 있는 말은 주제어로서 덜 변별적
     if (/^[a-z]/.test(w) && w.length < 4) score *= 0.7;

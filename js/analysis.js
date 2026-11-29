@@ -100,6 +100,8 @@ function insufficient(type, m, A, why) {
   };
 }
 
+const MIN_WEIGHTED = 360; // 분석에 필요한 최소 자료 분량(내 자료 글자 수 + 공개 소개글 × 0.4)
+
 export function buildModel(type, book) {
   const m = {
     title: book.title, subtitle: book.subtitle, authors: book.authors || [],
@@ -119,8 +121,17 @@ export function buildModel(type, book) {
     };
   }
 
-  const usable = A.nSent >= 3 || topChapters.length >= 4;
-  if (!usable) return insufficient(type, m, A, `확인된 문장 ${A.nSent}개 · 목차 ${topChapters.length}개`);
+  // 소개글 몇 줄로는 껍데기뿐인 이미지가 된다. 책 안의 내용(찍은 페이지·내 메모)이 충분하거나, 소개글이 아주 길 때만 만든다.
+  const chars = (srcs) => A.sentences.filter((x) => srcs.includes(x.src)).reduce((q, x) => q + x.text.length, 0);
+  const ownChars = chars(['page', 'user']), pubChars = chars(['desc', 'wiki']);
+  const weighted = ownChars + pubChars * 0.4;
+  if (weighted < MIN_WEIGHTED || A.keywords.filter((k) => k.count >= 2).length < 3) {
+    const r = insufficient(type, m, A, `지금 확인된 자료: 소개글 ${pubChars}자 · 내가 찍은 페이지·메모 ${ownChars}자`);
+    r.have = { ...r.have, ownChars, pubChars, need: MIN_WEIGHTED };
+    r.title = '내용이 아직 부족해요';
+    r.needs = [`책 안의 내용을 사진으로 찍어 추가해 주세요 (본문 한두 쪽, 약 ${MIN_WEIGHTED}자 이상)`, '또는 읽으면서 기억하고 싶은 문장·메모를 자료 입력에 적어 주세요', '소개글만으로는 책을 기억하는 데 쓸 만한 이미지가 되지 않아서 만들지 않아요'];
+    return r;
+  }
 
   const srcs = [];
   if (A.sentences.some((s) => s.src === 'desc')) srcs.push('desc');

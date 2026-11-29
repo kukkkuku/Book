@@ -1052,8 +1052,8 @@ async function leaveBook() {
 // ───────────────────────── 이미지 보기: 확대·이동·넘기기를 책 화면 안에서 ─────────────────────────
 // (예전의 별도 확대 화면을 없애고, 책 화면의 큰 이미지가 그대로 확대·이동·스와이프를 지원한다)
 const Z = { scale: 1, x: 0, y: 0, base: 1, nw: 0, nh: 0, ptrs: new Map(), start: null, lastTap: 0, pinch: null };
-const PAGER_H = 58; // 아래 쪽 넘김 막대가 차지하는 높이(이미지가 가려지지 않게 비워 둔다)
-const zArea = () => { const f = $('#stageFrame'); return { cw: f.clientWidth, ch: Math.max(80, f.clientHeight - PAGER_H) }; };
+const PAGER_H = 58, TOP_H = 54; // 아래 쪽 넘김 막대·위 버튼(PNG, 확대)이 차지하는 높이: 이미지가 가려지지 않게 비워 둔다
+const zArea = () => { const f = $('#stageFrame'); return { cw: f.clientWidth, ch: Math.max(80, f.clientHeight - PAGER_H - TOP_H) }; };
 function zApply() { $('#stageImg').style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.scale})`; }
 function zFit() {
   const img = $('#stageImg');
@@ -1061,7 +1061,7 @@ function zFit() {
   const { cw, ch } = zArea();
   Z.nw = img.naturalWidth; Z.nh = img.naturalHeight;
   Z.base = Math.min(cw / Z.nw, ch / Z.nh);
-  Z.scale = Z.base; Z.x = (cw - Z.nw * Z.scale) / 2; Z.y = (ch - Z.nh * Z.scale) / 2 + 4;
+  Z.scale = Z.base; Z.x = (cw - Z.nw * Z.scale) / 2; Z.y = (ch - Z.nh * Z.scale) / 2 + TOP_H;
   img.style.width = Z.nw + 'px'; img.style.height = Z.nh + 'px';
   zApply();
 }
@@ -1069,7 +1069,7 @@ function zClamp() {
   const { cw, ch } = zArea();
   const w = Z.nw * Z.scale, h = Z.nh * Z.scale;
   Z.x = w <= cw ? (cw - w) / 2 : Math.min(0, Math.max(cw - w, Z.x));
-  Z.y = h <= ch ? (ch - h) / 2 + 4 : Math.min(0, Math.max(ch - h, Z.y));
+  Z.y = h <= ch ? (ch - h) / 2 + TOP_H : Math.min(TOP_H, Math.max(ch - h + TOP_H, Z.y));
 }
 function zZoomAt(f, cx, cy) {
   const ns = Math.max(Z.base * 0.9, Math.min(Z.base * 10, Z.scale * f));
