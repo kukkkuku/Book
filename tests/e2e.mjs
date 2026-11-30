@@ -514,6 +514,40 @@ ok('PDF가 만들어지고 파일 이름이 책 제목을 따른다', pdfInfo.si
 await shot('24-pdf-ready');
 await page.click('#sheet >> text=닫기');
 
+
+// ── 이미지는 Blob 이 아니라 바이트로 저장 (iPhone 에서 Blob 파일이 사라지는 문제 대비) ──
+const rawItems = () => page.evaluate(() => new Promise((res, rej) => {
+  const r = indexedDB.open('reading-atlas'); r.onerror = () => rej(r.error);
+  r.onsuccess = () => { const q = r.result.transaction('items').objectStore('items').getAll(); q.onsuccess = () => res(q.result.map((x) => ({ id: x.id, blob: x.blob instanceof Blob, data: x.blobData instanceof ArrayBuffer ? x.blobData.byteLength : 0, thumbData: x.thumbData instanceof ArrayBuffer, status: x.status }))); q.onerror = () => rej(q.error); };
+}));
+let raw = await rawItems();
+ok('보관된 이미지는 모두 바이트(ArrayBuffer)로 저장돼 있다', raw.length > 5 && raw.every((r) => !r.blob && r.data > 0 && r.thumbData), `${raw.length}개`);
+// 예전 방식(Blob)으로 저장된 이미지가 있어도 실행 시 바이트로 옮겨지고 그대로 열린다
+const legacyId = await page.evaluate(() => new Promise((res, rej) => {
+  const r = indexedDB.open('reading-atlas'); r.onerror = () => rej(r.error);
+  r.onsuccess = () => {
+    const db = r.result; const g = db.transaction('items').objectStore('items').getAll();
+    g.onsuccess = async () => {
+      const it = g.result.find((x) => x.blobData); const blob = new Blob([it.blobData], { type: it.blobType });
+      const rec = { ...it, id: 'legacy-test', blob }; delete rec.blobData; delete rec.blobType;
+      const tx = db.transaction(['items', 'meta'], 'readwrite');
+      tx.objectStore('items').put(rec); tx.objectStore('meta').put({ key: 'bytesMigrated', value: false });
+      tx.oncomplete = () => res(rec.id); tx.onerror = () => rej(tx.error);
+    };
+  };
+}));
+raw = await rawItems();
+ok('(준비) 예전 방식 Blob 이미지 한 장을 만들어 둠', raw.find((r) => r.id === legacyId && r.blob));
+await page.reload(); await page.waitForSelector('.book-card');
+raw = await rawItems();
+const mig = raw.find((r) => r.id === legacyId);
+ok('앱을 다시 열면 예전 Blob 이미지가 바이트 방식으로 옮겨진다', mig && !mig.blob && mig.data > 0, JSON.stringify(mig));
+const readable = await page.evaluate(async () => { const it = await window.__atlas.DB.getItem('legacy-test'); const b = await createImageBitmap(it.blob); return b.width > 0; });
+ok('옮긴 뒤에도 이미지가 열린다', readable);
+// 사진 글자 읽기 같은 정보 갱신(putItem)을 해도 이미지가 그대로 열린다
+const afterPut = await page.evaluate(async () => { const DB = window.__atlas.DB; const it = await DB.getItem('legacy-test'); it.meta = { ...(it.meta || {}), ocrText: 'x' }; await DB.putItem(it); const again = await DB.getItem('legacy-test'); const b = await createImageBitmap(again.blob); await DB.deleteItem('legacy-test'); return b.width > 0 && again.meta.ocrText === 'x'; });
+ok('정보만 갱신해도 이미지는 그대로 열린다', afterPut);
+
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');
 const failed = results.filter((r) => !r.pass);

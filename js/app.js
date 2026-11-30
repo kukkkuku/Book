@@ -1289,6 +1289,7 @@ async function init() {
   setMode('cover'); headerForBook(); renderStage();
   try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; } catch (e) { /* 무시 */ }
   DB.requestPersistence();
+  try { await DB.migrateBlobs(); } catch (e) { console.warn('이미지 저장 방식 이전 실패', e); }
   try { await renderLibrary(); } catch (e) { console.warn(e); }
   showView('library');
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
