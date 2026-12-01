@@ -26,6 +26,7 @@ let toastTimer = 0;
 function toast(msg, ms = 2600, action = null) {
   const t = $('#toast');
   t.replaceChildren(...[el('span', { text: msg }), action ? el('button', { class: 'toast-act', text: action.label, onclick: () => { t.hidden = true; clearTimeout(toastTimer); action.run(); } }) : null].filter(Boolean));
+  t.classList.toggle('has-act', !!action);
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
@@ -814,10 +815,10 @@ async function editBookInfo() {
 
 async function deleteCurrent() {
   const it = currentItem(); if (!it) return;
-  const bookId = S.book.id, label = itemLabel(it);
+  const bookId = S.book.id;
   await DB.trashItem(it.id); dropUrls(it.id);
   await reloadItems(); renderStage();
-  toast(`‘${label}’을(를) 삭제했어요`, 9000, { label: '되돌리기', run: () => restoreTrashed(bookId, it.id) });
+  toast('삭제했어요', 4000, { label: '되돌리기', run: () => restoreTrashed(bookId, it.id) });
 }
 async function restoreTrashed(bookId, id) {
   const rec = await DB.restoreItem(id);
@@ -1470,6 +1471,8 @@ async function cacheOcrAssets() {
 
 async function init() {
   bindInputs(); bindStage();
+  // 되돌리기 알림은 다른 곳을 만지면 바로 사라진다
+  document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);
   S.openFolder = hashFolder();
   setMode('cover'); headerForBook(); renderStage();
   try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; } catch (e) { /* 무시 */ }

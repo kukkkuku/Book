@@ -378,3 +378,5 @@ body.editing #sheet { z-index: 71; }
 .tile em { position: absolute; top: 6px; right: 8px; font-style: normal; font-size: 11.5px; font-weight: 800; background: var(--forest); color: #fff; border-radius: 10px; padding: 1px 7px; }
 .tiles.c2 { grid-template-columns: repeat(2, 1fr); }
 .tiles.c2 .tile { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 58px; padding: 10px 14px; text-align: left; }
+#toast.has-act { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 18px; white-space: nowrap; bottom: calc(96px + var(--sab)); }
+#toast.has-act .toast-act { margin-left: 8px; }
