@@ -138,8 +138,70 @@ export function binarize(canvas, maxSide = 2200) {
       img.data[o] = img.data[o + 1] = img.data[o + 2] = v; img.data[o + 3] = 255;
     }
   }
+  // 종이 가장자리·그늘이 만든 굵고 긴 검은 덩어리(한 글자보다 훨씬 큼)는 글자가 아니므로 지운다
+  const black = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) black[i] = img.data[i * 4] === 0 ? 1 : 0;
+  const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
+  const limW = w * 0.35, limH = h * 0.35;
+  for (let i = 0; i < w * h; i++) {
+    if (!black[i] || seen[i]) continue;
+    let head = 0, tail = 0, minX = w, maxX = 0, minY = h, maxY = 0;
+    queue[tail++] = i; seen[i] = 1;
+    while (head < tail) {
+      const c = queue[head++], cx = c % w, cy = (c / w) | 0;
+      if (cx < minX) minX = cx; if (cx > maxX) maxX = cx; if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const ni = ny * w + nx;
+        if (black[ni] && !seen[ni]) { seen[ni] = 1; queue[tail++] = ni; }
+      }
+    }
+    if (maxX - minX > limW || maxY - minY > limH) for (let k = 0; k < tail; k++) { const o = queue[k] * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; }
+  }
   g.putImageData(img, 0, 0);
   return out;
+}
+
+// 이진화한 그림(글자=검정, 바탕=흰색)에서 글줄을 한 줄씩 잘라 낸다 (가로 방향 잉크 분포의 골짜기에서 자름)
+export function horizontalLines(bin) {
+  const { gray, w, h } = grayOf(bin, Math.max(bin.width, bin.height));
+  const ink = new Float32Array(h);
+  // 종이 가장자리·그늘의 검은 테두리는 글줄이 아니므로 가운데 쪽 칸만 보고, 가로로 길게 이어진 검은 줄은 제외한다
+  const x0 = Math.round(w * 0.14), x1 = Math.round(w * 0.86);
+  for (let y = 0; y < h; y++) {
+    let n = 0, run = 0, maxRun = 0;
+    for (let x = x0; x < x1; x++) { if (gray[y * w + x] < 128) { n++; run++; if (run > maxRun) maxRun = run; } else run = 0; }
+    // 글자는 짧은 획의 모임이라 가로로 길게 이어진 검은 줄(테두리)은 제외
+    ink[y] = maxRun > (x1 - x0) * 0.35 ? 0 : n / (x1 - x0);
+  }
+  const sm = ink.map((_, y) => { let t = 0, c = 0; for (let k = -2; k <= 2; k++) { const yy = y + k; if (yy >= 0 && yy < h) { t += ink[yy]; c++; } } return t / c; });
+  const sorted = [...sm].sort((a, b) => a - b);
+  const hi = sorted[Math.floor(sorted.length * 0.92)] || 0;
+  if (hi < 0.008) return [];
+  const on = Math.max(0.004, hi * 0.18);
+  let bands = [], start = -1;
+  for (let y = 0; y < h; y++) {
+    if (sm[y] > on) { if (start < 0) start = y; }
+    else if (start >= 0) { bands.push([start, y]); start = -1; }
+  }
+  if (start >= 0) bands.push([start, h]);
+  bands = bands.filter(([a, b]) => b - a >= 12);
+  if (!bands.length) return [];
+  const hs = bands.map(([a, b]) => b - a).sort((a, b) => a - b), med = hs[Math.floor(hs.length / 2)];
+  // 자음·모음 사이에서 쪼개진 얇은 띠는 이웃 줄에 붙인다
+  const merged = [];
+  for (const b of bands) {
+    const last = merged[merged.length - 1];
+    if (last && b[0] - last[1] < med * 0.28) last[1] = b[1]; else merged.push([...b]);
+  }
+  return merged.filter(([a, b]) => b - a >= med * 0.45).map(([a, b]) => {
+    const pad = Math.round((b - a) * 0.22);
+    const y0 = Math.max(0, a - pad), y1 = Math.min(h, b + pad);
+    const c = document.createElement('canvas'); c.width = w; c.height = y1 - y0;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bin, 0, y0, w, y1 - y0, 0, 0, w, y1 - y0);
+    return { canvas: c, y: y0, h: y1 - y0 };
+  });
 }
 
 export function deskew(canvas) {

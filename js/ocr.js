@@ -1,6 +1,6 @@
 // 글자 인식(Tesseract.js, 기기 안에서 실행) + 표지 제목 후보 추출 + ISBN 숫자 인식
 import { loadScriptOnce, rotateCanvas, scaleCanvas } from './util.js';
-import { deskew, verticalLines, skewGuess, binarize } from './imgproc.js';
+import { deskew, verticalLines, skewGuess, binarize, horizontalLines } from './imgproc.js';
 import { findIsbns } from './isbn.js';
 
 const BASE = new URL('../vendor/', import.meta.url).href;
@@ -185,13 +185,33 @@ function textQuality(lines) {
   return q;
 }
 const GOOD_Q = 70;
+// 줄 한 장의 글자 높이를 읽기 좋은 크기(약 60px)로 맞춘다: 너무 큰 글자는 줄이고 너무 작은 글자는 키운다
+function normLine(ln) {
+  const band = ln.h / 1.44;
+  const k = Math.max(0.25, Math.min(1.6, 60 / band));
+  if (Math.abs(k - 1) < 0.1) return ln.canvas;
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(ln.canvas.width * k)); c.height = Math.max(1, Math.round(ln.canvas.height * k));
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(ln.canvas, 0, 0, c.width, c.height);
+  return c;
+}
 
 // 목차·본문 사진에서 글자를 읽는다. 잘 안 읽히면 이진화·기울기 후보를 바꿔 가며 가장 잘 읽힌 결과를 쓴다.
 // 돌려주는 값: { text, q, tries, low }  (low: 끝까지 해도 믿을 만하지 않음)
 export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = () => false } = {}) {
   const base = scaleCanvas(canvas, 2200);
   const results = [];
-  const keep = (label, r) => { const lines = r.lines.filter((l) => l.conf >= 35 && tidyText(l.text)); const q = textQuality(lines); const avg = lines.length ? lines.reduce((a, l) => a + l.conf, 0) / lines.length : 0; results.push({ label, lines, q, avg }); };
+  const keep = (label, r) => {
+    const lines = r.lines.filter((l) => l.conf >= 35 && tidyText(l.text));
+    // 한글 글에 섞인 짧은 영문·기호 조각(엉뚱하게 읽은 흔적)은 점수를 깎는다
+    const toks = lines.flatMap((l) => tidyText(l.text).split(/\s+/).filter(Boolean));
+    const hangulToks = toks.filter((t) => /[가-힣]/.test(t)).length;
+    const junk = toks.filter((t) => !/[가-힣]/.test(t) && !/^\d[\d,.%]*$/.test(t) && t.length <= 3).length;
+    const junkRatio = toks.length ? junk / toks.length : 0;
+    const raw = textQuality(lines);
+    const q = hangulToks >= 2 ? raw * Math.max(0.2, 1 - 1.6 * junkRatio) : raw;
+    const avg = lines.length ? lines.reduce((a, l) => a + l.conf, 0) / lines.length : 0;
+    results.push({ label, lines, q, avg, junkRatio });
+  };
   const colRead = async (cv) => {
     let r = await recognize(cv, { psm: PSM.COLUMN });
     if (r.lines.length < 3) { const r2 = await recognize(cv, { psm: PSM.BLOCK }); if (r2.lines.length > r.lines.length) r = r2; }
@@ -199,7 +219,7 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
   };
   const best = () => results.reduce((a, b) => (b.q > a.q ? b : a), results[0]);
   // 충분히 읽혔거나, 짧아도 신뢰도가 높으면 더 시도하지 않는다
-  const done = () => { const b = best(); return b.q >= GOOD_Q || (b.avg >= 72 && b.q >= 8); };
+  const done = () => { const b = best(); return b.q >= GOOD_Q || (b.avg >= 72 && b.q >= 8 && b.junkRatio <= 0.12); };
 
   // 1) 기본: 기울기 보정 + 한 단 읽기
   onStep('기본');
@@ -211,16 +231,36 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
     const bin = binarize(sk.canvas);
     keep('이진화', await colRead(bin));
     if (!done() && !shouldStop()) {
-      // 3) 많이 기운 사진: 보정 한도를 넘는 기울기까지 돌려 본다
+      // 3) 많이 기운 사진: 보정 한도를 넘는 기울기까지 돌려 본다 (보정 + 이진화)
       const g = skewGuess(base);
-      if (Math.abs(g.angle) >= 4 && Math.abs(g.angle - sk.angle) >= 3) {
+      if (Math.abs(g.angle) >= 3 && Math.abs(g.angle - sk.angle) >= 2) {
         onStep('기울기 보정');
-        const rot = rotateCanvas(base, -g.angle);
-        keep(`기울기 ${g.angle.toFixed(0)}°`, await colRead(rot));
-        if (!done() && !shouldStop()) { onStep('기울기·조명 보정'); keep('기울기+이진화', await colRead(binarize(rot))); }
+        const rotBin = binarize(rotateCanvas(base, -g.angle));
+        keep(`기울기 ${g.angle.toFixed(0)}°+이진화`, await colRead(rotBin));
+        if (!done() && !shouldStop()) {
+          // 4) 글줄을 한 줄씩 잘라 읽기: 줄 단위로 읽으면 기울어진 글도 훨씬 정확하다
+          onStep('줄 단위로 읽기');
+          const lines = [];
+          for (const ln of horizontalLines(rotBin)) {
+            if (shouldStop()) break;
+            const r = await recognize(normLine(ln), { psm: PSM.LINE });
+            for (const l of r.lines) lines.push({ ...l, y0: ln.y });
+          }
+          keep('줄 단위', { lines });
+        }
+      } else if (!shouldStop()) {
+        // 기울기가 크지 않은데도 안 읽히면: 줄 단위로 잘라 읽어 본다
+        onStep('줄 단위로 읽기');
+        const lines = [];
+        for (const ln of horizontalLines(bin)) {
+          if (shouldStop()) break;
+          const r = await recognize(normLine(ln), { psm: PSM.LINE });
+          for (const l of r.lines) lines.push({ ...l, y0: ln.y });
+        }
+        keep('줄 단위', { lines });
       }
       if (!done() && !shouldStop()) {
-        // 4) 글줄이 흩어진 사진: 듬성듬성 읽기
+        // 5) 글줄이 흩어진 사진: 듬성듬성 읽기
         onStep('듬성듬성 읽기');
         keep('듬성', await recognize(bin, { psm: PSM.SPARSE }));
       }

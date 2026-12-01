@@ -62,6 +62,13 @@ function cropCanvas(src, r, minSide = 0) {
   return c;
 }
 
+function padRegion(r, cv, f) {
+  if (!f) return r;
+  const px = Math.round(r.w * f), py = Math.round(r.h * f);
+  const x = Math.max(0, r.x - px), y = Math.max(0, r.y - py);
+  return { x, y, w: Math.min(cv.width, r.x + r.w + px) - x, h: Math.min(cv.height, r.y + r.h + py) - y };
+}
+
 function drawStrokes(g, strokes, k) {
   g.save();
   g.globalCompositeOperation = 'multiply';
@@ -262,7 +269,9 @@ export async function openEditor(item, ctx) {
           const head = regions.length > 1 ? `${i + 1} / ${regions.length} · ` : '';
           note.textContent = `${head}글자를 읽는 중…`;
           // 형광펜이 입혀지지 않은 원래 화면에서 읽는다
-          const c = cropCanvas(plainBase(), regions[i], 1400);
+          // 기울어진 글줄 끝이 영역 가장자리에서 잘리지 않도록 사방으로 조금 넉넉하게 잡는다
+          const rg = padRegion(regions[i], plainBase(), regions.length === 1 && regions[0].w >= plainBase().width * 0.98 && regions[0].h >= plainBase().height * 0.98 ? 0 : 0.07);
+          const c = cropCanvas(plainBase(), rg, 1400);
           const r = await readTextBlockQ(scaleCanvas(c, MAX_SIDE), { shouldStop: () => stop, onStep: (label) => { note.textContent = `${head}${label === '기본' ? '글자를 읽는 중…' : `잘 안 읽혀서 다시 시도 중… (${label})`}`; } });
           if (r.text.trim()) out.push(r.text);
           if (r.low) low = true;
