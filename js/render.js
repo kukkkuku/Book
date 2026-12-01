@@ -3,6 +3,7 @@ import { newCanvas, rr, fitText, layoutText, drawLines, fontOf, drawIcon, curved
 import { rng } from './util.js';
 import { SRC_LABEL } from './textproc.js';
 import { CMD_BY_ID } from './analysis.js';
+import { bookColors } from './themes.js';
 
 const W = 1200;
 const srcTag = (s) => SRC_LABEL[s] || s;
@@ -475,16 +476,21 @@ export async function renderCoverCard(book) {
   const r = rng(book.title || 'book');
   const hues = [[210, 45], [160, 30], [20, 35], [280, 30], [340, 30]];
   const [hh] = hues[Math.floor(r() * hues.length)];
+  const bc = bookColors(book);
   const g = ctx.createLinearGradient(0, 0, w, h);
-  if (/^#[0-9a-f]{6}$/i.test(book.color || '')) { g.addColorStop(0, mixHex(book.color, '#ffffff', 0.04)); g.addColorStop(1, mixHex(book.color, '#000000', 0.5)); }
-  else { g.addColorStop(0, `hsl(${hh},45%,26%)`); g.addColorStop(1, `hsl(${hh + 24},50%,14%)`); }
+  if (bc) {
+    g.addColorStop(0, bc.c2 ? bc.c1 : mixHex(bc.c1, '#ffffff', 0.04));
+    g.addColorStop(1, bc.c2 || mixHex(bc.c1, '#000000', 0.5));
+  } else { g.addColorStop(0, `hsl(${hh},45%,26%)`); g.addColorStop(1, `hsl(${hh + 24},50%,14%)`); }
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 3; rr(ctx, 40, 40, w - 80, h - 80, 20); ctx.stroke();
+  const dark = !!(bc && bc.light); // 밝은 색 테마는 글자를 어둡게
+  const ink = dark ? '#26231d' : '#fff';
+  ctx.strokeStyle = dark ? 'rgba(38,35,29,.28)' : 'rgba(255,255,255,.18)'; ctx.lineWidth = 3; rr(ctx, 40, 40, w - 80, h - 80, 20); ctx.stroke();
   const t = fitText(ctx, book.title || '제목 없음', { maxW: w - 200, maxH: 520, size: 100, min: 44, weight: 800, lh: 1.2, maxLines: 6 });
-  drawLines(ctx, t, w / 2, 260, { align: 'center', color: '#fff', weight: 800 });
+  drawLines(ctx, t, w / 2, 260, { align: 'center', color: ink, weight: 800 });
   const au = (book.authors || []).join(', ');
-  if (au) { ctx.font = fontOf(40, 500); ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(au, w / 2, 260 + t.h + 60); }
-  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = fontOf(26, 500); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  if (au) { ctx.font = fontOf(40, 500); ctx.fillStyle = dark ? 'rgba(38,35,29,.75)' : 'rgba(255,255,255,.8)'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(au, w / 2, 260 + t.h + 60); }
+  ctx.fillStyle = dark ? 'rgba(38,35,29,.55)' : 'rgba(255,255,255,.5)'; ctx.font = fontOf(26, 500); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.fillText(book.isbn ? `ISBN ${book.isbn}` : '', w / 2, h - 120);
   ctx.fillText('표지 사진 없음 · 앱이 만든 표지 카드', w / 2, h - 80);
   return c;

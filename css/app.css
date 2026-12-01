@@ -297,7 +297,7 @@ button.empty-card:active { background: #f4efde; }
 .pdf-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7; color: var(--ink); }
 #sheet a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .book-card.colored { border-left: 6px solid var(--bc); }
-.book-card.colored .th { background: var(--bc); }
+.book-card.colored .th { background: linear-gradient(145deg, var(--bc1, var(--bc)), var(--bc2, var(--bc))); }
 
 /* 사진 편집 */
 #editor { position: fixed; inset: 0; z-index: 50; background: #141413; color: #ebe7da; display: flex; flex-direction: column; padding: var(--sat) var(--sar) var(--sab) var(--sal); overscroll-behavior: none; touch-action: none; }
@@ -380,3 +380,11 @@ body.editing #sheet { z-index: 71; }
 .tiles.c2 .tile { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 58px; padding: 10px 14px; text-align: left; }
 #toast.has-act { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 18px; white-space: nowrap; bottom: calc(96px + var(--sab)); }
 #toast.has-act .toast-act { margin-left: 8px; }
+
+/* 색 테마 */
+.theme-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 6px; }
+.theme-sw { display: grid; justify-items: center; gap: 4px; padding: 4px 0; border-radius: 12px; }
+.theme-sw .sw-face { width: 100%; max-width: 56px; aspect-ratio: 1; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); outline: 3px solid transparent; outline-offset: 2px; }
+.theme-sw.on .sw-face { outline-color: var(--ink); }
+.theme-sw .sw-name { font-size: 11.5px; font-weight: 700; color: var(--ink); line-height: 1.2; text-align: center; word-break: keep-all; }
+.theme-grid.small .sw-face { max-width: 46px; }

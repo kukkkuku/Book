@@ -11,6 +11,7 @@ import { parseToc, tocToText, materialsHash } from './textproc.js';
 import { prettyIsbn } from './isbn.js';
 import { exportBookPdf, DEFAULT_COLOR } from './export.js';
 import { openEditor } from './editor.js';
+import { THEMES, THEME_BY_ID, bookColors } from './themes.js';
 import { renderCardNews, CARD_THEMES, CARD_COLORS, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD } from './cardnews.js';
 
 const S = {
@@ -1108,17 +1109,25 @@ async function cardSheet(bookId, text, { back = false } = {}) {
   if (!book) return;
   let st = { ...DEFAULT_CARD };
   try { st = { ...st, ...(await DB.getMeta('cardStyle', {})) }; } catch (e) { /* 기본값 */ }
+  // 책에 표지 테마·색이 있으면 카드뉴스도 같은 색으로 시작한다
+  const bcol = bookColors(book);
+  if (bcol) {
+    const th = THEME_BY_ID[bcol.theme];
+    st = { ...st, color: bcol.c1, color2: bcol.c2 || '', accent: bcol.accent, tid: bcol.theme, ...(th ? { theme: th.bg } : {}) };
+  }
   let body = text, seq = 0, timer = 0, truncated = false;
   const prev = el('canvas', { class: 'card-prev', 'aria-label': '카드뉴스 미리보기' });
   const note = el('p', { class: 'hint', style: 'margin:6px 0 0' });
   const ta = el('textarea', { class: 'card-text', rows: 3, 'aria-label': '카드에 넣을 문장' }, body);
   ta.addEventListener('input', () => { body = ta.value; draw(250); });
-  const chips = el('div', { class: 'card-chips' }), dots = el('div', { class: 'card-dots' }), opts = el('div', { class: 'card-chips' });
+  const themes = el('div', { class: 'theme-grid small' }), chips = el('div', { class: 'card-chips' }), dots = el('div', { class: 'card-dots' }), opts = el('div', { class: 'card-chips' });
   const custom = el('input', { type: 'color', value: st.color, 'aria-label': '직접 고르기', class: 'color-custom' });
-  custom.addEventListener('input', () => { st.color = custom.value; build(); draw(); });
+  custom.addEventListener('input', () => { st = { ...st, color: custom.value, color2: '', accent: '', tid: '' }; build(); draw(); });
   function build() {
+    themes.replaceChildren(...THEMES.map((t) => el('button', { class: 'theme-sw' + (st.tid === t.id ? ' on' : ''), 'data-theme': t.id, onclick: () => { st = { ...st, color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, theme: t.bg }; custom.value = t.c1; build(); draw(); } },
+      el('span', { class: 'sw-face', style: themeSwatch(t) }), el('span', { class: 'sw-name', text: t.name }))));
     chips.replaceChildren(...CARD_THEMES.map(([t, name]) => el('button', { class: 'chip' + (st.theme === t ? ' on' : ''), 'data-theme': t, text: name, onclick: () => { st.theme = t; build(); draw(); } })));
-    dots.replaceChildren(...CARD_COLORS.map((c) => el('button', { class: 'sw' + (st.color === c ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': c, onclick: () => { st.color = c; custom.value = c; build(); draw(); } })), custom);
+    dots.replaceChildren(...CARD_COLORS.map((c) => el('button', { class: 'sw' + (st.color === c ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': c, onclick: () => { st = { ...st, color: c, color2: '', accent: '', tid: '' }; custom.value = c; build(); draw(); } })), custom);
     opts.replaceChildren(
       ...CARD_RATIOS.map(([r]) => el('button', { class: 'chip' + (st.ratio === r ? ' on' : ''), 'data-ratio': r, text: r, onclick: () => { st.ratio = r; build(); draw(); } })),
       ...CARD_FONTS.map(([f, name]) => el('button', { class: 'chip' + (st.font === f ? ' on' : ''), 'data-font': f, text: name, onclick: () => { st.font = f; build(); draw(); } })));
@@ -1150,8 +1159,9 @@ async function cardSheet(bookId, text, { back = false } = {}) {
     el('h2', { text: '카드뉴스 만들기' }),
     el('div', { class: 'card-prev-wrap' }, prev), note,
     ta,
+    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '색 테마'), themes,
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '배경'), chips,
-    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '색'), dots,
+    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '단색'), dots,
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '비율 · 글꼴'), opts,
     el('div', { class: 'row', style: 'margin-top:14px' },
       el('button', { class: 'btn accent', id: 'cardSave', text: '페이지로 추가', onclick: save }),
@@ -1164,8 +1174,10 @@ const PALETTE = [
   ['#2d4a5b', '바다'], ['#1f5c46', '숲'], ['#6b2f3a', '와인'], ['#8a5a1f', '호박'], ['#3b3a73', '남보라'], ['#5b3a6e', '자두'],
   ['#8c3b2a', '벽돌'], ['#2b2b2b', '먹색'], ['#2f6f73', '청록'], ['#7a6a2c', '올리브'], ['#a14a6a', '장미'], ['#4a5a2e', '이끼'],
 ];
-async function applyCoverColor(book, color) {
-  await DB.patchBook(book.id, { color: color || '' });
+// fields: { theme, color, color2 } — 테마를 고르면 세 값이 함께 바뀌고, 단색을 고르면 테마와 보조색이 비워진다
+async function applyCoverStyle(book, fields) {
+  await DB.patchBook(book.id, fields);
+  Object.assign(book, fields);
   const b = await DB.getBook(book.id);
   // 앱이 만든 표지 카드는 새 색으로 다시 그린다 (내가 찍은 사진은 그대로 둔다)
   const cards = (await DB.listItems(book.id)).filter((x) => x.kind === 'cover' && x.meta && x.meta.from === 'generated-card');
@@ -1177,37 +1189,43 @@ async function applyCoverColor(book, color) {
   }
   return cards.length;
 }
+const themeSwatch = (t) => `background:linear-gradient(135deg,${t.c1},${t.c2})`;
 function openColorSheet(book, done) {
-  const cur = book.color || '';
+  const bc = bookColors(book);
+  const curTheme = bc ? bc.theme : '', cur = bc && !bc.theme ? bc.c1 : '';
   const finish = async () => { closeSheet(true); if (done) await done(); };
-  const pick = async (color) => {
-    const n = await applyCoverColor(book, color);
-    book.color = color || '';
-    toast(color ? `표지 색을 바꿨어요${n ? ' (색상 표지 카드도 새로 그렸어요)' : ''}` : '표지 색을 원래대로 돌렸어요');
+  const pick = async (fields, label) => {
+    const n = await applyCoverStyle(book, fields);
+    toast(label ? `표지를 ‘${label}’로 바꿨어요${n ? ' (색상 표지 카드도 새로 그렸어요)' : ''}` : '표지 색을 원래대로 돌렸어요');
     await finish();
   };
   const custom = el('input', { type: 'color', value: cur || DEFAULT_COLOR, 'aria-label': '직접 색 고르기', class: 'color-custom' });
   openSheet([
     el('h2', { text: '표지 색상' }),
-    el('p', { class: 'hint', text: '서재 카드·PDF 표지에 쓰이고, 앱이 만든 색상 표지 카드는 이 색으로 다시 그려요. 내가 찍은 표지 사진은 바뀌지 않아요.' }),
+    el('p', { class: 'hint', text: '서재 카드·PDF 표지·카드뉴스에 같은 색이 쓰이고, 앱이 만든 색상 표지 카드는 이 색으로 다시 그려요. 내가 찍은 표지 사진은 바뀌지 않아요.' }),
+    el('h3', { class: 'menu-h', text: '테마' }),
+    el('div', { class: 'theme-grid' }, ...THEMES.map((t) => el('button', {
+      class: 'theme-sw' + (t.id === curTheme ? ' on' : ''), 'data-theme': t.id, onclick: () => pick({ theme: t.id, color: t.c1, color2: t.c2 }, t.name),
+    }, el('span', { class: 'sw-face', style: themeSwatch(t) }), el('span', { class: 'sw-name', text: t.name })))),
+    el('h3', { class: 'menu-h', text: '단색' }),
     el('div', { class: 'palette' }, ...PALETTE.map(([c, name]) => el('button', {
-      class: 'sw' + (c === cur ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': name, title: name, onclick: () => pick(c),
+      class: 'sw' + (c === cur ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': name, title: name, onclick: () => pick({ theme: '', color: c, color2: '' }, name),
     }))),
     el('div', { class: 'row', style: 'margin-top:12px;align-items:center;gap:10px' },
       el('label', { class: 'custom-wrap' }, '직접 고르기 ', custom),
-      el('button', { class: 'btn', text: '이 색으로', onclick: () => pick(custom.value) })),
+      el('button', { class: 'btn', text: '이 색으로', onclick: () => pick({ theme: '', color: custom.value, color2: '' }, '직접 고른 색') })),
     el('div', { class: 'row', style: 'margin-top:10px' },
       el('button', { class: 'btn', text: '🖼️ 이 색의 표지 카드 추가', onclick: async () => {
         closeSheet(true);
-        const b = await DB.getBook(book.id); const col = b.color || DEFAULT_COLOR;
-        if (!b.color) await DB.patchBook(book.id, { color: col });
+        const b = await DB.getBook(book.id);
+        if (!bookColors(b)) await DB.patchBook(book.id, { color: DEFAULT_COLOR });
         const card = await renderCoverCard(await DB.getBook(book.id));
         const rec = await saveCanvasItem(book.id, card, { kind: 'cover', mime: 'image/png', meta: { from: 'generated-card' } });
         if (S.book && S.book.id === book.id) { S.book = await DB.getBook(book.id); await reloadItems(rec.id); renderStage(); }
         else if (done) await done();
         toast('색상 표지 카드를 추가했어요');
       } }),
-      cur ? el('button', { class: 'btn', text: '원래대로', onclick: () => pick('') }) : null),
+      bc ? el('button', { class: 'btn', text: '원래대로', onclick: () => pick({ theme: '', color: '', color2: '' }, '') }) : null),
   ]);
 }
 
@@ -1272,12 +1290,13 @@ async function bookCard(b) {
     const img = el('img', { src: u, alt: '' }); img.onerror = () => img.remove();
     th.replaceChildren(img);
   }
-  const li = el('li', { class: 'book-card' + (b.color ? ' colored' : ''), 'data-book': b.id },
+  const bcol = bookColors(b);
+  const li = el('li', { class: 'book-card' + (bcol ? ' colored' : ''), 'data-book': b.id },
     el('button', { class: 'hit', 'aria-label': b.title, onclick: () => openBookFromLibrary(b.id) }),
     th,
     el('div', {}, el('small', { text: `${fmtDate(b.createdAt)} 추가${(b.authors || [])[0] ? ' · ' + b.authors[0] : ''}` }), el('h3', { text: b.title }), el('span', { class: 'cnt', text: `이미지 ${cnt}장` })),
     el('button', { class: 'more', 'aria-label': `${b.title} 더 보기`, onclick: (e) => { e.stopPropagation(); bookCardMenu(b); }, text: '⋯' }));
-  if (b.color) li.style.setProperty('--bc', b.color);
+  if (bcol) { li.style.setProperty('--bc', bcol.accent); li.style.setProperty('--bc1', bcol.c1); li.style.setProperty('--bc2', bcol.c2 || bcol.c1); }
   return li;
 }
 

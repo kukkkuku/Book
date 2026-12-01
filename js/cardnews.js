@@ -9,7 +9,7 @@ export const CARD_THEMES = [
 export const CARD_COLORS = ['#2d4a5b', '#1f5c46', '#6b2f3a', '#8a5a1f', '#3b3a73', '#a14a6a', '#2f6f73', '#2b2b2b'];
 export const CARD_RATIOS = [['4:5', 1080, 1350], ['1:1', 1080, 1080], ['9:16', 1080, 1920]];
 export const CARD_FONTS = [['gothic', '고딕'], ['hand', '손글씨']];
-export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', ratio: '4:5', font: 'gothic' };
+export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic' };
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const rgb = (a) => `rgb(${a.map((v) => Math.max(0, Math.min(255, Math.round(v)))).join(',')})`;
@@ -25,7 +25,11 @@ export async function renderCardNews(book, text, opts = {}) {
   const o = { ...DEFAULT_CARD, ...opts };
   const [, W, H] = CARD_RATIOS.find((r) => r[0] === o.ratio) || CARD_RATIOS[0];
   const c = newCanvas(W, H), g = c.getContext('2d');
-  const col = /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : DEFAULT_CARD.color;
+  const okc = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
+  const col = okc(o.color) ? o.color : DEFAULT_CARD.color;
+  const col2 = okc(o.color2) ? o.color2 : '';
+  const acc = okc(o.accent) ? o.accent : col;       // 선·따옴표·테두리
+  const lightBg = (lum(col) + lum(col2 || col)) / 2 > 0.6;
   const M = 96;
   const rand = rng((book.title || 'card') + text.length);
 
@@ -36,41 +40,43 @@ export async function renderCardNews(book, text, opts = {}) {
   switch (o.theme) {
     case 'solid':
       g.fillStyle = col; g.fillRect(0, 0, W, H);
-      if (lum(col) > 0.62) { darkInk(); accent = 'rgba(0,0,0,.12)'; }
+      if (lum(col) > 0.62) { darkInk(); accent = rgba(acc, 0.55); }
       break;
     case 'gradient': {
       const gr = g.createLinearGradient(0, 0, W * 0.45, H);
-      gr.addColorStop(0, mix(col, '#ffffff', 0.12)); gr.addColorStop(1, mix(col, '#000000', 0.55));
+      if (col2) { gr.addColorStop(0, col); gr.addColorStop(1, col2); } else { gr.addColorStop(0, mix(col, '#ffffff', 0.12)); gr.addColorStop(1, mix(col, '#000000', 0.55)); }
       g.fillStyle = gr; g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(255,255,255,.06)'; g.beginPath(); g.arc(W * 0.9, H * 0.1, W * 0.5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = lightBg ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.06)'; g.beginPath(); g.arc(W * 0.9, H * 0.1, W * 0.5, 0, Math.PI * 2); g.fill();
+      if (lightBg) { darkInk(); accent = rgba(acc, 0.55); }
       break;
     }
     case 'paper': {
       g.fillStyle = '#f4ecd9'; g.fillRect(0, 0, W, H);
       for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(120,95,50,${0.02 + rand() * 0.04})`; g.fillRect(rand() * W, rand() * H, 2 + rand() * 3, 2 + rand() * 3); }
-      g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(44, 44, W - 88, H - 88);
-      g.strokeStyle = rgba(col, 0.35); g.lineWidth = 2; g.strokeRect(58, 58, W - 116, H - 116);
-      ink = '#2b2620'; sub = 'rgba(43,38,32,.7)'; accent = rgba(col, 0.85); rule = rgba(col, 0.45);
+      g.strokeStyle = acc; g.lineWidth = 6; g.strokeRect(44, 44, W - 88, H - 88);
+      g.strokeStyle = rgba(acc, 0.35); g.lineWidth = 2; g.strokeRect(58, 58, W - 116, H - 116);
+      if (col2) { g.fillStyle = col2; g.fillRect(44, H - 44 - 12, W - 88, 12); }
+      ink = '#2b2620'; sub = 'rgba(43,38,32,.7)'; accent = rgba(acc, 0.85); rule = rgba(acc, 0.45);
       break;
     }
     case 'marker': {
       g.fillStyle = '#fbf7ec'; g.fillRect(0, 0, W, H);
       g.fillStyle = 'rgba(0,0,0,.1)';
       for (let y = 60; y < H; y += 48) for (let x = 60; x < W; x += 48) { g.beginPath(); g.arc(x, y, 2.2, 0, Math.PI * 2); g.fill(); }
-      ink = '#25221c'; sub = 'rgba(37,34,28,.7)'; accent = rgba(col, 0.9); rule = rgba(col, 0.5);
+      ink = '#25221c'; sub = 'rgba(37,34,28,.7)'; accent = rgba(acc, 0.9); rule = rgba(acc, 0.5);
       break;
     }
     case 'night':
       g.fillStyle = '#121211'; g.fillRect(0, 0, W, H);
       g.strokeStyle = '#e8d39a'; g.lineWidth = 3; g.strokeRect(48, 48, W - 96, H - 96);
-      ink = '#f3ead2'; sub = 'rgba(232,211,154,.85)'; accent = '#e8d39a'; rule = 'rgba(232,211,154,.5)';
-      g.fillStyle = rgba(col, 0.55); g.fillRect(48, H - 48 - 14, W - 96, 14);
+      ink = '#f3ead2'; sub = 'rgba(232,211,154,.85)'; accent = lum(acc) > 0.5 ? acc : '#e8d39a'; rule = 'rgba(232,211,154,.5)';
+      g.fillStyle = rgba(col2 || col, 0.7); g.fillRect(48, H - 48 - 14, W - 96, 14);
       break;
     case 'split':
       bandH = Math.round(H * 0.3);
       g.fillStyle = '#fffdf8'; g.fillRect(0, 0, W, H);
-      g.fillStyle = col; g.fillRect(0, 0, W, bandH);
-      ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; rule = rgba(col, 0.5); accent = lum(col) > 0.62 ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.85)';
+      { const bg2 = g.createLinearGradient(0, 0, W, bandH); bg2.addColorStop(0, col); bg2.addColorStop(1, col2 || col); g.fillStyle = bg2; g.fillRect(0, 0, W, bandH); }
+      ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; rule = rgba(acc, 0.5); accent = lightBg ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.85)';
       break;
     default: g.fillStyle = col; g.fillRect(0, 0, W, H);
   }
@@ -105,7 +111,7 @@ export async function renderCardNews(book, text, opts = {}) {
     g.font = fontOf(lay.size, 700, family);
     lay.lines.forEach((ln, i) => {
       const w = g.measureText(ln).width;
-      g.fillStyle = mix(col, '#ffffff', 0.6);
+      g.fillStyle = mix(col, '#ffffff', lum(col) > 0.6 ? 0.35 : 0.6);
       g.fillRect(M - 8, y0 + i * lay.lh + lay.size * 0.3, w + 16, lay.size * 0.7);
     });
     g.restore();

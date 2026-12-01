@@ -671,6 +671,33 @@ await page.click('#editor .ed-close');
 await page.waitForSelector('#editor', { state: 'detached' });
 
 
+// ── 색 테마: 표지·서재 카드·카드뉴스가 같은 색 묶음을 쓴다 ──
+const pxOf = (sel) => page.evaluate((q) => { const c = document.querySelector(q); const d = c.getContext('2d').getImageData(4, 4, 1, 1).data; return [d[0], d[1], d[2]]; }, sel);
+await page.click('#btnMenu'); await page.click('#sheet >> text=표지 색상');
+await page.waitForSelector('#sheet .theme-sw');
+ok('표지 색상에 색 테마 10종이 있다', (await page.locator('#sheet .theme-sw').count()) === 10);
+await page.click('#sheet .theme-sw[data-theme="sunset"]');
+await page.waitForFunction(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); return b && b.theme === 'sunset'; });
+const bk = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); return { theme: b.theme, c1: b.color, c2: b.color2 }; });
+ok('테마를 고르면 책에 테마와 두 색이 저장된다', bk.theme === 'sunset' && bk.c1 === '#c4512b' && bk.c2 === '#de7a3e', JSON.stringify(bk));
+await page.waitForTimeout(1500);
+const coverPx = await page.evaluate(async () => { const { S, DB } = window.__atlas; const b = (await DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card'); const bmp = await createImageBitmap(it.blob); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const d = g.getImageData(6, 6, 1, 1).data; return [d[0], d[1], d[2]]; });
+ok('색상 표지 카드가 테마 색(노을)으로 다시 그려진다', coverPx[0] > 170 && coverPx[1] < 110 && coverPx[2] < 80, JSON.stringify(coverPx));
+// 카드뉴스도 같은 테마로 시작한다
+await page.click('#btnMenu'); await page.click('#sheet >> text=발췌한 문장');
+await page.waitForSelector('#sheet .ex-item');
+await page.click('#sheet .ex-item >> text=카드뉴스');
+await page.waitForSelector('#sheet canvas.card-prev');
+await page.waitForFunction(() => document.querySelector('#sheet .theme-sw.on[data-theme="sunset"]'));
+await page.waitForTimeout(500);
+const cardPx1 = await pxOf('#sheet canvas.card-prev');
+ok('카드뉴스는 책의 테마(노을)로 시작하고 같은 색이 칠해진다', cardPx1[0] > 170 && cardPx1[1] < 110, JSON.stringify(cardPx1));
+await page.click('#sheet .theme-sw[data-theme="lilac"]');
+await page.waitForTimeout(600);
+const cardPx2 = await pxOf('#sheet canvas.card-prev');
+ok('카드뉴스에서 다른 테마(라벤더)를 고르면 색이 바뀐다', cardPx2[2] > cardPx2[0] && cardPx2[0] < 130 && cardPx2[0] !== cardPx1[0], JSON.stringify(cardPx2));
+await shot('32-card-themes');
+await page.click('#sheet >> text=목록으로'); await page.click('#sheet >> text=닫기');
 // ── 메뉴 정리: 책 메뉴는 묶음별 타일, 이미지 한 장의 일은 이미지 위 ⋯ ──
 await page.click('#btnMenu'); await page.waitForSelector('#sheet .tile');
 const menuInfo = await page.evaluate(() => { const sh = document.querySelector('#sheet'); return { tiles: sh.querySelectorAll('.tile').length, heads: [...sh.querySelectorAll('.menu-h')].map((h) => h.textContent), scroll: sh.scrollHeight - sh.clientHeight, text: sh.innerText }; });

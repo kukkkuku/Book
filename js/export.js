@@ -4,6 +4,7 @@ import { newCanvas, rr, wrapLines, fontOf, FONT_UI } from './draw.js';
 import { canvasToBlob, fmtDate } from './util.js';
 import { reflowOcr } from './textproc.js';
 import { CMD_BY_ID } from './analysis.js';
+import { bookColors } from './themes.js';
 
 const PW = 1190, PH = 1684; // 정보 쪽(A4 비율)
 const MARGIN = 90;
@@ -21,21 +22,25 @@ class Flow {
     const c = newCanvas(PW, PH), g = c.getContext('2d');
     g.fillStyle = '#fffdf8'; g.fillRect(0, 0, PW, PH);
     this.c = c; this.g = g; this.y = MARGIN;
-    if (first) this.header(); else { g.fillStyle = this.color(); g.fillRect(0, 0, PW, 16); this.y = MARGIN - 10; }
+    if (first) this.header(); else { this.band(g, 0, 0, PW, 16); this.y = MARGIN - 10; }
     this.pages.push(c);
   }
-  color() { return this.book.color || DEFAULT_COLOR; }
+  colors() { return bookColors(this.book) || { c1: DEFAULT_COLOR, c2: '', accent: DEFAULT_COLOR, light: false }; }
+  color() { return this.colors().accent; }
+  band(g, x, y, w, h) { const k = this.colors(); const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, k.c1); gr.addColorStop(1, k.c2 || k.c1); g.fillStyle = gr; g.fillRect(x, y, w, h); }
   header() {
     const { g, book } = this;
-    g.fillStyle = this.color(); g.fillRect(0, 0, PW, 330);
-    g.fillStyle = '#fff'; g.textBaseline = 'top'; g.textAlign = 'left';
-    g.font = fontOf(24, 700); g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText('독서 아틀라스 · 한 권 정리', MARGIN, 60);
-    g.fillStyle = '#fff';
+    const k = this.colors();
+    this.band(g, 0, 0, PW, 330);
+    const ink = k.light ? '#26231d' : '#fff', inkSoft = k.light ? 'rgba(38,35,29,.75)' : 'rgba(255,255,255,.75)', inkSub = k.light ? 'rgba(38,35,29,.85)' : 'rgba(255,255,255,.88)';
+    g.fillStyle = ink; g.textBaseline = 'top'; g.textAlign = 'left';
+    g.font = fontOf(24, 700); g.fillStyle = inkSoft; g.fillText('독서 아틀라스 · 한 권 정리', MARGIN, 60);
+    g.fillStyle = ink;
     let size = 70, lines;
     for (; size >= 40; size -= 2) { g.font = fontOf(size, 800); lines = wrapLines(g, book.title || '제목 없음', PW - MARGIN * 2); if (lines.length <= 2) break; }
     lines = lines.slice(0, 2);
     lines.forEach((l, i) => g.fillText(l, MARGIN, 110 + i * size * 1.15));
-    g.font = fontOf(30, 500); g.fillStyle = 'rgba(255,255,255,.88)';
+    g.font = fontOf(30, 500); g.fillStyle = inkSub;
     const sub = [(book.authors || []).join(', '), book.publisher, book.year].filter(Boolean).join(' · ');
     if (sub) g.fillText(sub, MARGIN, 110 + lines.length * size * 1.15 + 18);
     this.y = 390;
@@ -133,14 +138,15 @@ export function renderInfoPages(book, items) {
   return f.finish();
 }
 
-async function toJpegPage(blob, caption, color) {
+async function toJpegPage(blob, caption, colors) {
   const bmp = await createImageBitmap(blob);
   const W = 1600, strip = 78;
   const h = Math.round((bmp.height * W) / bmp.width);
   const c = newCanvas(W, h + strip), g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, h + strip);
-  g.fillStyle = color || DEFAULT_COLOR; g.fillRect(0, 0, W, strip);
-  g.fillStyle = '#fff'; g.font = fontOf(34, 700); g.textBaseline = 'middle'; g.textAlign = 'left';
+  const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, (colors && colors.c1) || DEFAULT_COLOR); gr.addColorStop(1, (colors && (colors.c2 || colors.c1)) || DEFAULT_COLOR);
+  g.fillStyle = gr; g.fillRect(0, 0, W, strip);
+  g.fillStyle = colors && colors.light ? '#26231d' : '#fff'; g.font = fontOf(34, 700); g.textBaseline = 'middle'; g.textAlign = 'left';
   g.fillText(caption, 36, strip / 2 + 2);
   g.imageSmoothingQuality = 'high';
   g.drawImage(bmp, 0, strip, W, h);
@@ -162,7 +168,7 @@ export async function exportBookPdf(book, items, onProgress = () => {}) {
     onProgress(`이미지 ${i + 1} / ${items.length} 담는 중…`);
     try {
       if (!(it.blob instanceof Blob) || !it.blob.size) throw new Error('empty');
-      const p = await toJpegPage(it.blob, `${i + 1} / ${items.length} · ${itemCaption(it)}`, book.color);
+      const p = await toJpegPage(it.blob, `${i + 1} / ${items.length} · ${itemCaption(it)}`, bookColors(book));
       pages.push(p);
     } catch (e) { skipped++; }
   }
