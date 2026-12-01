@@ -1167,7 +1167,11 @@ async function excerptsSheet(bookId) {
   const list = book.excerpts || [];
   const rows = list.length ? list.map((x, i) => el('div', { class: 'ex-item' },
     el('p', { class: 'ex-text', text: x.text, style: 'white-space:pre-line' }),
-    x.source ? el('p', { class: 'ex-source', text: `— ${x.source}` }) : null,
+    x.source ? el('p', { class: 'ex-source' }, `— ${x.source} `, el('button', { class: 'ex-x', 'aria-label': '화자·출처 지우기', text: '✕', onclick: async () => {
+      const b = await DB.getBook(bookId); b.excerpts = (b.excerpts || []).map((e) => (e.id === x.id ? { ...e, source: '' } : e)); await DB.putBook(b);
+      if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
+      excerptsSheet(bookId);
+    } })) : null,
     el('div', { class: 'row' },
       el('button', { class: 'btn accent', text: '🖼 카드뉴스', onclick: () => cardSheet(bookId, x.text, { back: true, source: x.source }) }),
       el('button', { class: 'btn sub', text: '복사', onclick: async () => { try { await navigator.clipboard.writeText(x.source ? `${x.text}\n— ${x.source}` : x.text); toast('복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }),
@@ -1205,6 +1209,7 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
   ta.addEventListener('input', () => { body = ta.value; draw(250); });
   const srcIn = el('input', { type: 'text', class: 'card-source', placeholder: '화자·출처 (선택) — 카드에 ‘— 이름’으로 작게 들어가요', value: who, 'aria-label': '화자 또는 출처' });
   srcIn.addEventListener('input', () => { who = srcIn.value; draw(250); });
+  const srcWrap = el('div', { class: 'card-inwrap' }, srcIn, el('button', { class: 'in-x', 'aria-label': '화자·출처 지우기', text: '✕', onclick: () => { srcIn.value = ''; who = ''; draw(0); srcIn.focus(); } }));
   const themes = el('div', { class: 'theme-grid small' }), chips = el('div', { class: 'card-chips' }), dots = el('div', { class: 'card-dots' }), opts = el('div', { class: 'card-chips' });
   const custom = el('input', { type: 'color', value: st.color, 'aria-label': '직접 고르기', class: 'color-custom' });
   custom.addEventListener('input', () => { st = { ...st, color: custom.value, color2: '', accent: '', tid: '' }; build(); draw(); });
@@ -1243,7 +1248,7 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
   openSheet([
     el('h2', { text: '카드뉴스 만들기' }),
     el('div', { class: 'card-prev-wrap' }, prev), note,
-    ta, srcIn,
+    ta, srcWrap,
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '색 테마'), themes,
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '배경'), chips,
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '단색'), dots,
@@ -1272,7 +1277,8 @@ async function applyCoverStyle(book, fields) {
     const c = await renderCoverCard(b);
     const blob = await canvasToBlob(c, 'image/png');
     it.blob = blob; it.thumb = await makeThumb(c, 320); it.w = c.width; it.h = c.height; it.mime = blob.type;
-    await DB.putItem(it);
+    it.rev = (it.rev || 0) + 1; // 책 화면이 불러 둔 옛 이미지를 계속 쓰지 않게 한다
+    await DB.putItem(it); dropUrls(it.id + ':');
   }
   return cards.length;
 }

@@ -1,6 +1,6 @@
 // 글자 인식(Tesseract.js, 기기 안에서 실행) + 표지 제목 후보 추출 + ISBN 숫자 인식
 import { loadScriptOnce, rotateCanvas, scaleCanvas } from './util.js';
-import { deskew, verticalLines, skewGuess, binarize, horizontalLines } from './imgproc.js';
+import { deskew, verticalLines, skewGuess, binarize, horizontalLines, lineSkew } from './imgproc.js';
 import { findIsbns } from './isbn.js';
 
 const BASE = new URL('../vendor/', import.meta.url).href;
@@ -45,7 +45,8 @@ async function recognize(canvas, { psm = PSM.SPARSE, whitelist = '' } = {}) {
     const text = (ln.text || '').replace(/\s+/g, ' ').trim();
     if (!text) continue;
     const b = ln.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 };
-    lines.push({ text, conf: ln.confidence ?? 0, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, h: b.y1 - b.y0, w: b.x1 - b.x0 });
+    const words = (ln.words || []).map((w) => ({ text: (w.text || '').trim(), conf: w.confidence ?? 0 })).filter((w) => w.text);
+    lines.push({ text, conf: ln.confidence ?? 0, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, h: b.y1 - b.y0, w: b.x1 - b.x0, words });
   }
   return { text: data.text || '', lines, confidence: data.confidence };
 }
@@ -61,7 +62,16 @@ export function tidyText(t) {
   let s = String(t || '').replace(/[|_~`^]+/g, ' ').replace(/\s+/g, ' ').trim();
   const toks = s.split(' ');
   const single = toks.filter((x) => /^[가-힣]$/.test(x)).length;
-  if (toks.length >= 3 && single / toks.length >= 0.6) s = toks.join('');
+  // 글자 사이가 벌어져 읽힌 부분만 붙인다: '생 각 하 지 말고' → '생각하지 말고' (두 글자 이상 낱말 사이의 띄어쓰기는 지키지 않는다)
+  if (toks.length >= 3 && single / toks.length >= 0.4) {
+    const out = [];
+    for (const t of toks) {
+      if (/^[가-힣]$/.test(t) && out.length && /^[가-힣]+$/.test(out[out.length - 1]) && out.runSingle) out[out.length - 1] += t;
+      else { out.push(t); out.runSingle = /^[가-힣]$/.test(t); continue; }
+      out.runSingle = true;
+    }
+    s = out.join(' ');
+  }
   // 한글 사이에 낀 불필요한 공백 한 칸(글자 하나 + 공백)은 보수적으로 유지
   return s.replace(/^[^\w가-힣]+|[^\w가-힣!?)\]」』"']+$/g, '').trim();
 }
@@ -185,6 +195,13 @@ function textQuality(lines) {
   return q;
 }
 const GOOD_Q = 70;
+// 띄어쓰기가 하나도 없이 길게 이어진 한글은 읽다 만 것일 가능성이 크다: 낱말 평균 길이가 길수록 점수를 깎는다
+function spacingFactor(lines) {
+  const runs = lines.flatMap((l) => tidyText(l.text).split(/\s+/)).filter((t) => /[가-힣]/.test(t)).map((t) => (t.match(/[가-힣]/g) || []).length);
+  if (runs.length < 2) return 1;
+  const avg = runs.reduce((a, b) => a + b, 0) / runs.length;
+  return avg <= 6 ? 1 : Math.max(0.35, Math.pow(6 / avg, 1.2));
+}
 // 줄 한 장의 글자 높이를 읽기 좋은 크기(약 60px)로 맞춘다: 너무 큰 글자는 줄이고 너무 작은 글자는 키운다
 function normLine(ln) {
   const band = ln.h / 1.44;
@@ -195,12 +212,47 @@ function normLine(ln) {
   return c;
 }
 
+// 줄 양끝에 붙은 엉뚱한 한두 글자(쪽 번호·무늬를 글자로 읽은 것)를 떼어 낸다
+function pruneEdges(l) {
+  const ws = (l.words || []).slice();
+  const weak = (w) => (w.conf < 65 && w.text.length <= 2) || (w.text.length === 1 && !/[가-힣]/.test(w.text));
+  while (ws.length >= 2 && weak(ws[0])) ws.shift();
+  while (ws.length >= 2 && weak(ws[ws.length - 1])) ws.pop();
+  return ws.length ? { ...l, text: ws.map((w) => w.text).join(' '), words: ws } : l;
+}
+// 글줄을 한 줄씩 읽는다: 줄마다 남은 기울기를 바로잡고, 글자 크기를 두 가지로 읽어 더 믿을 만한 쪽을 고른다
+async function readLineBands(bin, shouldStop, scales = [1, 1.4]) {
+  const lines = [];
+  for (const ln of horizontalLines(bin)) {
+    if (shouldStop()) break;
+    let cv = ln.canvas;
+    const ang = lineSkew(cv);
+    if (ang) cv = rotateCanvas(cv, -ang);
+    let best = null;
+    for (const k of scales) {
+      if (shouldStop()) break;
+      const band = ln.h / 1.44;
+      const kk = Math.max(0.25, Math.min(2, (60 / band) * k));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(cv.width * kk)); c.height = Math.max(1, Math.round(cv.height * kk));
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(cv, 0, 0, c.width, c.height);
+      const r = await recognize(c, { psm: PSM.LINE });
+      const cand = r.lines.map(pruneEdges).filter((l) => l.conf >= 35 && tidyText(l.text));
+      if (!cand.length) continue;
+      // 한글 열 글자 이상인 줄에 띄어쓰기가 하나도 없으면 읽다 만 것일 가능성이 커서 점수를 깎는다
+      const q = textQuality(cand) * spacingFactor(cand);
+      if (!best || q > best.q) best = { q, lines: cand };
+    }
+    if (best) for (const l of best.lines) lines.push({ ...l, y0: ln.y, h: Math.round(ln.h / 1.44) });
+  }
+  return lines;
+}
+
 // 목차·본문 사진에서 글자를 읽는다. 잘 안 읽히면 이진화·기울기 후보를 바꿔 가며 가장 잘 읽힌 결과를 쓴다.
 // 돌려주는 값: { text, q, tries, low }  (low: 끝까지 해도 믿을 만하지 않음)
 export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = () => false } = {}) {
   const base = scaleCanvas(canvas, 2200);
   const results = [];
-  const keep = (label, r) => {
+  const keep = (label, r, mode = 'col') => {
     const lines = r.lines.filter((l) => l.conf >= 35 && tidyText(l.text));
     // 한글 글에 섞인 짧은 영문·기호 조각(엉뚱하게 읽은 흔적)은 점수를 깎는다
     const toks = lines.flatMap((l) => tidyText(l.text).split(/\s+/).filter(Boolean));
@@ -208,9 +260,9 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
     const junk = toks.filter((t) => !/[가-힣]/.test(t) && !/^\d[\d,.%]*$/.test(t) && t.length <= 3).length;
     const junkRatio = toks.length ? junk / toks.length : 0;
     const raw = textQuality(lines);
-    const q = hangulToks >= 2 ? raw * Math.max(0.2, 1 - 1.6 * junkRatio) : raw;
+    const q = (hangulToks >= 2 ? raw * Math.max(0.2, 1 - 1.6 * junkRatio) : raw) * spacingFactor(lines);
     const avg = lines.length ? lines.reduce((a, l) => a + l.conf, 0) / lines.length : 0;
-    results.push({ label, lines, q, avg, junkRatio });
+    results.push({ label, lines, q, avg, junkRatio, mode });
   };
   const colRead = async (cv) => {
     let r = await recognize(cv, { psm: PSM.COLUMN });
@@ -225,48 +277,42 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
   onStep('기본');
   const sk = deskew(base);
   keep('기본', await colRead(sk.canvas));
-  if (!done() && !shouldStop()) {
+  const g = skewGuess(base);
+  const tilted = Math.abs(g.angle) >= 3 && Math.abs(g.angle - sk.angle) >= 2;
+  // 깨끗한 긴 본문은 여기서 끝낸다. 그 밖의 사진(짧은 글귀·기울어진 사진·그늘)은 더 정확하게 읽는다.
+  const clean = () => { const b0 = best(); return b0.q >= 120 && b0.avg >= 80 && b0.junkRatio <= 0.1 && !tilted; };
+  if (!clean() && !shouldStop()) {
     // 2) 조명·그늘이 있는 사진: 글자만 남기는 이진화
-    onStep('조명 보정');
-    const bin = binarize(sk.canvas);
-    keep('이진화', await colRead(bin));
-    if (!done() && !shouldStop()) {
+    let bin = null;
+    if (best().q < GOOD_Q || tilted) { onStep('조명 보정'); bin = binarize(sk.canvas); keep('이진화', await colRead(bin)); }
+    if (!shouldStop()) {
       // 3) 많이 기운 사진: 보정 한도를 넘는 기울기까지 돌려 본다 (보정 + 이진화)
-      const g = skewGuess(base);
-      if (Math.abs(g.angle) >= 3 && Math.abs(g.angle - sk.angle) >= 2) {
+      let geo = bin || binarize(sk.canvas);
+      if (tilted) {
         onStep('기울기 보정');
-        const rotBin = binarize(rotateCanvas(base, -g.angle));
-        keep(`기울기 ${g.angle.toFixed(0)}°+이진화`, await colRead(rotBin));
-        if (!done() && !shouldStop()) {
-          // 4) 글줄을 한 줄씩 잘라 읽기: 줄 단위로 읽으면 기울어진 글도 훨씬 정확하다
-          onStep('줄 단위로 읽기');
-          const lines = [];
-          for (const ln of horizontalLines(rotBin)) {
-            if (shouldStop()) break;
-            const r = await recognize(normLine(ln), { psm: PSM.LINE });
-            for (const l of r.lines) lines.push({ ...l, y0: ln.y, h: Math.round(ln.h / 1.44) });
-          }
-          keep('줄 단위', { lines });
-        }
-      } else if (!shouldStop()) {
-        // 기울기가 크지 않은데도 안 읽히면: 줄 단위로 잘라 읽어 본다
-        onStep('줄 단위로 읽기');
-        const lines = [];
-        for (const ln of horizontalLines(bin)) {
-          if (shouldStop()) break;
-          const r = await recognize(normLine(ln), { psm: PSM.LINE });
-          for (const l of r.lines) lines.push({ ...l, y0: ln.y, h: Math.round(ln.h / 1.44) });
-        }
-        keep('줄 단위', { lines });
+        geo = binarize(rotateCanvas(base, -g.angle));
+        keep(`기울기 ${g.angle.toFixed(0)}°+이진화`, await colRead(geo));
       }
-      if (!done() && !shouldStop()) {
+      // 4) 글줄을 한 줄씩 잘라 읽기: 줄마다 기울기를 바로잡아 읽으면 굽은·기운 글도 훨씬 정확하다
+      if (!shouldStop()) {
+        onStep('줄 단위로 읽기');
+        keep('줄 단위', { lines: await readLineBands(geo, shouldStop) }, 'line');
+      }
+      if (!done() && !shouldStop() && best().q < GOOD_Q) {
         // 5) 글줄이 흩어진 사진: 듬성듬성 읽기
         onStep('듬성듬성 읽기');
-        keep('듬성', await recognize(bin, { psm: PSM.SPARSE }));
+        keep('듬성', await recognize(bin || geo, { psm: PSM.SPARSE }));
       }
     }
   }
-  const b = best();
+  // 줄 수가 적은 글귀는 줄 단위 읽기가 더 믿을 만하고, 줄이 많은 본문은 한 단 읽기가 낫다
+  const colBest = results.filter((r) => r.mode !== 'line').reduce((a, c) => (c.q > a.q ? c : a), { q: -1, lines: [] });
+  const lineBest = results.find((r) => r.mode === 'line');
+  let b = colBest.q >= 0 ? colBest : best();
+  if (lineBest && lineBest.lines.length) {
+    const many = colBest.lines.length >= 9;
+    if (many ? lineBest.q > colBest.q * 1.5 : lineBest.q >= colBest.q * 0.9) b = lineBest;
+  }
   // 줄별 글자 크기·위치도 함께 돌려준다 (큰 글과 작은 글(화자·출처)을 나누는 데 쓴다)
   const info = b.lines.map((l) => ({ text: tidyText(l.text), h: l.h, y: l.y0, x0: l.x0, x1: l.x1 })).filter((l) => l.text).sort((a, c) => a.y - c.y);
   return { text: b.lines.map((l) => tidyText(l.text)).filter(Boolean).join('\n'), lines: info, q: b.q, tries: results.map((r) => ({ label: r.label, q: Math.round(r.q) })), low: b.q < 25 };

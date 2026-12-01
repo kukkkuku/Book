@@ -204,6 +204,28 @@ export function horizontalLines(bin) {
   });
 }
 
+// 한 줄짜리 그림이 가로에서 몇 도 기울었는지 (시계 방향 +). ±8° 안에서 줄 안의 글자가 가장 가지런해지는 각도를 찾는다.
+// 굽은 책장처럼 줄마다 기울기가 조금씩 다른 사진에서 줄별로 바로잡는 데 쓴다.
+export function lineSkew(canvas) {
+  const { gray, w, h } = grayOf(canvas, 700);
+  const pts = [];
+  const step = Math.max(1, Math.round(w / 350));
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += step) if (gray[y * w + x] < 128) pts.push(x, y);
+  if (pts.length < 200) return 0;
+  const diag = Math.ceil(Math.hypot(w, h));
+  const score = (deg) => {
+    const a = (deg * Math.PI) / 180, sn = Math.sin(a), cs = Math.cos(a);
+    const bins = new Float32Array(diag * 2 + 2);
+    for (let i = 0; i < pts.length; i += 2) bins[Math.round(pts[i + 1] * cs - pts[i] * sn + diag)]++;
+    let sc = 0; for (let i = 0; i < bins.length; i++) sc += bins[i] * bins[i];
+    return sc;
+  };
+  const base = score(0); let best = 0, bs = base;
+  for (let d = -8; d <= 8; d += 1) { const sc = score(d); if (sc > bs) { bs = sc; best = d; } }
+  for (let d = best - 0.75; d <= best + 0.75; d += 0.25) { const sc = score(d); if (sc > bs) { bs = sc; best = d; } }
+  return bs / base > 1.04 && Math.abs(best) >= 0.8 ? best : 0;
+}
+
 export function deskew(canvas) {
   const a = estimateSkew(canvas);
   if (!a) return { canvas, angle: 0 };

@@ -404,3 +404,12 @@ body.editing #sheet { z-index: 71; }
 #editor .ed-text { min-height: 120px; }
 .ex-item .ex-source { margin: -4px 0 8px; font-size: 13.5px; color: var(--ink2); font-weight: 700; }
 .card-source { width: 100%; margin-top: 8px; border-radius: 12px; border: 1.5px solid var(--line); padding: 10px; font-size: 15px; background: #fff; }
+
+/* 화자·출처 지우기 ✕ */
+#editor .ed-inwrap { position: relative; flex: 1; min-width: 0; display: flex; }
+#editor .ed-inwrap .ed-source { width: 100%; padding-right: 44px; }
+#editor .ed-x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 18px; color: #cfcab9; font-size: 16px; font-weight: 800; background: rgba(255,255,255,.08); }
+.card-inwrap { position: relative; margin-top: 8px; }
+.card-inwrap .card-source { margin-top: 0; padding-right: 46px; }
+.card-inwrap .in-x { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 18px; color: var(--ink2); font-size: 16px; font-weight: 800; background: rgba(0,0,0,.06); }
+.ex-item .ex-x { margin-left: 6px; width: 28px; height: 28px; border-radius: 14px; background: rgba(0,0,0,.07); color: var(--ink2); font-weight: 800; font-size: 13px; vertical-align: middle; }

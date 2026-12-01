@@ -330,7 +330,9 @@ export async function openEditor(item, ctx) {
         el('p', { class: low ? 'ed-hint warn' : 'ed-hint', text: hint }),
         el('label', { class: 'ed-label', text: '문장' }), ta,
         el('label', { class: 'ed-label', text: '화자 · 출처 (선택)' }),
-        el('div', { class: 'ed-row', style: 'flex-wrap:nowrap' }, src, btn('⇅ 서로 바꾸기', swap)),
+        el('div', { class: 'ed-row', style: 'flex-wrap:nowrap' },
+          el('div', { class: 'ed-inwrap' }, src, el('button', { class: 'ed-x', 'aria-label': '화자·출처 지우기', text: '✕', onclick: () => { src.value = ''; src.focus(); } })),
+          btn('⇅ 서로 바꾸기', swap)),
         el('div', { class: 'ed-row' },
           btn('📌 발췌로 저장', async () => {
             const v = ta.value.trim(); if (!v) return;

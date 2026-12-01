@@ -732,9 +732,24 @@ await page.click('#sheet .theme-sw[data-theme="sunset"]');
 await page.waitForFunction(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); return b && b.theme === 'sunset'; });
 const bk = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); return { theme: b.theme, c1: b.color, c2: b.color2 }; });
 ok('테마를 고르면 책에 테마와 두 색이 저장된다', bk.theme === 'sunset' && bk.c1 === '#c4512b' && bk.c2 === '#de7a3e', JSON.stringify(bk));
-await page.waitForTimeout(1500);
-const coverPx = await page.evaluate(async () => { const { S, DB } = window.__atlas; const b = (await DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card'); const bmp = await createImageBitmap(it.blob); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const d = g.getImageData(6, 6, 1, 1).data; return [d[0], d[1], d[2]]; });
+const coverPx = await page.evaluate(async () => {
+  const { DB } = window.__atlas;
+  for (let k = 0; k < 100; k++) { // 표지 카드를 다시 그리는 동안 기다린다 (최대 약 20초)
+    const b = (await DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card');
+    const bmp = await createImageBitmap(it.blob); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const d = g.getImageData(6, 6, 1, 1).data;
+    if (d[0] > 170 && d[1] < 110) return [d[0], d[1], d[2]];
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return [0, 0, 0];
+});
 ok('색상 표지 카드가 테마 색(노을)으로 다시 그려진다', coverPx[0] > 170 && coverPx[1] < 110 && coverPx[2] < 80, JSON.stringify(coverPx));
+// 책 화면에서 그 표지 카드를 열어 보면 새 색으로 보인다(이전에 본 옛 이미지가 남지 않는다)
+await page.waitForFunction(() => { const S = window.__atlas.S; return S.items.some((i) => i.meta && i.meta.from === 'generated-card' && (i.rev || 0) >= 1); }, null, { timeout: 15000 });
+for (let g = 0; g < 30; g++) { const st = await page.evaluate(() => { const S = window.__atlas.S; return { cur: S.idx, want: S.items.findIndex((i) => i.meta && i.meta.from === 'generated-card') }; }); if (st.cur === st.want) break; await page.click(st.cur < st.want ? '#next' : '#prev'); }
+await page.waitForFunction(() => { const im = document.querySelector('#stageImg'); return im && im.complete && im.naturalWidth > 100; });
+await page.waitForTimeout(300);
+const shownPx = await page.evaluate(() => { const im = document.querySelector('#stageImg'); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(6, 6, 1, 1).data; return [d[0], d[1], d[2]]; });
+ok('책 화면에서 표지 카드를 열면 바꾼 테마 색(노을)으로 보인다', shownPx[0] > 170 && shownPx[1] < 110 && shownPx[2] < 80, JSON.stringify(shownPx));
 // 카드뉴스도 같은 테마로 시작한다
 await page.click('#btnMenu'); await page.click('#sheet >> text=발췌한 문장');
 await page.waitForSelector('#sheet .ex-item');
@@ -774,7 +789,8 @@ await shot('30-book-menu');
 await page.click('#sheet h2'); await page.evaluate(() => document.querySelector('#sheetBack').click());
 await page.click('#dlBtn'); await page.waitForSelector('#imageMenu:not([hidden])');
 const imgMenuText = await page.locator('#imageMenu').innerText();
-ok('이미지 위 ⋯ 메뉴: 저장·공유·삭제 (사진일 때만 편집)', !/사진 편집/.test(imgMenuText) /* 지금은 카드뉴스 페이지 */ && /PNG로 저장/.test(imgMenuText) && /공유/.test(imgMenuText) && /이 이미지 삭제/.test(imgMenuText), imgMenuText.replace(/\n/g, ' / ').slice(0, 80));
+const curKind = await page.evaluate(() => { const S = window.__atlas.S; return S.items[S.idx].kind; });
+ok('이미지 위 ⋯ 메뉴: 저장·공유·삭제, 편집은 사진·표지일 때만', /사진 편집/.test(imgMenuText) === ['cover', 'photo', 'page', 'barcode'].includes(curKind) && /PNG로 저장/.test(imgMenuText) && /공유/.test(imgMenuText) && /이 이미지 삭제/.test(imgMenuText), imgMenuText.replace(/\n/g, ' / ').slice(0, 80));
 await page.waitForTimeout(400);
 await shot('31-image-menu');
 ok('알림 글에 null 같은 찌꺼기가 없다', !/null|undefined/.test(await page.locator('#toast').innerText().catch(() => '')));
