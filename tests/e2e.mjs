@@ -548,6 +548,90 @@ ok('옮긴 뒤에도 이미지가 열린다', readable);
 const afterPut = await page.evaluate(async () => { const DB = window.__atlas.DB; const it = await DB.getItem('legacy-test'); it.meta = { ...(it.meta || {}), ocrText: 'x' }; await DB.putItem(it); const again = await DB.getItem('legacy-test'); const b = await createImageBitmap(again.blob); await DB.deleteItem('legacy-test'); return b.width > 0 && again.meta.ocrText === 'x'; });
 ok('정보만 갱신해도 이미지는 그대로 열린다', afterPut);
 
+
+// ── 사진 편집: 자르기 · 형광펜 · 문장 추출 ──
+const unit = await page.evaluate(async () => {
+  const m = await import('./js/editor.js');
+  const wobbly = Array.from({ length: 12 }, (_, i) => ({ x: 100 + i * 40, y: 300 + (i % 2) * 6 }));
+  const st = m.straighten(wobbly, 40);
+  const diag = Array.from({ length: 12 }, (_, i) => ({ x: 100 + i * 40, y: 100 + i * 40 }));
+  const regs = m.strokeRegions([{ width: 40, pts: [{ x: 100, y: 300 }, { x: 600, y: 300 }] }, { width: 40, pts: [{ x: 580, y: 310 }, { x: 900, y: 310 }] }, { width: 40, pts: [{ x: 100, y: 900 }, { x: 500, y: 900 }] }], 1200, 1600);
+  return { straightLen: st.length, sameY: st.length === 2 && st[0].y === st[1].y, diagKept: m.straighten(diag, 40).length === 12, regions: regs.length, topFirst: regs[0] && regs[0].y < regs[1].y,
+    sent: m.toSentences('이 책은 인류의 역사를 다룬다. 저자는 세 가지 혁명을 말한다. 마지막 장은 미래를 묻는다.').split('\n').length };
+});
+ok('형광펜 획은 거의 직선이면 곧게 펴지고, 대각선은 그대로 둔다', unit.sameY && unit.diagKept, JSON.stringify(unit));
+ok('겹치는 형광펜 영역은 하나로 합쳐 위에서 아래로 정렬된다', unit.regions === 2 && unit.topFirst, `${unit.regions}개`);
+ok('읽은 글자를 문장 단위로 나눈다', unit.sent === 3, `${unit.sent}줄`);
+// 글자가 있는 사진으로 이동 (앞 단계에서 새로고침해 서재로 돌아와 있으므로 책을 다시 연다)
+await page.locator('.book-card', { hasText: '사피엔스' }).locator('.hit').click();
+await page.waitForFunction(() => window.__atlas.S.book && window.__atlas.S.items.length > 5);
+const photoIdx = await page.evaluate(async () => { const { S, DB } = window.__atlas; const all = await DB.listItems(S.book.id); return all.findIndex((i) => i.kind === 'photo' && i.meta && /[가-힣]{3,}/.test(i.meta.ocrText || '')); });
+ok('(준비) 글자가 있는 추가한 사진이 있다', photoIdx >= 0, String(photoIdx));
+for (let g = 0; g < 30; g++) { const cur = await page.evaluate(() => window.__atlas.S.idx); if (cur === photoIdx) break; await page.click(cur < photoIdx ? '#next' : '#prev'); }
+await page.waitForSelector('#editBtn:not([hidden])');
+ok('사진 위에 편집 버튼이 보인다', true);
+const countItems = () => page.evaluate(async () => (await window.__atlas.DB.listItems(window.__atlas.S.book.id)).length);
+const n0 = await countItems();
+await page.click('#editBtn');
+await page.waitForSelector('#editor .ed-over');
+await page.waitForTimeout(400);
+const edBox = async () => page.locator('#editor .ed-over').boundingBox();
+// 자르기: 기본 영역(가장자리 8% 안쪽)으로 자르면 사진이 작아진다
+const w0 = await page.evaluate(() => window.__editor.base.width);
+await page.click('#editor .ed-btn.gold');
+const w1 = await page.evaluate(() => window.__editor.base.width);
+ok('자르기를 누르면 사진이 선택 영역만큼 작아진다', w1 < w0 * 0.9 && w1 > w0 * 0.7, `${w0} → ${w1}`);
+// 되돌리기
+await page.click('#editor .ed-undo');
+const w2 = await page.evaluate(() => window.__editor.base.width);
+ok('되돌리기를 누르면 원래 크기로 돌아온다', w2 === w0, `${w2}`);
+// 형광펜: 손가락으로 글줄 위를 칠한다
+await page.click('#editor .ed-tab[data-tool="mark"]');
+let b = await edBox();
+await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.5);
+await page.mouse.down();
+for (let i = 1; i <= 8; i++) await page.mouse.move(b.x + b.width * (0.2 + i * 0.07), b.y + b.height * 0.5 + (i % 2) * 2);
+await page.mouse.up();
+const nStr = await page.evaluate(() => window.__editor.strokes.length);
+ok('형광펜으로 칠하면 획이 생기고 곧은 선으로 펴진다', nStr === 1 && (await page.evaluate(() => window.__editor.strokes[0].pts.length)) === 2, `${nStr}획`);
+await page.click('#editor .ed-dot:nth-child(3)');
+const col = await page.evaluate(() => { const s = window.__editor.strokes; return s.length; });
+await shot('25-editor-mark');
+// 문장 추출: 사진 전체 읽기 → 문장을 발췌로 저장
+await page.click('#editor .ed-tab[data-tool="text"]');
+await page.click('#editor .ed-btn.gold');
+await page.waitForSelector('#editor textarea.ed-text', { timeout: 120000 });
+const exText = await page.inputValue('#editor textarea.ed-text');
+ok('문장 추출: 사진에서 읽은 글자가 편집 가능한 글상자에 나온다', /[가-힣]{2,}/.test(exText), exText.replace(/\n/g, ' / ').slice(0, 60));
+await shot('26-editor-extract');
+await page.click('#editor .ed-btn.gold');
+await page.waitForFunction(() => (window.__atlas.S.book.excerpts || []).length === 1);
+ok('읽은 문장을 발췌로 저장하면 책에 남는다', true);
+// 새 사진으로 저장 (원본 유지)
+await page.click('#editor .ed-save');
+await page.click('#editor .ed-btn.gold');
+await page.waitForSelector('#editor', { state: 'detached' });
+const n1 = await countItems();
+ok('편집을 새 사진으로 저장하면 사진이 한 장 늘고 원본은 그대로다', n1 === n0 + 1, `${n0} → ${n1}`);
+const edited = await page.evaluate(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return { from: it.meta && it.meta.from, kind: it.kind }; });
+ok('새 사진은 보고 있는 자리에 열린다', edited.from === 'edited', JSON.stringify(edited));
+// 덮어쓰기
+await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over'); await page.waitForTimeout(300);
+await page.click('#editor .ed-tab[data-tool="mark"]');
+b = await edBox();
+await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.4); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.7, b.y + b.height * 0.4); await page.mouse.up();
+await page.click('#editor .ed-save');
+await page.click('#editor .ed-col .ed-btn:nth-child(2)');
+await page.waitForSelector('#editor', { state: 'detached' });
+const rep = await page.evaluate(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return { rev: it.rev, edited: it.meta && it.meta.edited, n: S.items.length }; });
+ok('덮어쓰기는 사진 수를 늘리지 않고 새 내용으로 바꾼다', rep.rev >= 1 && rep.edited && rep.n === n1, JSON.stringify(rep));
+// 발췌한 문장 목록
+await page.click('#btnMenu');
+await page.click('#sheet >> text=발췌한 문장');
+await page.waitForSelector('#sheet .ex-item');
+ok('메뉴의 발췌한 문장에 저장한 문장이 보인다', (await page.locator('#sheet .ex-item').count()) === 1);
+await page.click('#sheet >> text=닫기');
+
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');
 const failed = results.filter((r) => !r.pass);

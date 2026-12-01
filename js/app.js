@@ -1,5 +1,5 @@
 // 독서 아틀라스 — 화면 흐름: 촬영 → 제목 인식 → 도서 확인 → 분석 이미지 → 책별 보관
-import { $, $$, el, sleep, fileToCanvas, canvasToBlob, makeThumb, fmtDate, safeFileName, scaleCanvas } from './util.js';
+import { $, $$, el, uid, sleep, fileToCanvas, canvasToBlob, makeThumb, fmtDate, safeFileName, scaleCanvas } from './util.js';
 import * as DB from './db.js';
 import { readCover, readTextBlock, warmUpOcr, setOcrProgress } from './ocr.js';
 import { scanIsbn, scanBars } from './barcode.js';
@@ -10,6 +10,7 @@ import { renderAnalysis, renderCoverCard } from './render.js';
 import { parseToc, tocToText, materialsHash } from './textproc.js';
 import { prettyIsbn } from './isbn.js';
 import { exportBookPdf, DEFAULT_COLOR } from './export.js';
+import { openEditor } from './editor.js';
 
 const S = {
   book: null, items: [], idx: 0, busy: false,
@@ -134,14 +135,14 @@ function renderStage() {
   broken.hidden = true;
   img.onerror = null;
   if (S.preview) {
-    img.hidden = false; empty.hidden = true; pager.hidden = true; $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true;
+    img.hidden = false; empty.hidden = true; pager.hidden = true; $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
     img.onload = zFit; img.src = S.preview.url; $('#rowNew').hidden = !!S.book;
     return updateFab();
   }
   const it = currentItem();
   if (!S.book || !it) {
     img.hidden = true; img.removeAttribute('src'); empty.hidden = !!S.book; pager.hidden = true; $('#rowNew').hidden = !!S.book;
-    $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true;
+    $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
     return updateFab();
   }
   empty.hidden = true;
@@ -155,7 +156,7 @@ function renderStage() {
       el('button', { onclick: () => $('#inReplace').click(), text: '원본 사진 다시 넣기' }),
       ...(it.kind === 'analysis' ? [el('button', { class: 'btn sub', onclick: () => regenerateAnalysis(it), text: '분석 다시 만들기' })] : []),
     );
-    $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true;
+    $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
   };
   if (!url) { showBroken(); } else {
     img.hidden = false;
@@ -163,7 +164,7 @@ function renderStage() {
     img.onload = () => { broken.hidden = true; img.hidden = false; zFit(); };
     img.src = url;
     img.alt = `${S.book.title} ${itemLabel(it)}`;
-    $('#zoomCtl').hidden = false; $('#dlBtn').hidden = false;
+    $('#zoomCtl').hidden = false; $('#dlBtn').hidden = false; $('#editBtn').hidden = !EDITABLE.includes(it.kind);
   }
   pager.hidden = S.items.length <= 0;
   $('#pagerText').textContent = `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}`;
@@ -521,7 +522,11 @@ async function coverBitmap() {
 // 사용자가 찍어 둔 페이지(사진)는 분석의 기초 자료다: 사진에서 글자를 읽어 책에 저장해 두고(한 번만) 분석에 쓴다
 const PAGE_KINDS = ['photo', 'page', 'barcode'];
 const pageItems = () => S.items.filter((x) => PAGE_KINDS.includes(x.kind));
-function bookWithPages() { return { ...S.book, pages: pageItems().map((x) => ({ id: x.id, text: (x.meta && x.meta.ocrText) || '' })) }; }
+// 분석 자료: 내가 발췌한 문장은 내 메모와 함께 '내가 넣은 자료'로 쓴다. 사진을 편집하면 다른 자료로 본다
+function bookWithPages() {
+  const ex = (S.book.excerpts || []).map((e) => e.text).join('\n');
+  return { ...S.book, notes: [S.book.notes, ex].filter((t) => t && t.trim()).join('\n'), pages: pageItems().map((x) => ({ id: x.id + (x.rev ? ':' + x.rev : ''), text: (x.meta && x.meta.ocrText) || '' })) };
+}
 // 사진 목록에서 아직 글자를 읽지 않은 것만 읽어 저장한다 (한 번만)
 async function ocrItems(list, label) {
   const need = list.filter((x) => PAGE_KINDS.includes(x.kind) && !(x.meta && typeof x.meta.ocrText === 'string'));
@@ -688,6 +693,8 @@ function openMenu() {
   const items = [];
   if (S.book) {
     items.push(menuItem('✏️ 책 정보 수정 (제목·저자)', editBookInfo));
+    if (it && !S.preview && EDITABLE.includes(it.kind)) items.push(menuItem('✂️ 사진 편집', () => editCurrent(), { sub: '자르기 · 형광펜 · 문장 추출' }));
+    items.push(menuItem(`📌 발췌한 문장${(S.book.excerpts || []).length ? ` (${S.book.excerpts.length})` : ''}`, () => excerptsSheet(S.book.id)));
     items.push(menuItem('📝 분석 자료 입력', () => openMaterials()));
     items.push(menuItem('🔄 공개 책 정보 다시 받아오기', () => refreshBookInfo(), { sub: '소개글·목차를 다시 찾아요 (내가 넣은 목차는 지우지 않아요)' }));
     items.push(menuItem('📁 폴더로 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })));
@@ -974,6 +981,64 @@ async function renderLibrary() {
   $('#libBody').replaceChildren(...parts.filter(Boolean));
 }
 
+// ───────────────────────── 사진 편집 · 발췌 ─────────────────────────
+const EDITABLE = ['cover', 'photo', 'page', 'barcode'];
+async function addExcerpt(bookId, text, itemId = '') {
+  const b = await DB.getBook(bookId);
+  b.excerpts = [...(b.excerpts || []), { id: uid(), text, itemId, at: Date.now() }];
+  await DB.putBook(b);
+  if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
+}
+async function editCurrent() {
+  const it = currentItem();
+  if (!it || S.busy || S.preview || !EDITABLE.includes(it.kind)) return;
+  if (!(it.blob instanceof Blob) || !it.blob.size) return toast('이 사진 파일을 열 수 없어서 편집할 수 없어요');
+  const bookId = S.book.id;
+  setBusy(true);
+  try {
+    await openEditor(it, {
+      toast,
+      onExcerpt: (text) => addExcerpt(bookId, text, it.id),
+      onSave: async (canvas, mode) => {
+        if (mode === 'replace') {
+          it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = 'image/jpeg'; it.w = canvas.width; it.h = canvas.height;
+          it.status = 'ok'; it.rev = (it.rev || 0) + 1;
+          it.meta = { ...(it.meta || {}), edited: true }; delete it.meta.ocrText; delete it.meta.ocrAt;
+          await DB.putItem(it); dropUrls(it.id + ':');
+          await reloadItems(it.id);
+        } else {
+          const rec = await saveCanvasItem(bookId, canvas, { kind: it.kind === 'cover' ? 'photo' : it.kind, meta: { from: 'edited', source: it.id } });
+          await reloadItems(rec.id);
+        }
+        renderStage();
+        toast(mode === 'replace' ? '편집한 사진으로 바꿨어요' : '편집한 사진을 새로 보관했어요');
+      },
+    });
+  } catch (e) { toast('편집을 열지 못했어요: ' + (e.message || e)); } finally { setBusy(false); }
+}
+async function excerptsSheet(bookId) {
+  const book = await DB.getBook(bookId);
+  if (!book) return;
+  const list = book.excerpts || [];
+  const rows = list.length ? list.map((x, i) => el('div', { class: 'ex-item' },
+    el('p', { class: 'ex-text', text: x.text, style: 'white-space:pre-line' }),
+    el('div', { class: 'row' },
+      el('button', { class: 'btn sub', text: '복사', onclick: async () => { try { await navigator.clipboard.writeText(x.text); toast('복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }),
+      el('button', { class: 'btn sub', text: '삭제', onclick: async () => {
+        const b = await DB.getBook(bookId); b.excerpts = (b.excerpts || []).filter((e) => e.id !== x.id); await DB.putBook(b);
+        if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
+        excerptsSheet(bookId);
+      } })))) : [el('p', { class: 'hint', text: '아직 없어요. 사진 편집 → 문장 추출에서 읽은 문장을 저장하면 여기에 모여요.' })];
+  openSheet([
+    el('h2', { text: `발췌한 문장 (${list.length})` }),
+    el('p', { class: 'hint', text: '분석을 만들 때 내가 넣은 자료로 쓰이고, PDF에도 담겨요.' }),
+    ...rows,
+    el('div', { class: 'row', style: 'margin-top:12px' },
+      el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } }),
+      el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+  ]);
+}
+
 // ───────────────────────── 표지 색상 ─────────────────────────
 const PALETTE = [
   ['#2d4a5b', '바다'], ['#1f5c46', '숲'], ['#6b2f3a', '와인'], ['#8a5a1f', '호박'], ['#3b3a73', '남보라'], ['#5b3a6e', '자두'],
@@ -1243,6 +1308,7 @@ function bindStage() {
   $('#zReset').onclick = zFit;
   $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
   $('#dlBtn').onclick = () => { const it = currentItem(); if (it) downloadItem(it); };
+  $('#editBtn').onclick = () => editCurrent();
   window.addEventListener('resize', () => zFit());
   window.addEventListener('keydown', (e) => {
     if (S.view !== 'book' || e.target.closest('input,textarea')) return;
