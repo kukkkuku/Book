@@ -51,6 +51,30 @@ export function toSentences(text) {
   return flat.replace(/([.!?。？！…]["'”’)]?)\s+/g, '$1\n').replace(/(다\.)\s*/g, '$1\n').replace(/\n{2,}/g, '\n').trim();
 }
 
+// 큰 글(주된 글)과 작은 글(화자·출처)을 글자 크기로 나눈다: 위나 아래에 붙은 작은 글 1~3줄을 화자·출처로 본다
+export function splitSource(lines) {
+  const ls = (lines || []).filter((l) => l && l.text && l.h > 0);
+  if (ls.length < 3) return { main: ls, source: [] };
+  const hs = ls.map((l) => l.h).sort((a, b) => a - b);
+  const big = hs[Math.floor(hs.length * 0.75)];
+  const isSmall = (l) => l.h < big * 0.72;
+  let a = 0, b = ls.length; // [a, b) = 주된 글
+  const lead = [], trail = [];
+  while (a < b - 1 && isSmall(ls[a]) && lead.length < 3) lead.push(ls[a++]);
+  while (b - 1 > a && isSmall(ls[b - 1]) && trail.length < 3) trail.unshift(ls[--b]);
+  const main = ls.slice(a, b);
+  const avg = (arr) => arr.reduce((s, l) => s + l.h, 0) / Math.max(1, arr.length);
+  const source = [...lead, ...trail];
+  // 작은 글 전체의 평균이 주된 글보다 충분히 작을 때만 인정 (본문처럼 줄 크기가 비슷하면 나누지 않는다)
+  if (!source.length || avg(main) < avg(source) * 1.25) return { main: ls, source: [] };
+  // 위·아래에 모두 있으면 둘 중 더 작은(= 출처에 가까운) 쪽만 화자·출처로 본다
+  if (lead.length && trail.length) {
+    const keepLead = avg(lead) <= avg(trail);
+    return keepLead ? { main: [...main, ...trail], source: lead, where: 'top' } : { main: [...lead, ...main], source: trail, where: 'bottom' };
+  }
+  return { main, source, where: lead.length ? 'top' : 'bottom' };
+}
+
 function cropCanvas(src, r, minSide = 0) {
   const k = minSide ? Math.min(3, Math.max(1, minSide / Math.max(r.w, r.h))) : 1;
   const c = document.createElement('canvas');
@@ -264,7 +288,7 @@ export async function openEditor(item, ctx) {
       panel.hidden = false;
       panel.replaceChildren(note, btn('중단', () => { stop = true; note.textContent = '중단하는 중…'; }));
       try {
-        const out = []; let low = false, bestQ = 0;
+        const out = []; let low = false, bestQ = 0, lastLines = null;
         for (let i = 0; i < regions.length && !stop; i++) {
           const head = regions.length > 1 ? `${i + 1} / ${regions.length} · ` : '';
           note.textContent = `${head}글자를 읽는 중…`;
@@ -274,31 +298,46 @@ export async function openEditor(item, ctx) {
           const c = cropCanvas(plainBase(), rg, 1400);
           const r = await readTextBlockQ(scaleCanvas(c, MAX_SIDE), { shouldStop: () => stop, onStep: (label) => { note.textContent = `${head}${label === '기본' ? '글자를 읽는 중…' : `잘 안 읽혀서 다시 시도 중… (${label})`}`; } });
           if (r.text.trim()) out.push(r.text);
+          lastLines = r.lines;
           if (r.low) low = true;
           bestQ = Math.max(bestQ, r.q);
         }
         if (stop && !out.length) { panel.hidden = true; return; }
-        const text = toSentences(out.join('\n'));
+        // 한 덩어리를 읽었을 때: 작은 글(화자·출처)과 주된 글을 나눈다
+        let source = '', auto = false, mainText = out.join('\n');
+        if (regions.length === 1 && lastLines) {
+          const sp = splitSource(lastLines);
+          if (sp.source.length) { source = sp.source.map((l) => l.text).join(' ').replace(/\s+/g, ' ').trim(); mainText = sp.main.map((l) => l.text).join('\n'); auto = true; }
+        }
+        const text = toSentences(mainText);
         if (!text) { panel.replaceChildren(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요. 글줄이 있는 부분만 영역으로 골라 다시 읽어 보세요.' }), btn('닫기', () => { panel.hidden = true; })); return; }
-        showResult(text, { low });
+        showResult(text, { low, source, auto });
       } catch (e) {
         panel.replaceChildren(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요: ' + (e.message || e) }), btn('닫기', () => { panel.hidden = true; }));
       } finally { busy = false; refresh(); }
     }
     const plainBase = () => base; // base 에는 형광펜이 합쳐지지 않는다 (획은 따로 보관)
 
-    function showResult(text, { low = false } = {}) {
+    function showResult(text, { low = false, source = '', auto = false } = {}) {
       const ta = el('textarea', { class: 'ed-text', 'aria-label': '읽은 문장' }, text);
+      const src = el('input', { type: 'text', class: 'ed-source', placeholder: '화자·출처 (있으면)', value: source, 'aria-label': '화자 또는 출처' });
       panel.hidden = false;
+      const hint = low ? '글자가 잘 안 읽혔어요. 글줄이 있는 부분만 영역으로 골라 다시 읽으면 더 정확해요. 아래 글은 직접 고쳐 쓸 수 있어요.'
+        : auto ? '작은 글씨 줄을 화자·출처로 나눴어요. 잘못 나뉘었으면 ‘서로 바꾸기’나 직접 고쳐 주세요.'
+          : '틀린 글자는 고쳐서 저장하세요. 한 줄이 한 문장이에요. 말한 사람·출처가 있으면 아래 칸에 적어요.';
+      const swap = () => { const a = ta.value, b = src.value; ta.value = b; src.value = a; };
       panel.replaceChildren(
-        el('p', { class: low ? 'ed-hint warn' : 'ed-hint', text: low ? '글자가 잘 안 읽혔어요. 글줄이 있는 부분만 영역으로 골라 다시 읽으면 더 정확해요. 아래 글은 직접 고쳐 쓸 수 있어요.' : '틀린 글자는 고쳐서 저장하세요. 한 줄이 한 문장이에요.' }), ta,
+        el('p', { class: low ? 'ed-hint warn' : 'ed-hint', text: hint }),
+        el('label', { class: 'ed-label', text: '문장' }), ta,
+        el('label', { class: 'ed-label', text: '화자 · 출처 (선택)' }),
+        el('div', { class: 'ed-row', style: 'flex-wrap:nowrap' }, src, btn('⇅ 서로 바꾸기', swap)),
         el('div', { class: 'ed-row' },
           btn('📌 발췌로 저장', async () => {
             const v = ta.value.trim(); if (!v) return;
-            try { await ctx.onExcerpt(v); ctx.toast('발췌한 문장에 저장했어요 (메뉴 → 발췌한 문장)'); panel.hidden = true; } catch (e) { ctx.toast('저장하지 못했어요: ' + (e.message || e)); }
+            try { await ctx.onExcerpt(v, src.value.trim()); ctx.toast('발췌한 문장에 저장했어요 (메뉴 → 발췌한 문장)'); panel.hidden = true; } catch (e) { ctx.toast('저장하지 못했어요: ' + (e.message || e)); }
           }, { class: 'ed-btn gold' }),
-          ctx.onCard ? btn('🖼 카드뉴스', async () => { const v = ta.value.trim(); if (!v) return; try { await ctx.onCard(v); } catch (e) { ctx.toast('카드를 열지 못했어요: ' + (e.message || e)); } }) : null,
-          btn('복사', async () => { try { await navigator.clipboard.writeText(ta.value); ctx.toast('복사했어요'); } catch (e) { ta.select(); ctx.toast('길게 눌러 복사하세요'); } }),
+          ctx.onCard ? btn('🖼 카드뉴스', async () => { const v = ta.value.trim(); if (!v) return; try { await ctx.onCard(v, src.value.trim()); } catch (e) { ctx.toast('카드를 열지 못했어요: ' + (e.message || e)); } }) : null,
+          btn('복사', async () => { try { await navigator.clipboard.writeText(src.value.trim() ? `${ta.value}\n— ${src.value.trim()}` : ta.value); ctx.toast('복사했어요'); } catch (e) { ta.select(); ctx.toast('길게 눌러 복사하세요'); } }),
           btn('닫기', () => { panel.hidden = true; })));
     }
 

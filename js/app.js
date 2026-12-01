@@ -1127,9 +1127,9 @@ async function renderLibrary() {
 
 // ───────────────────────── 사진 편집 · 발췌 ─────────────────────────
 const EDITABLE = ['cover', 'photo', 'page', 'barcode'];
-async function addExcerpt(bookId, text, itemId = '') {
+async function addExcerpt(bookId, text, itemId = '', source = '') {
   const b = await DB.getBook(bookId);
-  b.excerpts = [...(b.excerpts || []), { id: uid(), text, itemId, at: Date.now() }];
+  b.excerpts = [...(b.excerpts || []), { id: uid(), text, source: source || '', itemId, at: Date.now() }];
   await DB.putBook(b);
   if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
 }
@@ -1142,8 +1142,8 @@ async function editCurrent() {
   try {
     await openEditor(it, {
       toast,
-      onExcerpt: (text) => addExcerpt(bookId, text, it.id),
-      onCard: async (text) => { await addExcerpt(bookId, text, it.id); await cardSheet(bookId, text); },
+      onExcerpt: (text, source) => addExcerpt(bookId, text, it.id, source),
+      onCard: async (text, source) => { await addExcerpt(bookId, text, it.id, source); await cardSheet(bookId, text, { source }); },
       onSave: async (canvas, mode) => {
         if (mode === 'replace') {
           it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = 'image/jpeg'; it.w = canvas.width; it.h = canvas.height;
@@ -1167,9 +1167,10 @@ async function excerptsSheet(bookId) {
   const list = book.excerpts || [];
   const rows = list.length ? list.map((x, i) => el('div', { class: 'ex-item' },
     el('p', { class: 'ex-text', text: x.text, style: 'white-space:pre-line' }),
+    x.source ? el('p', { class: 'ex-source', text: `— ${x.source}` }) : null,
     el('div', { class: 'row' },
-      el('button', { class: 'btn accent', text: '🖼 카드뉴스', onclick: () => cardSheet(bookId, x.text, { back: true }) }),
-      el('button', { class: 'btn sub', text: '복사', onclick: async () => { try { await navigator.clipboard.writeText(x.text); toast('복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }),
+      el('button', { class: 'btn accent', text: '🖼 카드뉴스', onclick: () => cardSheet(bookId, x.text, { back: true, source: x.source }) }),
+      el('button', { class: 'btn sub', text: '복사', onclick: async () => { try { await navigator.clipboard.writeText(x.source ? `${x.text}\n— ${x.source}` : x.text); toast('복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }),
       el('button', { class: 'btn sub', text: '삭제', onclick: async () => {
         const b = await DB.getBook(bookId); b.excerpts = (b.excerpts || []).filter((e) => e.id !== x.id); await DB.putBook(b);
         if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
@@ -1186,7 +1187,7 @@ async function excerptsSheet(bookId) {
 }
 
 // ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────
-async function cardSheet(bookId, text, { back = false } = {}) {
+async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
   const book = await DB.getBook(bookId);
   if (!book) return;
   let st = { ...DEFAULT_CARD };
@@ -1197,11 +1198,13 @@ async function cardSheet(bookId, text, { back = false } = {}) {
     const th = THEME_BY_ID[bcol.theme];
     st = { ...st, color: bcol.c1, color2: bcol.c2 || '', accent: bcol.accent, tid: bcol.theme, ...(th ? { theme: th.bg } : {}) };
   }
-  let body = text, seq = 0, timer = 0, truncated = false;
+  let body = text, who = source || '', seq = 0, timer = 0, truncated = false;
   const prev = el('canvas', { class: 'card-prev', 'aria-label': '카드뉴스 미리보기' });
   const note = el('p', { class: 'hint', style: 'margin:6px 0 0' });
   const ta = el('textarea', { class: 'card-text', rows: 3, 'aria-label': '카드에 넣을 문장' }, body);
   ta.addEventListener('input', () => { body = ta.value; draw(250); });
+  const srcIn = el('input', { type: 'text', class: 'card-source', placeholder: '화자·출처 (선택) — 카드에 ‘— 이름’으로 작게 들어가요', value: who, 'aria-label': '화자 또는 출처' });
+  srcIn.addEventListener('input', () => { who = srcIn.value; draw(250); });
   const themes = el('div', { class: 'theme-grid small' }), chips = el('div', { class: 'card-chips' }), dots = el('div', { class: 'card-dots' }), opts = el('div', { class: 'card-chips' });
   const custom = el('input', { type: 'color', value: st.color, 'aria-label': '직접 고르기', class: 'color-custom' });
   custom.addEventListener('input', () => { st = { ...st, color: custom.value, color2: '', accent: '', tid: '' }; build(); draw(); });
@@ -1218,7 +1221,7 @@ async function cardSheet(bookId, text, { back = false } = {}) {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const my = ++seq;
-      const c = await renderCardNews(book, body, st);
+      const c = await renderCardNews(book, body, { ...st, source: who });
       if (my !== seq) return;
       prev.width = c.width; prev.height = c.height;
       prev.getContext('2d').drawImage(c, 0, 0);
@@ -1229,9 +1232,9 @@ async function cardSheet(bookId, text, { back = false } = {}) {
   async function save() {
     if (!body.trim()) return toast('카드에 넣을 문장을 적어 주세요');
     clearTimeout(timer);
-    const c = await renderCardNews(book, body, st);
+    const c = await renderCardNews(book, body, { ...st, source: who });
     try { await DB.setMeta('cardStyle', st); } catch (e) { /* 무시 */ }
-    const rec = await saveCanvasItem(bookId, c, { kind: 'card', meta: { from: 'excerpt', text: body.trim(), style: { ...st } } });
+    const rec = await saveCanvasItem(bookId, c, { kind: 'card', meta: { from: 'excerpt', text: body.trim(), source: who.trim(), style: { ...st } } });
     closeSheet(true);
     if (S.book && S.book.id === bookId) { await reloadItems(rec.id); renderStage(); }
     toast('카드뉴스를 페이지로 추가했어요');
@@ -1240,7 +1243,7 @@ async function cardSheet(bookId, text, { back = false } = {}) {
   openSheet([
     el('h2', { text: '카드뉴스 만들기' }),
     el('div', { class: 'card-prev-wrap' }, prev), note,
-    ta,
+    ta, srcIn,
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '색 테마'), themes,
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '배경'), chips,
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '단색'), dots,

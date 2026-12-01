@@ -118,7 +118,7 @@ export function renderInfoPages(book, items) {
   for (const w of book.wiki || []) { f.heading(`위키백과 · ${w.title}`); f.paragraph((w.extract || '').slice(0, 1500)); }
   if ((book.excerpts || []).length) {
     f.heading('발췌한 문장');
-    book.excerpts.forEach((x, i) => f.paragraph(`${i + 1}. ${x.text}`, { gap: 12 }));
+    book.excerpts.forEach((x, i) => f.paragraph(`${i + 1}. ${x.text}${x.source ? `\n— ${x.source}` : ''}`, { gap: 12 }));
   }
   const photos = items.filter((x) => ['photo', 'page', 'barcode'].includes(x.kind));
   const withText = photos.map((x, i) => ({ x, i, text: reflowOcr((x.meta && x.meta.ocrText) || '') })).filter((p) => p.text);

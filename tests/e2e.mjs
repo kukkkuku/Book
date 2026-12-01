@@ -689,6 +689,40 @@ await page.click('#editor .ed-close');
 await page.waitForSelector('#editor', { state: 'detached' });
 
 
+// ── 화자·출처 구분: 작은 글씨 줄은 화자·출처로 따로, 카드뉴스에서도 따로 보인다 ──
+const split = await page.evaluate(async () => {
+  const { splitSource } = await import('./js/editor.js');
+  const L = (h, t = 'x') => ({ text: t + h, h });
+  return {
+    top: splitSource([L(40, 'a'), L(70, 'b'), L(72, 'c'), L(70, 'd')]),
+    bottom: splitSource([L(72, 'a'), L(70, 'b'), L(40, 'c'), L(38, 'd')]),
+    body: splitSource([L(33), L(33), L(34), L(33), L(34)]),
+    two: splitSource([L(40), L(70)]),
+  };
+});
+ok('작은 글씨가 맨 위에 붙어 있으면 화자·출처로 나눈다', split.top.source.length === 1 && split.top.main.length === 3 && split.top.where === 'top');
+ok('작은 글씨가 맨 아래에 붙어 있으면 화자·출처로 나눈다', split.bottom.source.length === 2 && split.bottom.where === 'bottom');
+ok('글줄 크기가 비슷한 본문 페이지는 나누지 않는다', split.body.source.length === 0 && split.two.source.length === 0);
+await page.setInputFiles('#inAdd', fx('quoteSpeaker.jpg'));
+await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'photo' && it.meta && it.meta.name === 'quoteSpeaker.jpg'; }, null, { timeout: 30000 });
+await page.waitForSelector('#editBtn:not([hidden])');
+await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
+await page.click('#editor .ed-tab[data-tool="text"]'); await page.click('#editor .ed-btn.gold');
+await page.waitForSelector('#editor textarea.ed-text', { timeout: 120000 });
+const spkMain = await page.inputValue('#editor textarea.ed-text'), spkSrc = await page.inputValue('#editor input.ed-source');
+ok('문장 추출: 큰 글은 문장 칸에, 작은 글(화자·출처)은 따로 나뉜다', /직감/.test(spkMain) && !/미노트/.test(spkMain) && /미노트/.test(spkSrc), `문장: ${spkMain.replace(/\n/g, ' / ')} | 화자: ${spkSrc}`);
+await shot('36-speaker-split');
+await page.click('#editor >> text=카드뉴스');
+await page.waitForSelector('#sheet canvas.card-prev');
+ok('카드뉴스 시트에도 화자·출처 칸이 채워져 열린다', /미노트/.test(await page.inputValue('#sheet input.card-source')));
+await page.waitForTimeout(500);
+await shot('37-speaker-card');
+await page.click('#cardSave');
+await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'card' && /미노트/.test((it.meta || {}).source || ''); });
+const exs = await page.evaluate(() => (window.__atlas.S.book.excerpts || []).filter((e) => /미노트/.test(e.source || '')).length);
+ok('카드뉴스 페이지에 화자·출처가 따로 저장되고 발췌에도 화자가 함께 남는다', exs >= 1, String(exs));
+await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
+
 // ── 색 테마: 표지·서재 카드·카드뉴스가 같은 색 묶음을 쓴다 ──
 const pxOf = (sel) => page.evaluate((q) => { const c = document.querySelector(q); const d = c.getContext('2d').getImageData(4, 4, 1, 1).data; return [d[0], d[1], d[2]]; }, sel);
 await page.click('#btnMenu'); await page.click('#sheet >> text=표지 색상');

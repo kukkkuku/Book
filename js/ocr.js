@@ -244,7 +244,7 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
           for (const ln of horizontalLines(rotBin)) {
             if (shouldStop()) break;
             const r = await recognize(normLine(ln), { psm: PSM.LINE });
-            for (const l of r.lines) lines.push({ ...l, y0: ln.y });
+            for (const l of r.lines) lines.push({ ...l, y0: ln.y, h: Math.round(ln.h / 1.44) });
           }
           keep('줄 단위', { lines });
         }
@@ -255,7 +255,7 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
         for (const ln of horizontalLines(bin)) {
           if (shouldStop()) break;
           const r = await recognize(normLine(ln), { psm: PSM.LINE });
-          for (const l of r.lines) lines.push({ ...l, y0: ln.y });
+          for (const l of r.lines) lines.push({ ...l, y0: ln.y, h: Math.round(ln.h / 1.44) });
         }
         keep('줄 단위', { lines });
       }
@@ -267,7 +267,9 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
     }
   }
   const b = best();
-  return { text: b.lines.map((l) => tidyText(l.text)).filter(Boolean).join('\n'), q: b.q, tries: results.map((r) => ({ label: r.label, q: Math.round(r.q) })), low: b.q < 25 };
+  // 줄별 글자 크기·위치도 함께 돌려준다 (큰 글과 작은 글(화자·출처)을 나누는 데 쓴다)
+  const info = b.lines.map((l) => ({ text: tidyText(l.text), h: l.h, y: l.y0, x0: l.x0, x1: l.x1 })).filter((l) => l.text).sort((a, c) => a.y - c.y);
+  return { text: b.lines.map((l) => tidyText(l.text)).filter(Boolean).join('\n'), lines: info, q: b.q, tries: results.map((r) => ({ label: r.label, q: Math.round(r.q) })), low: b.q < 25 };
 }
 
 // 목차·본문 사진에서 글자를 읽어 문단 형태로 돌려준다

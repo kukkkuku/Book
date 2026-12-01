@@ -399,3 +399,8 @@ body.editing #sheet { z-index: 71; }
 .ver-row .ver-status.new { color: #b45309; font-weight: 800; }
 .ver-btn { flex: none; padding: 10px 14px; border-radius: 14px; border: 1.5px solid #9aa7b5; background: transparent; color: #2d4a5b; font-weight: 700; font-size: 14px; min-height: 44px; text-align: center; line-height: 1.25; max-width: 160px; word-break: keep-all; }
 .ver-btn:disabled { opacity: .55; }
+#editor .ed-label { font-size: 12.5px; color: #a9a593; font-weight: 700; margin-top: 2px; }
+#editor .ed-source { flex: 1; min-width: 0; border-radius: 12px; border: 1.5px solid #4a4b44; background: #11110f; color: #ebe7da; padding: 10px; font-size: 16px; touch-action: auto; }
+#editor .ed-text { min-height: 120px; }
+.ex-item .ex-source { margin: -4px 0 8px; font-size: 13.5px; color: var(--ink2); font-weight: 700; }
+.card-source { width: 100%; margin-top: 8px; border-radius: 12px; border: 1.5px solid var(--line); padding: 10px; font-size: 15px; background: #fff; }

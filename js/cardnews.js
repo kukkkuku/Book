@@ -1,5 +1,5 @@
 // 발췌한 문장을 카드뉴스 한 장(배경 + 색 + 문장 + 책 정보)으로 그린다
-import { newCanvas, fitText, drawLines, fontOf, FONT_UI, FONT_HAND } from './draw.js';
+import { newCanvas, fitText, drawLines, fontOf, wrapLines, FONT_UI, FONT_HAND } from './draw.js';
 import { rng } from './util.js';
 import { ensureFonts } from './render.js';
 
@@ -104,8 +104,20 @@ export async function renderCardNews(book, text, opts = {}) {
   const hand = o.font === 'hand';
   const family = hand ? FONT_HAND : FONT_UI;
   const body = flowText(text) || ' ';
-  const lay = fitText(g, body, { maxW: W - M * 2, maxH, size: (hand ? 96 : 80) + (H > 1500 ? 12 : 0), min: hand ? 44 : 38, weight: hand ? 700 : 700, lh: hand ? 1.4 : 1.5, family, maxLines: 40 });
-  const y0 = top + Math.max(0, (maxH - lay.h) / 2);
+  // 화자·출처: 주된 글보다 작게, 글 아래에 '— 이름'으로 따로 보여 준다
+  const srcText = String(o.source || '').replace(/\s+/g, ' ').trim().replace(/^[—–-]\s*/, '');
+  let srcLay = null, srcH = 0;
+  const srcSize = hand ? 50 : 38;
+  if (srcText) {
+    g.font = fontOf(srcSize, 700, family);
+    const sl = wrapLines(g, '— ' + srcText, W - M * 2);
+    const lines = sl.slice(0, 2); if (sl.length > 2) lines[1] = lines[1].replace(/.{0,2}$/, '…');
+    srcLay = { size: srcSize, lines, h: lines.length * srcSize * 1.4, lh: srcSize * 1.4 };
+    srcH = srcLay.h + 70; // 글과 화자 사이 간격(구분 선 포함)
+  }
+  const lay = fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: (hand ? 96 : 80) + (H > 1500 ? 12 : 0), min: hand ? 44 : 38, weight: hand ? 700 : 700, lh: hand ? 1.4 : 1.5, family, maxLines: 40 });
+  const blockH = lay.h + srcH;
+  const y0 = top + Math.max(0, (maxH - blockH) / 2);
   if (o.theme === 'marker') {
     g.save(); g.globalCompositeOperation = 'multiply';
     g.font = fontOf(lay.size, 700, family);
@@ -117,6 +129,11 @@ export async function renderCardNews(book, text, opts = {}) {
     g.restore();
   }
   drawLines(g, lay, M, y0, { color: ink, weight: 700, family });
+  if (srcLay) {
+    const sy = y0 + lay.h + 34;
+    g.fillStyle = accent; g.fillRect(M, sy, 84, 5); // 글과 화자를 나누는 짧은 선
+    drawLines(g, srcLay, M, sy + 30, { color: sub, weight: 700, family });
+  }
   c.__truncated = !!lay.truncated; c.__size = lay.size;
   return c;
 }
