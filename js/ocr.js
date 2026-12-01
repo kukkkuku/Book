@@ -1,6 +1,6 @@
 // 글자 인식(Tesseract.js, 기기 안에서 실행) + 표지 제목 후보 추출 + ISBN 숫자 인식
 import { loadScriptOnce, rotateCanvas, scaleCanvas } from './util.js';
-import { deskew, verticalLines } from './imgproc.js';
+import { deskew, verticalLines, skewGuess, binarize } from './imgproc.js';
 import { findIsbns } from './isbn.js';
 
 const BASE = new URL('../vendor/', import.meta.url).href;
@@ -154,10 +154,11 @@ export async function readCover(canvas, onStep = () => {}) {
 }
 
 // 사진 속 인쇄된 ISBN 숫자를 읽는다 (줄무늬가 잘렸을 때). 4방향 × 기울기 보정.
-export async function readIsbnDigits(canvas, onStep = () => {}) {
+export async function readIsbnDigits(canvas, onStep = () => {}, shouldStop = () => false) {
   const base = scaleCanvas(canvas, 2000);
   const tried = [];
   for (const deg of [0, 90, 270, 180]) {
+    if (shouldStop()) break;
     onStep(deg);
     let cv = deg ? rotateCanvas(base, deg) : base;
     const sk = deskew(cv);
@@ -173,13 +174,63 @@ export async function readIsbnDigits(canvas, onStep = () => {}) {
   return { isbn: null, all: [], tried };
 }
 
-// 목차·본문 사진에서 글자를 읽어 문단 형태로 돌려준다
-export async function readTextBlock(canvas) {
+// 읽은 글자의 믿을 만한 정도: 글자 수 × (줄 신뢰도)². 엉뚱한 글자가 섞인 낮은 신뢰도 줄은 거의 점수가 없다
+function textQuality(lines) {
+  let q = 0;
+  for (const l of lines) {
+    const t = tidyText(l.text);
+    const letters = (t.match(/[가-힣]/g) || []).length + 0.7 * (t.match(/[A-Za-z]/g) || []).length;
+    q += letters * Math.pow(Math.max(0, l.conf) / 100, 2);
+  }
+  return q;
+}
+const GOOD_Q = 70;
+
+// 목차·본문 사진에서 글자를 읽는다. 잘 안 읽히면 이진화·기울기 후보를 바꿔 가며 가장 잘 읽힌 결과를 쓴다.
+// 돌려주는 값: { text, q, tries, low }  (low: 끝까지 해도 믿을 만하지 않음)
+export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = () => false } = {}) {
   const base = scaleCanvas(canvas, 2200);
+  const results = [];
+  const keep = (label, r) => { const lines = r.lines.filter((l) => l.conf >= 35 && tidyText(l.text)); const q = textQuality(lines); const avg = lines.length ? lines.reduce((a, l) => a + l.conf, 0) / lines.length : 0; results.push({ label, lines, q, avg }); };
+  const colRead = async (cv) => {
+    let r = await recognize(cv, { psm: PSM.COLUMN });
+    if (r.lines.length < 3) { const r2 = await recognize(cv, { psm: PSM.BLOCK }); if (r2.lines.length > r.lines.length) r = r2; }
+    return r;
+  };
+  const best = () => results.reduce((a, b) => (b.q > a.q ? b : a), results[0]);
+  // 충분히 읽혔거나, 짧아도 신뢰도가 높으면 더 시도하지 않는다
+  const done = () => { const b = best(); return b.q >= GOOD_Q || (b.avg >= 72 && b.q >= 8); };
+
+  // 1) 기본: 기울기 보정 + 한 단 읽기
+  onStep('기본');
   const sk = deskew(base);
-  // 한 단(칸) 읽기가 목차·본문에 가장 안정적이다. 줄이 너무 적으면 블록 읽기로 한 번 더.
-  let r = await recognize(sk.canvas, { psm: PSM.COLUMN });
-  if (r.lines.length < 3) { const r2 = await recognize(sk.canvas, { psm: PSM.BLOCK }); if (r2.lines.length > r.lines.length) r = r2; }
-  const lines = r.lines.filter((l) => l.conf >= 35).map((l) => tidyText(l.text)).filter(Boolean);
-  return lines.join('\n');
+  keep('기본', await colRead(sk.canvas));
+  if (!done() && !shouldStop()) {
+    // 2) 조명·그늘이 있는 사진: 글자만 남기는 이진화
+    onStep('조명 보정');
+    const bin = binarize(sk.canvas);
+    keep('이진화', await colRead(bin));
+    if (!done() && !shouldStop()) {
+      // 3) 많이 기운 사진: 보정 한도를 넘는 기울기까지 돌려 본다
+      const g = skewGuess(base);
+      if (Math.abs(g.angle) >= 4 && Math.abs(g.angle - sk.angle) >= 3) {
+        onStep('기울기 보정');
+        const rot = rotateCanvas(base, -g.angle);
+        keep(`기울기 ${g.angle.toFixed(0)}°`, await colRead(rot));
+        if (!done() && !shouldStop()) { onStep('기울기·조명 보정'); keep('기울기+이진화', await colRead(binarize(rot))); }
+      }
+      if (!done() && !shouldStop()) {
+        // 4) 글줄이 흩어진 사진: 듬성듬성 읽기
+        onStep('듬성듬성 읽기');
+        keep('듬성', await recognize(bin, { psm: PSM.SPARSE }));
+      }
+    }
+  }
+  const b = best();
+  return { text: b.lines.map((l) => tidyText(l.text)).filter(Boolean).join('\n'), q: b.q, tries: results.map((r) => ({ label: r.label, q: Math.round(r.q) })), low: b.q < 25 };
+}
+
+// 목차·본문 사진에서 글자를 읽어 문단 형태로 돌려준다
+export async function readTextBlock(canvas, opts) {
+  return (await readTextBlockQ(canvas, opts)).text;
 }

@@ -293,6 +293,24 @@ const plaus = await page.evaluate(async () => {
 });
 ok('표지와 근거가 전혀 없는 후보(예: 엉뚱한 외국어 책)는 후보 목록에서 제외한다', !plaus.junk && plaus.ok1 && plaus.ok2, JSON.stringify(plaus));
 
+// ───── 책 본문 페이지만 고른 경우: 오래 돌지 않고 바로 안내 ─────
+await newBook();
+const tPage = Date.now();
+await page.setInputFiles('#inPick', fx('pageDense.jpg'));
+await waitStatus(/본문 페이지로 보여요/, 60000);
+const pageMs = Date.now() - tPage;
+ok('본문 페이지 사진만 고르면 ISBN 숫자·제목 찾기를 오래 돌리지 않고 바로 안내한다', pageMs < 25000 && /표지 앞면|바코드/.test(await page.locator('#status').innerText()), `${pageMs}ms`);
+ok('안내와 함께 다시 찍기·직접 검색을 고를 수 있고 인식 상태는 끝난다', (await page.locator('#status .acts button').count()) === 2 && !(await page.evaluate(() => window.__atlas.S.busy)));
+await shot('33-page-only');
+// ───── 인식 중에는 취소 버튼이 있어 멈출 수 있다 ─────
+await newBook();
+await page.setInputFiles('#inCover', fx('coverVertical.jpg'));
+await page.waitForSelector('#status .acts >> text=취소', { timeout: 30000 });
+await page.click('#status .acts >> text=취소');
+await idle();
+const cancelled = await page.evaluate(() => ({ busy: window.__atlas.S.busy, outcome: (window.__atlas.S.lastRecog || {}).outcome, preview: !!window.__atlas.S.preview, status: document.querySelector('#status').hidden }));
+ok('인식 중 취소를 누르면 멈추고 처음 상태로 돌아간다', !cancelled.busy && cancelled.outcome === 'cancelled' && !cancelled.preview && cancelled.status, JSON.stringify(cancelled));
+
 // ───── 책 4: 작은 영문 부제만 일치 → 자동 확정 금지 ─────
 await newBook();
 await page.setInputFiles('#inCover', fx('coverSubOnly.jpg'));
@@ -752,6 +770,37 @@ ok('완전히 삭제하면 보관함에서도 사라진다', gone === 0, String(
 await page.click('#sheet >> text=닫기');
 const pdfN = await page.evaluate(async () => (await window.__atlas.DB.listItems(window.__atlas.S.book.id)).length);
 ok('삭제한 사진은 목록·개수에 잡히지 않는다', pdfN === trashBefore.n - 1, `${pdfN}`);
+
+// ── 앱 버전 · 최신 버전 확인 (설정 화면) ──
+await toLibrary();
+let latestSha = 'abc1234';
+const bctx = page.context();
+await bctx.route('**/js/version.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const VERSION = { sha: "abc1234", builtAt: "2026-12-01 21:36" };' }));
+await bctx.route('**/version.json*', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ sha: latestSha, builtAt: '2026-12-02 09:10' }) }));
+await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
+await page.reload(); await page.waitForSelector('#btnSettings');
+await page.click('#btnSettings'); await page.waitForSelector('#sheet .ver-row');
+await page.waitForFunction(() => /최신 버전이에요/.test(document.querySelector('#sheet .ver-status').innerText), null, { timeout: 15000 });
+const verText = await page.locator('#sheet .ver-row').innerText();
+ok('설정에 앱 버전(커밋 해시)과 빌드 시각이 보인다', /앱 버전\s*abc1234/.test(verText) && /2026-12-01 21:36 빌드/.test(verText), verText.replace(/\n/g, ' / '));
+ok('최신 버전과 같으면 ‘최신 버전이에요’로 표시한다', /✓ 최신 버전이에요/.test(verText));
+await shot('34-version-ok');
+await page.click('#sheet .ver-btn');
+await page.waitForFunction(() => /이미 최신 버전이에요/.test(document.querySelector('#toast').innerText));
+ok('같은 버전에서 새로고침을 누르면 ‘이미 최신 버전’이라고 알리고 그대로 둔다', true);
+// 새 버전이 올라온 경우: 안내 + 누르면 앱 코드 저장본을 지우고 다시 불러온다
+latestSha = 'def5678';
+await page.evaluate(async () => { const c = await caches.open('atlas-v2'); await c.put('/marker-old-js/js/old.js', new Response('x')); await c.put('/vendor/keep.bin', new Response('y')); });
+await page.click('#sheet >> text=닫기').catch(() => {}); await page.evaluate(() => document.querySelector('#sheetBack').click());
+await page.click('#btnSettings'); await page.waitForSelector('#sheet .ver-row');
+await page.waitForFunction(() => /새 버전이 있어요: def5678/.test(document.querySelector('#sheet .ver-status').innerText), null, { timeout: 15000 });
+ok('새 버전이 있으면 해시와 함께 알려 준다', true);
+await shot('35-version-new');
+await Promise.all([page.waitForEvent('load'), page.click('#sheet .ver-btn')]);
+await page.waitForSelector('#btnSettings');
+const kept = await page.evaluate(async () => { const c = await caches.open('atlas-v2'); const keys = (await c.keys()).map((k) => new URL(k.url).pathname); return { oldJs: keys.includes('/marker-old-js/js/old.js'), vendor: keys.includes('/vendor/keep.bin') }; });
+ok('최신 버전으로 새로고침: 앱 코드 저장본은 지우고 글자 인식 데이터 같은 큰 파일은 남긴다', !kept.oldJs && kept.vendor, JSON.stringify(kept));
+await bctx.unroute('**/js/version.js'); await bctx.unroute('**/version.json*');
 
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');

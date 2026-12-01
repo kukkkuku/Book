@@ -388,3 +388,14 @@ body.editing #sheet { z-index: 71; }
 .theme-sw.on .sw-face { outline-color: var(--ink); }
 .theme-sw .sw-name { font-size: 11.5px; font-weight: 700; color: var(--ink); line-height: 1.2; text-align: center; word-break: keep-all; }
 .theme-grid.small .sw-face { max-width: 46px; }
+#editor .ed-hint.warn { color: #f0c27a; }
+
+/* 앱 버전 */
+.ver-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; padding: 14px; border-radius: 16px; background: #e1e7ee; }
+.ver-row .ver-title { font-size: 15px; color: var(--ink2); }
+.ver-row .ver-title b { color: #2d4a5b; font-size: 17px; letter-spacing: .3px; }
+.ver-row small { display: block; color: var(--ink2); font-size: 13px; margin-top: 2px; }
+.ver-row .ver-status.ok { color: #1f6b46; font-weight: 700; }
+.ver-row .ver-status.new { color: #b45309; font-weight: 800; }
+.ver-btn { flex: none; padding: 10px 14px; border-radius: 14px; border: 1.5px solid #9aa7b5; background: transparent; color: #2d4a5b; font-weight: 700; font-size: 14px; min-height: 44px; text-align: center; line-height: 1.25; max-width: 160px; word-break: keep-all; }
+.ver-btn:disabled { opacity: .55; }

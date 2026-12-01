@@ -90,6 +90,58 @@ export function estimateSkew(canvas, debug) {
   return fine;
 }
 
+// 글줄 기울기 후보: 보정 한도(±15°)를 넘거나 확신이 낮아도 가장 그럴듯한 각도를 알려 준다 (±35°까지)
+export function skewGuess(canvas) {
+  const { gray, w, h } = grayOf(canvas, 520);
+  const mask = strokeMask(gray, w, h, Math.max(4, Math.round(w / 70)), 24);
+  const pts = [];
+  const step = Math.max(1, Math.floor(Math.sqrt((w * h) / 70000)));
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) if (mask[y * w + x]) pts.push(x, y);
+  if (pts.length < 600) return { angle: 0, ratio: 1 };
+  const diag = Math.ceil(Math.hypot(w, h));
+  const score = (deg) => {
+    const a = (deg * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a);
+    const bins = new Float32Array(diag * 2 + 2);
+    for (let i = 0; i < pts.length; i += 2) bins[Math.round(pts[i + 1] * c - pts[i] * s + diag)]++;
+    let sc = 0;
+    for (let i = 0; i < bins.length; i++) sc += bins[i] * bins[i];
+    return sc;
+  };
+  const base = score(0);
+  let best = 0, bestSc = base;
+  for (let d = -35; d <= 35; d += 1) { const sc = score(d); if (sc > bestSc) { bestSc = sc; best = d; } }
+  let fine = best;
+  for (let d = best - 1; d <= best + 1; d += 0.25) { const sc = score(d); if (sc > bestSc) { bestSc = sc; fine = d; } }
+  return { angle: fine, ratio: bestSc / base };
+}
+
+// 그늘·조명 얼룩이 있어도 글자만 남기는 이진화: 주변 평균보다 확실히 어두운 곳을 글자로 본다 (글자는 검정, 바탕은 흰색)
+export function binarize(canvas, maxSide = 2200) {
+  const src = scaleCanvas(canvas, maxSide);
+  const { gray, w, h } = grayOf(src, maxSide);
+  const r = Math.max(10, Math.round(Math.min(w, h) / 24));
+  const I = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) { row += gray[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + row; }
+  }
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const g = out.getContext('2d');
+  const img = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+      const mean = (I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+      const v = gray[y * w + x] < mean * 0.86 ? 0 : 255;
+      const o = (y * w + x) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = v; img.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return out;
+}
+
 export function deskew(canvas) {
   const a = estimateSkew(canvas);
   if (!a) return { canvas, angle: 0 };

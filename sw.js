@@ -3,7 +3,7 @@ const VERSION = 'atlas-v2';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/util.js', './js/db.js', './js/ocr.js', './js/imgproc.js', './js/barcode.js', './js/isbn.js',
-  './js/lookup.js', './js/match.js', './js/textproc.js', './js/analysis.js', './js/draw.js', './js/render.js', './js/pdf.js', './js/export.js', './js/editor.js', './js/cardnews.js', './js/themes.js',
+  './js/lookup.js', './js/match.js', './js/textproc.js', './js/analysis.js', './js/draw.js', './js/render.js', './js/pdf.js', './js/export.js', './js/editor.js', './js/cardnews.js', './js/themes.js', './js/version.js',
   './fonts/SingleDay.ttf', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './vendor/zxing/zxing.min.js', './vendor/tesseract/tesseract.min.js', './vendor/tesseract/worker.min.js',
 ];
@@ -18,11 +18,13 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // 도서 조회 API 등은 네트워크 그대로
+  if (url.pathname.endsWith('/version.json')) return; // 최신 버전 확인은 항상 네트워크에서
   // 앱 코드: 네트워크 우선(최신 반영), 실패하면 저장본. 큰 정적 파일(글자 인식 데이터 등): 저장본 우선
   const heavy = /\/vendor\/|\/fonts\/|\/icons\//.test(url.pathname);
   if (heavy) {
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then((ch) => ch.put(req, c)); } return r; })));
   } else {
-    e.respondWith(fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then((ch) => ch.put(req, c)); } return r; }).catch(() => caches.match(req).then((h) => h || caches.match('./index.html'))));
+    // 서버 쪽 캐시(GitHub Pages 약 10분)에 막혀 옛 파일이 오지 않도록 매번 새로 확인한다
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((r) => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then((ch) => ch.put(req, c)); } return r; }).catch(() => caches.match(req).then((h) => h || caches.match('./index.html'))));
   }
 });

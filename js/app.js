@@ -2,7 +2,7 @@
 import { $, $$, el, uid, sleep, fileToCanvas, canvasToBlob, makeThumb, fmtDate, safeFileName, scaleCanvas } from './util.js';
 import * as DB from './db.js';
 import { readCover, readTextBlock, warmUpOcr, setOcrProgress } from './ocr.js';
-import { scanIsbn, scanBars } from './barcode.js';
+import { scanIsbn, scanBars, hasBarPattern, estimateTextLines } from './barcode.js';
 import { lookupByIsbn, searchCandidates, wikiSearch, parseIsbnInput, mergeAll } from './lookup.js';
 import { decide, evidenceChips, norm, plausible } from './match.js';
 import { COMMANDS, CMD_BY_ID, buildModel } from './analysis.js';
@@ -12,6 +12,7 @@ import { prettyIsbn } from './isbn.js';
 import { exportBookPdf, DEFAULT_COLOR } from './export.js';
 import { openEditor } from './editor.js';
 import { THEMES, THEME_BY_ID, bookColors } from './themes.js';
+import { VERSION } from './version.js';
 import { renderCardNews, CARD_THEMES, CARD_COLORS, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD } from './cardnews.js';
 
 const S = {
@@ -50,6 +51,9 @@ function showStatus({ kind = 'busy', title, sub = '', actions = [], top = false,
   box.hidden = false;
   if (hideAfter) statusTimer = setTimeout(hideStatus, hideAfter);
 }
+let showBusyCancel = () => {};
+// 오래 걸릴 수 있는 인식 단계에는 취소 버튼을 함께 보여 준다
+function showBusy(o) { showStatus({ ...o, kind: 'busy', actions: [{ label: '취소', fn: () => showBusyCancel() }] }); }
 function hideStatus() { clearTimeout(statusTimer); $('#status').hidden = true; }
 function updateStatusSub(text) { const s = $('#status small'); if (s) s.textContent = text; else { const b = $('#status b'); if (b) b.after(el('small', { text })); } }
 
@@ -298,8 +302,11 @@ function ocrProgressHook(label) {
 async function runRecognition(files, mode) {
   if (!files || !files.length || S.busy) return;
   setBusy(true);
-  const rec = { mode, steps: [], isbn: null, ocr: null, decision: null, t0: performance.now() };
+  const rec = { mode, steps: [], isbn: null, ocr: null, decision: null, t0: performance.now(), cancel: false };
   S.lastRecog = rec;
+  const CANCELLED = new Error('cancelled');
+  const chk = () => { if (rec.cancel) throw CANCELLED; };
+  showBusyCancel = () => { rec.cancel = true; showStatus({ kind: 'busy', title: '취소하는 중…', sub: '지금 읽던 단계가 끝나면 멈춰요' }); };
   try {
     if (S.preview) URL.revokeObjectURL(S.preview.url);
     S.preview = { url: URL.createObjectURL(files[0]) };
@@ -308,24 +315,40 @@ async function runRecognition(files, mode) {
     const shots = [];
     for (const f of files.slice(0, 6)) shots.push({ canvas: await fileToCanvas(f, 2000), kind: 'unknown' });
 
+    // 책 본문 페이지(줄무늬 없이 글줄이 빽빽한 사진)는 표지·바코드 찾기에서 따로 알아본다
+    for (const s of shots) s.pageLike = !hasBarPattern(s.canvas) && estimateTextLines(s.canvas) >= 12;
+    const allPage = shots.length > 0 && shots.every((s) => s.pageLike);
+    chk();
     let isbn = null, isbnInfo = null;
     const ocr = { groups: [], lines: [], text: '' };
     // 1) 바코드 (바코드 모드·사진 선택)
-    if (mode !== 'cover') {
-      showStatus({ kind: 'busy', title: '바코드 읽는 중…', sub: '줄무늬가 잘렸으면 옆의 ISBN 숫자를 읽어요' });
+    if (mode !== 'cover' && !allPage) {
+      showBusy({ title: '바코드 읽는 중…', sub: '줄무늬가 잘렸으면 옆의 ISBN 숫자를 읽어요' });
       ocrProgressHook('ISBN 숫자 인식');
       for (const s of shots) {
-        const r = await scanIsbn(s.canvas, (step) => { rec.steps.push('barcode:' + step); if (step === 'digits') showStatus({ kind: 'busy', title: 'ISBN 숫자 읽는 중…', sub: '사진 방향을 바꿔가며 읽고 있어요' }); });
+        chk();
+        const r = await scanIsbn(s.canvas, (step) => { rec.steps.push('barcode:' + step); if (step === 'digits') showBusy({ title: 'ISBN 숫자 읽는 중…', sub: '사진 방향을 바꿔가며 읽고 있어요' }); }, { shouldStop: () => rec.cancel });
         if (r) { isbn = r.isbn; isbnInfo = r; s.kind = 'barcode'; break; }
       }
+    }
+    chk();
+    // 본문 페이지뿐이면 제목을 읽어 봐야 소용이 없다: 바로 안내한다
+    if (allPage && !isbn && mode !== 'cover') {
+      rec.outcome = 'page-only';
+      const sCtxP = { coverCanvas: null, extraCanvases: shots.map((s) => ({ canvas: s.canvas, kind: 'photo' })), ocrTitle: '' };
+      showStatus({ kind: 'err', title: '책 본문 페이지로 보여요', sub: '책을 찾으려면 표지 앞면이나 뒷면 바코드를 찍어 주세요. 이 사진은 책을 정한 뒤 그 책에 함께 보관할 수 있어요', actions: [{ label: '다시 찍기', main: true, fn: () => retake() }, { label: '직접 검색', fn: () => openManual({ ctx: sCtxP }) }] });
+      setHeader({ title: '독서 아틀라스', sub: '표지나 바코드가 필요해요' });
+      setBusy(false);
+      return;
     }
     // 2) 표지 글자 (표지 모드·사진 선택·바코드 실패 시)
     const needCover = mode === 'cover' || mode === 'pick' || (mode === 'barcode' && !isbn);
     if (needCover) {
-      showStatus({ kind: 'busy', title: '제목 읽는 중…', sub: '글자 인식 준비 중…' });
+      showBusy({ title: '제목 읽는 중…', sub: '글자 인식 준비 중…' });
       ocrProgressHook('글자 인식');
       const targets = (mode === 'cover' ? shots.slice(0, 1) : shots.filter((s) => s.kind !== 'barcode')).slice(0, 3);
       for (const t of targets) {
+        chk();
         const r = await readCover(t.canvas, (step) => { if (step === 'vertical') updateStatusSub('세로쓰기 글자를 확인하는 중…'); if (step === 'rotate') updateStatusSub('사진을 돌려서 확인하는 중…'); });
         ocr.groups.push(...r.groups); ocr.lines.push(...r.lines); ocr.text += r.text + '\n';
         t.kind = 'cover';
@@ -363,7 +386,8 @@ async function runRecognition(files, mode) {
     }
 
     // 3) 도서 검색
-    showStatus({ kind: 'busy', title: '도서 검색 중…', sub: isbn ? `ISBN ${prettyIsbn(isbn)}` : `‘${titleGuess}’` });
+    chk();
+    showBusy({ title: '도서 검색 중…', sub: isbn ? `ISBN ${prettyIsbn(isbn)}` : `‘${titleGuess}’` });
     let errors = [];
     if (isbn) {
       const r = await lookupByIsbn(isbn, { keys: S.keys });
@@ -403,6 +427,12 @@ async function runRecognition(files, mode) {
     setBusy(false);
     return openManual({ ctx: sCtx, isbn, note: errSummary(errors) });
   } catch (e) {
+    if (e === CANCELLED) {
+      rec.outcome = 'cancelled'; hideStatus();
+      if (S.preview) { try { URL.revokeObjectURL(S.preview.url); } catch (e2) { /* 무시 */ } S.preview = null; }
+      headerForBook(); renderStage(); toast('인식을 취소했어요');
+      return;
+    }
     console.error(e);
     rec.outcome = 'error'; rec.error = String(e && e.message || e);
     showStatus({ kind: 'err', title: '인식 중 문제가 생겼어요', sub: String(e && e.message || e), actions: [{ label: '직접 검색', main: true, fn: () => openManual({}) }] });
@@ -861,6 +891,57 @@ async function deleteBook() {
   await leaveBook();
 }
 
+// ───────────────────────── 앱 버전 · 최신 버전 확인 ─────────────────────────
+async function fetchLatestVersion() {
+  try {
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && j.sha ? j : null;
+  } catch (e) { return null; }
+}
+const isDev = () => VERSION.sha === 'dev';
+// 앱 코드 저장본만 지우고(글자 인식 데이터·글꼴은 그대로) 서비스 워커를 갱신한 뒤 새로 불러온다
+async function reloadToLatest() {
+  try {
+    if ('caches' in window) for (const key of await caches.keys()) {
+      const c = await caches.open(key);
+      for (const req of await c.keys()) if (!/\/(vendor|fonts|icons)\//.test(new URL(req.url).pathname)) await c.delete(req);
+    }
+  } catch (e) { /* 지우지 못해도 새로 불러오면 된다 */ }
+  try { if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.update(); } catch (e) { /* 무시 */ }
+  location.reload();
+}
+function versionRow() {
+  const status = el('small', { class: 'ver-status', text: '최신 버전 확인 중…' });
+  const btn = el('button', { class: 'ver-btn', text: '최신 버전으로 새로고침' });
+  let latest = null;
+  const show = () => {
+    if (!latest) { status.textContent = '인터넷에 연결되면 최신 버전을 확인해요'; status.className = 'ver-status'; return; }
+    const same = !isDev() && latest.sha === VERSION.sha;
+    status.textContent = same ? '✓ 최신 버전이에요' : isDev() ? `배포된 최신: ${latest.sha}` : `새 버전이 있어요: ${latest.sha}${latest.builtAt ? ` (${latest.builtAt})` : ''}`;
+    status.className = 'ver-status ' + (same ? 'ok' : 'new');
+  };
+  fetchLatestVersion().then((v) => { latest = v; show(); });
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = '확인 중…';
+    latest = await fetchLatestVersion(); show();
+    if (!latest) { btn.disabled = false; btn.textContent = '최신 버전으로 새로고침'; return toast('인터넷에 연결돼 있지 않아요'); }
+    if (!isDev() && latest.sha === VERSION.sha) { btn.disabled = false; btn.textContent = '최신 버전으로 새로고침'; return toast(`이미 최신 버전이에요 (${VERSION.sha})`); }
+    btn.textContent = '새 버전으로 바꾸는 중…';
+    await reloadToLatest();
+  };
+  return el('div', { class: 'ver-row' },
+    el('div', {}, el('div', { class: 'ver-title' }, '앱 버전 ', el('b', { text: VERSION.sha })), el('small', { text: VERSION.builtAt ? `${VERSION.builtAt} 빌드` : '개발 중인 버전' }), status),
+    btn);
+}
+// 앱을 연 뒤 한 번, 새 버전이 올라와 있으면 알려 준다
+async function checkVersionOnce() {
+  if (isDev() || !navigator.onLine) return;
+  const latest = await fetchLatestVersion();
+  if (latest && latest.sha !== VERSION.sha) toast('새 버전이 나왔어요', 12000, { label: '새로고침', run: reloadToLatest });
+}
+
 async function openSettings() {
   const field = (label, k, ph, help, link, linkText) => [
     el('label', {}, label),
@@ -880,6 +961,7 @@ async function openSettings() {
     el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기의 이 브라우저에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }),
     box,
     el('div', { class: 'note', text: `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 중요한 이미지는 PNG로 저장해 두세요.`, style: 'white-space:pre-line' }),
+    versionRow(),
     el('button', { class: 'btn accent block', onclick: async () => {
       for (const i of box.querySelectorAll('input[data-key]')) S.keys[i.dataset.key] = i.value.trim();
       await DB.setMeta('keys', S.keys); closeSheet(true); toast('설정을 저장했어요');
@@ -1503,6 +1585,7 @@ async function init() {
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+  setTimeout(() => { checkVersionOnce().catch(() => {}); }, 4000);
   // 글자 인식 엔진은 첫 촬영 전에 미리 데워 둔다 (실패해도 무방)
   setTimeout(() => {
     warmUpOcr().then(cacheOcrAssets).catch(() => {});

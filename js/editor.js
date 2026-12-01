@@ -1,6 +1,6 @@
 // 사진 편집: 자르기 · 형광펜 · 문장 추출 (모두 기기 안에서 처리)
 import { el, fileToCanvas, scaleCanvas } from './util.js';
-import { readTextBlock } from './ocr.js';
+import { readTextBlockQ } from './ocr.js';
 import { reflowOcr } from './textproc.js';
 
 export const HL_COLORS = [['#fff35c', '노랑'], ['#8ff08f', '연두'], ['#ff9ad5', '분홍'], ['#8fd3ff', '하늘']];
@@ -231,7 +231,7 @@ export async function openEditor(item, ctx) {
           el('div', { class: 'ed-row' }, undoBtn, btn('형광펜 모두 지우기', () => { if (!strokes.length) return; snap(); strokes = []; redraw(); refresh(); }, { disabled: !strokes.length })));
       } else {
         bar.replaceChildren(
-          el('p', { class: 'ed-hint', text: sel ? '선택한 영역의 글자를 읽어요' : '드래그해서 읽을 영역을 고르세요 (고르지 않으면 사진 전체)' }),
+          el('p', { class: 'ed-hint', text: sel ? '선택한 영역의 글자를 읽어요' : '드래그해서 글이 있는 부분만 고르면 가장 정확해요 (고르지 않으면 사진 전체)' }),
           el('div', { class: 'ed-row' },
             btn(sel ? '📖 선택 영역 읽기' : '📖 사진 전체 읽기', () => extract(sel ? [{ ...sel }] : [{ x: 0, y: 0, w: base.width, h: base.height }]), { class: 'ed-btn gold' }),
             btn('🖍 형광펜 친 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height)), { disabled: !strokes.length })));
@@ -252,31 +252,37 @@ export async function openEditor(item, ctx) {
     async function extract(regions) {
       if (busy || !regions.length) return;
       busy = true; refresh();
+      let stop = false;
+      const note = el('p', { class: 'ed-hint', text: '글자를 읽는 중… (처음엔 잠시 걸려요)' });
       panel.hidden = false;
-      panel.replaceChildren(el('p', { class: 'ed-hint', text: '글자를 읽는 중… (처음엔 잠시 걸려요)' }));
+      panel.replaceChildren(note, btn('중단', () => { stop = true; note.textContent = '중단하는 중…'; }));
       try {
-        const out = [];
-        for (let i = 0; i < regions.length; i++) {
-          panel.replaceChildren(el('p', { class: 'ed-hint', text: `글자를 읽는 중… ${i + 1} / ${regions.length}` }));
+        const out = []; let low = false, bestQ = 0;
+        for (let i = 0; i < regions.length && !stop; i++) {
+          const head = regions.length > 1 ? `${i + 1} / ${regions.length} · ` : '';
+          note.textContent = `${head}글자를 읽는 중…`;
           // 형광펜이 입혀지지 않은 원래 화면에서 읽는다
           const c = cropCanvas(plainBase(), regions[i], 1400);
-          const t = await readTextBlock(scaleCanvas(c, MAX_SIDE));
-          if (t.trim()) out.push(t);
+          const r = await readTextBlockQ(scaleCanvas(c, MAX_SIDE), { shouldStop: () => stop, onStep: (label) => { note.textContent = `${head}${label === '기본' ? '글자를 읽는 중…' : `잘 안 읽혀서 다시 시도 중… (${label})`}`; } });
+          if (r.text.trim()) out.push(r.text);
+          if (r.low) low = true;
+          bestQ = Math.max(bestQ, r.q);
         }
+        if (stop && !out.length) { panel.hidden = true; return; }
         const text = toSentences(out.join('\n'));
-        if (!text) { panel.replaceChildren(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요. 영역을 글자에 딱 맞게 다시 골라 보세요.' }), btn('닫기', () => { panel.hidden = true; })); return; }
-        showResult(text);
+        if (!text) { panel.replaceChildren(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요. 글줄이 있는 부분만 영역으로 골라 다시 읽어 보세요.' }), btn('닫기', () => { panel.hidden = true; })); return; }
+        showResult(text, { low });
       } catch (e) {
         panel.replaceChildren(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요: ' + (e.message || e) }), btn('닫기', () => { panel.hidden = true; }));
       } finally { busy = false; refresh(); }
     }
     const plainBase = () => base; // base 에는 형광펜이 합쳐지지 않는다 (획은 따로 보관)
 
-    function showResult(text) {
+    function showResult(text, { low = false } = {}) {
       const ta = el('textarea', { class: 'ed-text', 'aria-label': '읽은 문장' }, text);
       panel.hidden = false;
       panel.replaceChildren(
-        el('p', { class: 'ed-hint', text: '틀린 글자는 고쳐서 저장하세요. 한 줄이 한 문장이에요.' }), ta,
+        el('p', { class: low ? 'ed-hint warn' : 'ed-hint', text: low ? '글자가 잘 안 읽혔어요. 글줄이 있는 부분만 영역으로 골라 다시 읽으면 더 정확해요. 아래 글은 직접 고쳐 쓸 수 있어요.' : '틀린 글자는 고쳐서 저장하세요. 한 줄이 한 문장이에요.' }), ta,
         el('div', { class: 'ed-row' },
           btn('📌 발췌로 저장', async () => {
             const v = ta.value.trim(); if (!v) return;

@@ -23,9 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # 빌드 없는 정적 앱: 앱에 필요한 파일만 담아 올린다
+      # 앱 설정 화면의 '앱 버전'과 최신 버전 확인에 쓰는 값: 커밋 해시와 빌드 시각(한국 시간)
+      - name: 버전 기록
+        run: |
+          SHA="${GITHUB_SHA::7}"
+          BUILT="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          printf '{"sha":"%s","builtAt":"%s"}\n' "$SHA" "$BUILT" > version.json
+          printf '// 배포 시 자동 생성\nexport const VERSION = { sha: "%s", builtAt: "%s" };\n' "$SHA" "$BUILT" > js/version.js
       - run: |
           mkdir _site
-          cp -r index.html manifest.webmanifest sw.js .nojekyll css js fonts icons vendor _site/
+          cp -r index.html manifest.webmanifest sw.js .nojekyll version.json css js fonts icons vendor _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
