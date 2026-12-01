@@ -1258,6 +1258,8 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
 const PALETTE = [
   ['#2d4a5b', '바다'], ['#1f5c46', '숲'], ['#6b2f3a', '와인'], ['#8a5a1f', '호박'], ['#3b3a73', '남보라'], ['#5b3a6e', '자두'],
   ['#8c3b2a', '벽돌'], ['#2b2b2b', '먹색'], ['#2f6f73', '청록'], ['#7a6a2c', '올리브'], ['#a14a6a', '장미'], ['#4a5a2e', '이끼'],
+  ['#c4512b', '주황'], ['#e0605a', '코랄'], ['#e58fb0', '분홍'], ['#8e7cc3', '연보라'], ['#4f94d6', '하늘'], ['#5bbfae', '민트'],
+  ['#e0b43c', '노랑'], ['#9bb26b', '연두'], ['#efe3c6', '크림'], ['#8f8f8a', '회색'], ['#0f1c2e', '남색'], ['#ffffff', '흰색'],
 ];
 // fields: { theme, color, color2 } — 테마를 고르면 세 값이 함께 바뀌고, 단색을 고르면 테마와 보조색이 비워진다
 async function applyCoverStyle(book, fields) {

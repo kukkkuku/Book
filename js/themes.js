@@ -11,6 +11,20 @@ export const THEMES = [
   { id: 'mint',   name: '민트',     c1: '#5bbfae', c2: '#c4ece3', accent: '#2f8f7f', bg: 'solid' },
   { id: 'cream',  name: '크림·잉크', c1: '#efe3c6', c2: '#d8c49a', accent: '#8a5a1f', bg: 'paper' },
   { id: 'mono',   name: '모노',     c1: '#121212', c2: '#5a5a5a', accent: '#121212', bg: 'solid' },
+  { id: 'plum',   name: '자두',     c1: '#5b2a6e', c2: '#b06ab3', accent: '#5b2a6e', bg: 'frame' },
+  { id: 'amber',  name: '호박',     c1: '#a85f00', c2: '#e39a2d', accent: '#a85f00', bg: 'stripe' },
+  { id: 'olive',  name: '올리브',   c1: '#4a5a2e', c2: '#9bb26b', accent: '#4a5a2e', bg: 'chalk' },
+  { id: 'teal',   name: '청록',     c1: '#0f6b6b', c2: '#5cc7c0', accent: '#0f6b6b', bg: 'wave' },
+  { id: 'coral',  name: '코랄',     c1: '#d9544f', c2: '#f7a58f', accent: '#d9544f', bg: 'tape' },
+  { id: 'sky',    name: '하늘',     c1: '#4f94d6', c2: '#bfe0f7', accent: '#2d6fb3', bg: 'bokeh' },
+  { id: 'lemon',  name: '레몬',     c1: '#f2c230', c2: '#fbe89a', accent: '#a47f00', bg: 'notebook' },
+  { id: 'cherry', name: '체리',     c1: '#9c1c3b', c2: '#e0607a', accent: '#9c1c3b', bg: 'frame' },
+  { id: 'cocoa',  name: '코코아',   c1: '#4a2c20', c2: '#9a6a4f', accent: '#4a2c20', bg: 'kraft' },
+  { id: 'slate',  name: '슬레이트', c1: '#3d4a5c', c2: '#8fa1b8', accent: '#3d4a5c', bg: 'spine' },
+  { id: 'dawn',   name: '새벽',     c1: '#2b3a67', c2: '#f2a8a0', accent: '#f2a8a0', bg: 'aurora' },
+  { id: 'mist', name: '안개',     c1: '#7d6fb5', c2: '#d9d2f0', accent: '#5d4b9e', bg: 'aurora' },
+  { id: 'moss',   name: '이끼',     c1: '#2f5d3a', c2: '#a9cf9a', accent: '#2f5d3a', bg: 'notebook' },
+  { id: 'ink',    name: '먹',       c1: '#1d2733', c2: '#4a5d73', accent: '#1d2733', bg: 'paper' },
 ];
 export const THEME_BY_ID = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 

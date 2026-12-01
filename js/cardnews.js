@@ -1,12 +1,17 @@
 // 발췌한 문장을 카드뉴스 한 장(배경 + 색 + 문장 + 책 정보)으로 그린다
-import { newCanvas, fitText, drawLines, fontOf, wrapLines, FONT_UI, FONT_HAND } from './draw.js';
+import { newCanvas, fitText, drawLines, fontOf, wrapLines, rr, FONT_UI, FONT_HAND } from './draw.js';
 import { rng } from './util.js';
 import { ensureFonts } from './render.js';
 
 export const CARD_THEMES = [
   ['solid', '단색'], ['gradient', '그라데이션'], ['paper', '종이'], ['marker', '형광펜'], ['night', '밤·금빛'], ['split', '위아래'],
+  ['stripe', '줄무늬'], ['notebook', '줄노트'], ['bokeh', '보케'], ['wave', '물결'], ['frame', '액자'],
+  ['aurora', '오로라'], ['tape', '포스트잇'], ['spine', '책등'], ['kraft', '크라프트'], ['chalk', '칠판'],
 ];
-export const CARD_COLORS = ['#2d4a5b', '#1f5c46', '#6b2f3a', '#8a5a1f', '#3b3a73', '#a14a6a', '#2f6f73', '#2b2b2b'];
+export const CARD_COLORS = [
+  '#2d4a5b', '#1f5c46', '#6b2f3a', '#8a5a1f', '#3b3a73', '#a14a6a', '#2f6f73', '#2b2b2b',
+  '#c4512b', '#5d4b9e', '#e58fb0', '#5bbfae', '#e0b43c', '#7a8f3f', '#4f94d6', '#efe3c6',
+];
 export const CARD_RATIOS = [['4:5', 1080, 1350], ['1:1', 1080, 1080], ['9:16', 1080, 1920]];
 export const CARD_FONTS = [['gothic', '고딕'], ['hand', '손글씨']];
 export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic' };
@@ -78,6 +83,109 @@ export async function renderCardNews(book, text, opts = {}) {
       { const bg2 = g.createLinearGradient(0, 0, W, bandH); bg2.addColorStop(0, col); bg2.addColorStop(1, col2 || col); g.fillStyle = bg2; g.fillRect(0, 0, W, bandH); }
       ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; rule = rgba(acc, 0.5); accent = lightBg ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.85)';
       break;
+    case 'stripe': {
+      const gr = g.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, col); gr.addColorStop(1, col2 || mix(col, '#000000', 0.4));
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 6);
+      g.fillStyle = lightBg ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.07)';
+      for (let x = -H; x < H; x += 150) g.fillRect(x, -H, 70, H * 2);
+      g.restore();
+      if (lightBg) { darkInk(); accent = rgba(acc, 0.55); }
+      break;
+    }
+    case 'notebook': {
+      g.fillStyle = '#fbf8ee'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = rgba(acc, 0.22); g.lineWidth = 2;
+      for (let y = 190; y < H - 40; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+      g.strokeStyle = 'rgba(214,90,90,.55)'; g.lineWidth = 3; g.beginPath(); g.moveTo(78, 0); g.lineTo(78, H); g.stroke();
+      g.fillStyle = 'rgba(0,0,0,.1)';
+      for (const y of [H * 0.2, H * 0.5, H * 0.8]) { g.beginPath(); g.arc(34, y, 14, 0, Math.PI * 2); g.fill(); }
+      ink = '#25221c'; sub = 'rgba(37,34,28,.7)'; accent = rgba(acc, 0.9); rule = rgba(acc, 0.5);
+      break;
+    }
+    case 'bokeh': {
+      const gr = g.createLinearGradient(0, 0, W * 0.6, H);
+      gr.addColorStop(0, col); gr.addColorStop(1, col2 || mix(col, '#000000', 0.5));
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 16; i++) {
+        const r = 70 + rand() * 230, x = rand() * W, y = rand() * H;
+        const rg = g.createRadialGradient(x, y, r * 0.2, x, y, r);
+        rg.addColorStop(0, `rgba(255,255,255,${0.08 + rand() * 0.12})`); rg.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+      if (lightBg) { darkInk(); accent = rgba(acc, 0.55); }
+      break;
+    }
+    case 'wave': {
+      g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+      const wave = (base, amp, phase, color) => {
+        g.fillStyle = color; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, base);
+        for (let x = 0; x <= W; x += 10) g.lineTo(x, base + Math.sin(x / W * Math.PI * 2 + phase) * amp);
+        g.lineTo(W, 0); g.closePath(); g.fill();
+      };
+      const topH = Math.round(H * 0.2);
+      wave(topH + 60, 34, 0.5, rgba(col2 || col, 0.45));
+      wave(topH + 28, 30, 2.4, rgba(col, 0.62));
+      wave(topH - 6, 26, 4.2, col);
+      ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; rule = rgba(acc, 0.5);
+      accent = lum(col) > 0.62 ? 'rgba(38,35,29,.55)' : 'rgba(255,255,255,.8)';
+      break;
+    }
+    case 'frame': {
+      const gr = g.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, col); gr.addColorStop(1, col2 || mix(col, '#000000', 0.35));
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 40; g.shadowOffsetY = 14;
+      g.fillStyle = '#fffdf8'; rr(g, 54, 54, W - 108, H - 108, 30); g.fill(); g.restore();
+      g.strokeStyle = rgba(acc, 0.4); g.lineWidth = 3; rr(g, 78, 78, W - 156, H - 156, 18); g.stroke();
+      ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; accent = rgba(acc, 0.85); rule = rgba(acc, 0.45);
+      break;
+    }
+    case 'aurora': {
+      const base = lightBg ? mix(col, '#ffffff', 0.55) : mix(col, '#000000', 0.62);
+      g.fillStyle = base; g.fillRect(0, 0, W, H);
+      const hexOf = (rgbStr) => '#' + rgbStr.match(/\d+/g).slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join('');
+      const blob = (x, y, r, hx, a) => { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, rgba(hx, a)); rg.addColorStop(1, rgba(hx, 0)); g.fillStyle = rg; g.fillRect(0, 0, W, H); };
+      blob(W * 0.15, H * 0.12, W * 0.95, col2 || hexOf(mix(col, '#ffffff', 0.4)), 0.85);
+      blob(W * 0.95, H * 0.62, W * 0.85, acc, 0.5);
+      blob(W * 0.4, H * 1.0, W * 0.9, col, 0.75);
+      if (lightBg) { darkInk(); accent = rgba(acc, 0.55); }
+      break;
+    }
+    case 'tape': {
+      g.fillStyle = mix(col, '#000000', 0.45); g.fillRect(0, 0, W, H);
+      g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 36; g.shadowOffsetY = 16;
+      g.fillStyle = col2 && lum(col2) > 0.6 ? col2 : '#fff3a8'; g.fillRect(60, 84, W - 120, H - 150); g.restore();
+      g.save(); g.translate(W / 2, 84); g.rotate(-0.04);
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(-130, -34, 260, 70); g.strokeStyle = 'rgba(0,0,0,.08)'; g.strokeRect(-130, -34, 260, 70); g.restore();
+      ink = '#2b2618'; sub = 'rgba(43,38,24,.7)'; accent = rgba(acc, 0.8); rule = 'rgba(43,38,24,.3)';
+      break;
+    }
+    case 'spine': {
+      g.fillStyle = '#faf6ec'; g.fillRect(0, 0, W, H);
+      const sg = g.createLinearGradient(0, 0, 76, 0); sg.addColorStop(0, col); sg.addColorStop(1, col2 || mix(col, '#000000', 0.25));
+      g.fillStyle = sg; g.fillRect(0, 0, 76, H);
+      g.fillStyle = 'rgba(255,255,255,.4)'; for (const y of [120, 140, H - 140, H - 120]) g.fillRect(0, y, 76, 4);
+      g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(76, 0, 8, H);
+      ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; accent = rgba(acc, 0.85); rule = rgba(acc, 0.45);
+      break;
+    }
+    case 'kraft': {
+      g.fillStyle = mix('#c9a074', col, 0.22); g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 4200; i++) { g.fillStyle = `rgba(90,60,30,${0.03 + rand() * 0.07})`; g.fillRect(rand() * W, rand() * H, 2 + rand() * 4, 1 + rand() * 3); }
+      g.strokeStyle = 'rgba(255,248,230,.8)'; g.lineWidth = 5; g.setLineDash([22, 16]); rr(g, 46, 46, W - 92, H - 92, 22); g.stroke(); g.setLineDash([]);
+      ink = '#37281a'; sub = 'rgba(55,40,26,.75)'; accent = 'rgba(55,40,26,.4)'; rule = 'rgba(55,40,26,.35)';
+      break;
+    }
+    case 'chalk': {
+      g.fillStyle = mix('#1f3a30', col, 0.3); g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,255,255,${rand() * 0.05})`; g.fillRect(rand() * W, rand() * H, 2 + rand() * 6, 2 + rand() * 3); }
+      g.strokeStyle = '#8a6a45'; g.lineWidth = 34; g.strokeRect(17, 17, W - 34, H - 34);
+      g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 3; g.strokeRect(36, 36, W - 72, H - 72);
+      ink = '#f4f1e6'; sub = 'rgba(244,241,230,.78)'; accent = 'rgba(255,255,255,.4)'; rule = 'rgba(255,255,255,.35)';
+      break;
+    }
     default: g.fillStyle = col; g.fillRect(0, 0, W, H);
   }
 
