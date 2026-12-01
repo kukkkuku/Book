@@ -2,7 +2,7 @@
 import { uid } from './util.js';
 
 const DB_NAME = 'reading-atlas';
-const DB_VER = 2;
+const DB_VER = 3;
 let dbp = null;
 
 function open() {
@@ -21,6 +21,11 @@ function open() {
         s.createIndex('bookSeq', ['bookId', 'seq']);
       }
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('trash')) {
+        const s = db.createObjectStore('trash', { keyPath: 'id' });
+        s.createIndex('bookId', 'bookId');
+        s.createIndex('trashedAt', 'trashedAt');
+      }
       if (!db.objectStoreNames.contains('folders')) db.createObjectStore('folders', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
@@ -88,11 +93,13 @@ export async function findBookByIsbn(isbn) {
 
 export async function deleteBook(id) {
   const db = await open();
-  const tx = db.transaction(['books', 'items'], 'readwrite');
+  const tx = db.transaction(['books', 'items', 'trash'], 'readwrite');
   tx.objectStore('books').delete(id);
   const idx = tx.objectStore('items').index('bookId');
   const keys = await wrap(idx.getAllKeys(IDBKeyRange.only(id)));
   for (const k of keys) tx.objectStore('items').delete(k);
+  const tkeys = await wrap(tx.objectStore('trash').index('bookId').getAllKeys(IDBKeyRange.only(id)));
+  for (const k of tkeys) tx.objectStore('trash').delete(k);
   await txDone(tx);
 }
 
@@ -193,6 +200,60 @@ export async function deleteItem(id) {
   const tx = db.transaction('items', 'readwrite');
   tx.objectStore('items').delete(id);
   await txDone(tx);
+}
+
+// ── 휴지통: 지운 이미지는 바로 없어지지 않고 따로 보관해 두었다가 되돌릴 수 있다 ──
+export async function trashItem(id) {
+  const db = await open();
+  const tx = db.transaction(['items', 'trash'], 'readwrite');
+  const rec = await wrap(tx.objectStore('items').get(id));
+  if (!rec) { tx.abort(); return null; }
+  rec.trashedAt = Date.now();
+  tx.objectStore('trash').put(rec);
+  tx.objectStore('items').delete(id);
+  await txDone(tx);
+  return rec.id;
+}
+// 되돌리면 원래 순서(seq) 그대로 돌아간다
+export async function restoreItem(id) {
+  const db = await open();
+  const tx = db.transaction(['items', 'trash'], 'readwrite');
+  const rec = await wrap(tx.objectStore('trash').get(id));
+  if (!rec) { tx.abort(); return null; }
+  delete rec.trashedAt;
+  tx.objectStore('items').put(rec);
+  tx.objectStore('trash').delete(id);
+  await txDone(tx);
+  return decodeItem(rec);
+}
+export async function listTrash(bookId) {
+  const db = await open();
+  const list = (await wrap(db.transaction('trash').objectStore('trash').index('bookId').getAll(IDBKeyRange.only(bookId)))).map(decodeItem);
+  list.sort((a, b) => b.trashedAt - a.trashedAt);
+  return list;
+}
+export async function countTrash(bookId) {
+  const db = await open();
+  return wrap(db.transaction('trash').objectStore('trash').index('bookId').count(IDBKeyRange.only(bookId)));
+}
+export async function purgeTrash(bookId, id = null) {
+  const db = await open();
+  const tx = db.transaction('trash', 'readwrite');
+  const st = tx.objectStore('trash');
+  if (id) st.delete(id);
+  else for (const k of await wrap(st.index('bookId').getAllKeys(IDBKeyRange.only(bookId)))) st.delete(k);
+  await txDone(tx);
+}
+// 30일이 지난 휴지통 항목은 정리한다
+export async function purgeOldTrash(days = 30) {
+  const db = await open();
+  const cutoff = Date.now() - days * 86400000;
+  const tx = db.transaction('trash', 'readwrite');
+  const st = tx.objectStore('trash');
+  const keys = await wrap(st.index('trashedAt').getAllKeys(IDBKeyRange.upperBound(cutoff)));
+  for (const k of keys) st.delete(k);
+  await txDone(tx);
+  return keys.length;
 }
 
 export async function firstItem(bookId) {

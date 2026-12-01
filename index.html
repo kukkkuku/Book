@@ -69,8 +69,10 @@
             </div>
             <div id="status" role="status" aria-live="polite" hidden></div>
           </div>
-          <button id="dlBtn" class="zoom-btn left" aria-label="PNG 저장" hidden>PNG</button>
-          <button id="editBtn" class="zoom-btn left" aria-label="사진 편집" hidden>✎ 편집</button>
+          <div id="imgTools">
+            <button id="editBtn" class="zoom-btn" aria-label="사진 편집" hidden>✎ 편집</button>
+            <button id="dlBtn" class="zoom-btn" aria-label="이 이미지 메뉴" hidden>⋯</button>
+          </div>
           <div id="zoomCtl" hidden>
             <button id="zOut" aria-label="축소">−</button>
             <button id="zReset" aria-label="화면에 맞춤">맞춤</button>
@@ -100,6 +102,7 @@
 
 <div id="menuBack" hidden></div>
 <div id="analyzeMenu" role="menu" hidden></div>
+<div id="imageMenu" role="menu" hidden></div>
 <div id="toast" hidden></div>
 
 <!-- 촬영 화면: 표지 / 바코드(ISBN) 촬영, 사진 보관함에서 선택 -->

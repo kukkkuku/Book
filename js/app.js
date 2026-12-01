@@ -23,9 +23,10 @@ window.__atlas = { S, DB };
 
 // ───────────────────────── 작은 도구 ─────────────────────────
 let toastTimer = 0;
-function toast(msg, ms = 2600) {
+function toast(msg, ms = 2600, action = null) {
   const t = $('#toast');
-  t.textContent = msg; t.hidden = false;
+  t.replaceChildren(...[el('span', { text: msg }), action ? el('button', { class: 'toast-act', text: action.label, onclick: () => { t.hidden = true; clearTimeout(toastTimer); action.run(); } }) : null].filter(Boolean));
+  t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
@@ -80,6 +81,7 @@ function setMode(m) {
 // ───────────────────────── 시트 ─────────────────────────
 function openSheet(content, { onClose } = {}) {
   closeSheet(true);
+  $('#toast').hidden = true; // 시트 위에 알림이 겹치지 않게
   $('#sheetBody').replaceChildren(...[].concat(content).filter(Boolean));
   $('#sheetBack').hidden = false; $('#sheet').hidden = false;
   $('#sheet').scrollTop = 0;
@@ -659,7 +661,7 @@ function openMaterials(forType) {
 
 // ───────────────────────── 분석하기 드롭다운 ─────────────────────────
 function closeAnalyzeMenu() {
-  $('#analyzeMenu').hidden = true; $('#menuBack').hidden = true;
+  $('#analyzeMenu').hidden = true; $('#imageMenu').hidden = true; $('#menuBack').hidden = true;
   $('#actAnalyze').setAttribute('aria-expanded', 'false');
 }
 function toggleAnalyzeMenu() {
@@ -689,26 +691,54 @@ function toggleAnalyzeMenu() {
 function menuItem(label, onclick, { danger = false, sub = '' } = {}) {
   return el('button', { class: 'menu-item' + (danger ? ' danger' : ''), onclick: () => { closeSheet(true); onclick(); } }, el('span', {}, label, sub ? el('small', { text: sub }) : null));
 }
-function openMenu() {
+// 책 전체에 대한 메뉴 (이미지 한 장에 대한 일은 이미지 위 ⋯ 버튼에 있다)
+async function openMenu() {
+  if (!S.book) return;
+  const b = S.book;
+  const trashN = await DB.countTrash(b.id).catch(() => 0);
+  const exN = (b.excerpts || []).length;
+  const tile = (icon, label, fn, { danger = false, badge = 0 } = {}) => el('button', { class: 'tile' + (danger ? ' danger' : ''), onclick: () => { closeSheet(true); fn(); } },
+    el('span', { class: 'ic', text: icon }), el('span', { class: 'lb', text: label }), badge ? el('em', { text: String(badge) }) : null);
+  openSheet([
+    el('h2', { text: '메뉴' }),
+    el('h3', { class: 'menu-h', text: '책 정보' }),
+    el('div', { class: 'tiles c2' },
+      tile('✏️', '정보 수정', editBookInfo),
+      tile('🎨', '표지 색상', () => openColorSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); await reloadItems(currentItem() && currentItem().id); renderStage(); headerForBook(); })),
+      tile('📁', '폴더 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })),
+      tile('🔄', '공개 정보 다시 받기', () => refreshBookInfo())),
+    el('h3', { class: 'menu-h', text: '내 자료' }),
+    el('div', { class: 'tiles' },
+      tile('📝', '분석 자료 입력', () => openMaterials()),
+      tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
+      tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
+    el('h3', { class: 'menu-h', text: '내보내기 · 정리' }),
+    el('div', { class: 'tiles c2' },
+      tile('📄', 'PDF로 저장', () => exportSheet(b.id)),
+      tile('🗑️', '책 삭제', () => deleteBook(), { danger: true })),
+  ]);
+}
+
+// 지금 보는 이미지 한 장에 대한 메뉴 (이미지 위 ⋯ 버튼)
+async function toggleImageMenu() {
+  const menu = $('#imageMenu');
+  if (!menu.hidden) return closeAnalyzeMenu();
   const it = currentItem();
-  const items = [];
-  if (S.book) {
-    items.push(menuItem('✏️ 책 정보 수정 (제목·저자)', editBookInfo));
-    if (it && !S.preview && EDITABLE.includes(it.kind)) items.push(menuItem('✂️ 사진 편집', () => editCurrent(), { sub: '자르기 · 형광펜 · 문장 추출' }));
-    items.push(menuItem(`📌 발췌한 문장${(S.book.excerpts || []).length ? ` (${S.book.excerpts.length})` : ''}`, () => excerptsSheet(S.book.id)));
-    items.push(menuItem('📝 분석 자료 입력', () => openMaterials()));
-    items.push(menuItem('🔄 공개 책 정보 다시 받아오기', () => refreshBookInfo(), { sub: '소개글·목차를 다시 찾아요 (내가 넣은 목차는 지우지 않아요)' }));
-    items.push(menuItem('📁 폴더로 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })));
-    items.push(menuItem('🎨 표지 색상 바꾸기', () => openColorSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); await reloadItems(currentItem() && currentItem().id); renderStage(); headerForBook(); })));
-    items.push(menuItem('📄 모은 자료 전체를 PDF로 저장', () => exportSheet(S.book.id), { sub: '책 정보·소개·목차·메모·찍은 페이지 글자·분석 이미지' }));
-    if (it && !S.preview) {
-      items.push(menuItem('⬇️ 현재 이미지 PNG 다운로드', () => downloadItem(it)));
-      items.push(menuItem('📤 사진 앱에 저장 · 공유', () => shareItem(it), { sub: 'iPhone에서는 ‘이미지 저장’을 고르세요' }));
-      items.push(menuItem('🗑️ 현재 이미지 삭제', () => deleteCurrent(), { danger: true }));
-    }
-    items.push(menuItem('🗑️ 이 책 삭제', () => deleteBook(), { danger: true }));
-  }
-  openSheet([el('h2', { text: '메뉴' }), ...items]);
+  if (!it || S.preview) return;
+  const trashN = await DB.countTrash(S.book.id).catch(() => 0);
+  const item = (icon, label, sub, fn, danger = false) => el('button', { role: 'menuitem', class: danger ? 'danger' : '', onclick: () => { closeAnalyzeMenu(); fn(); } },
+    el('span', {}, el('b', { text: `${icon} ${label}` }), sub ? el('small', { text: sub }) : null));
+  menu.replaceChildren(
+    ...(EDITABLE.includes(it.kind) ? [item('✂️', '사진 편집', '자르기 · 형광펜 · 문장 추출', () => editCurrent())] : []),
+    item('⬇️', 'PNG로 저장', '파일로 내려받아요', () => downloadItem(it)),
+    item('📤', '사진 앱에 저장 · 공유', 'iPhone에서는 ‘이미지 저장’을 고르세요', () => shareItem(it)),
+    ...(trashN ? [item('♻️', `삭제한 사진 (${trashN})`, '지운 이미지를 되돌려요', () => trashSheet(S.book.id))] : []),
+    el('hr'),
+    item('🗑️', '이 이미지 삭제', '지워도 보관함에서 되돌릴 수 있어요', () => deleteCurrent(), true));
+  const r = $('#dlBtn').getBoundingClientRect();
+  menu.style.top = `${r.bottom + 8}px`;
+  menu.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - menu.offsetWidth - 10))}px`;
+  menu.hidden = false; $('#menuBack').hidden = false;
 }
 
 // 이미 저장한 책의 공개 정보(소개글·목차 등)를 다시 받아 온다.
@@ -784,11 +814,40 @@ async function editBookInfo() {
 
 async function deleteCurrent() {
   const it = currentItem(); if (!it) return;
-  if (it.kind === 'cover' && S.items.length > 1) { /* 표지도 삭제 허용 */ }
-  if (!confirm(`‘${itemLabel(it)}’ 이미지를 삭제할까요?`)) return;
-  await DB.deleteItem(it.id); dropUrls(it.id);
+  const bookId = S.book.id, label = itemLabel(it);
+  await DB.trashItem(it.id); dropUrls(it.id);
   await reloadItems(); renderStage();
-  toast('삭제했어요');
+  toast(`‘${label}’을(를) 삭제했어요`, 9000, { label: '되돌리기', run: () => restoreTrashed(bookId, it.id) });
+}
+async function restoreTrashed(bookId, id) {
+  const rec = await DB.restoreItem(id);
+  if (!rec) return toast('이미 되돌렸거나 보관 기간이 지났어요');
+  if (S.book && S.book.id === bookId) { await reloadItems(id); renderStage(); }
+  toast('원래 자리로 되돌렸어요');
+}
+let trashUrls = [];
+async function trashSheet(bookId) {
+  trashUrls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  const list = await DB.listTrash(bookId);
+  const row = (x) => {
+    const th = el('div', { class: 'th' }, '🖼');
+    const src = x.thumb || x.blob;
+    if (src instanceof Blob && src.size) { const u = URL.createObjectURL(src); trashUrls.push(u); const img = el('img', { src: u, alt: '' }); img.onerror = () => img.remove(); th.replaceChildren(img); }
+    return el('div', { class: 'trash-row', 'data-id': x.id },
+      th,
+      el('div', { class: 'tr-body' }, el('b', { text: itemLabel(x) }), el('small', { text: `${fmtDate(x.trashedAt)} 삭제` }),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn accent', text: '되돌리기', onclick: async () => { await restoreTrashed(bookId, x.id); trashSheet(bookId); } }),
+          el('button', { class: 'btn sub', text: '완전히 삭제', onclick: async () => { if (!confirm('완전히 삭제하면 되돌릴 수 없어요. 삭제할까요?')) return; await DB.purgeTrash(bookId, x.id); trashSheet(bookId); } }))));
+  };
+  openSheet([
+    el('h2', { text: `삭제한 사진 (${list.length})` }),
+    el('p', { class: 'hint', text: '지운 이미지는 30일 동안 여기에 보관돼요. 되돌리면 원래 순서 자리로 돌아가요.' }),
+    ...(list.length ? list.map(row) : [el('p', { class: 'hint', text: '삭제한 사진이 없어요.' })]),
+    el('div', { class: 'row', style: 'margin-top:12px' },
+      list.length ? el('button', { class: 'btn sub', text: '보관함 비우기', onclick: async () => { if (!confirm('보관함의 사진을 모두 완전히 삭제할까요? 되돌릴 수 없어요.')) return; await DB.purgeTrash(bookId); trashSheet(bookId); } }) : null,
+      el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+  ]);
 }
 async function deleteBook() {
   if (!confirm(`‘${S.book.title}’과(와) 저장한 이미지 ${S.items.length}장을 모두 삭제할까요?`)) return;
@@ -1367,7 +1426,7 @@ function bindStage() {
   $('#zOut').onclick = () => zZoomAt(1 / 1.5, ...mid());
   $('#zReset').onclick = zFit;
   $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
-  $('#dlBtn').onclick = () => { const it = currentItem(); if (it) downloadItem(it); };
+  $('#dlBtn').onclick = () => toggleImageMenu();
   $('#editBtn').onclick = () => editCurrent();
   window.addEventListener('resize', () => zFit());
   window.addEventListener('keydown', (e) => {
@@ -1415,6 +1474,7 @@ async function init() {
   setMode('cover'); headerForBook(); renderStage();
   try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; } catch (e) { /* 무시 */ }
   DB.requestPersistence();
+  try { await DB.purgeOldTrash(30); } catch (e) { /* 무시 */ }
   try { await DB.migrateBlobs(); } catch (e) { console.warn('이미지 저장 방식 이전 실패', e); }
   try { await renderLibrary(); } catch (e) { console.warn(e); }
   showView('library');

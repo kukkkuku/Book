@@ -141,7 +141,8 @@ ok('손글씨 글꼴(Single Day)이 실제로 불러와져 그림에 쓰인다',
 const pager1 = await page.locator('#pagerText').innerText();
 console.log('   pager:', pager1);
 // PNG 다운로드 (화면에 보이는 이미지 그대로)
-const [download] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
+await page.click('#dlBtn'); await page.waitForSelector('#imageMenu:not([hidden])');
+const [download] = await Promise.all([page.waitForEvent('download'), page.click('#imageMenu >> text=PNG로 저장')]);
 const dlPath = path.join(OUT, 'download-sapiens-mindmap.png');
 await download.saveAs(dlPath);
 const png = fs.readFileSync(dlPath);
@@ -487,12 +488,12 @@ ok('새로고침 뒤에도 표지 색이 남아 있다', (await page.locator('.b
 await page.locator('.book-card', { hasText: '사피엔스' }).locator('.hit').click();
 await page.waitForSelector('#stage img, #stage canvas', { timeout: 8000 }).catch(() => {});
 await page.click('#btnMenu');
-await page.click('#sheet >> text=표지 색상 바꾸기');
+await page.click('#sheet >> text=표지 색상');
 await page.click('#sheet >> text=표지 카드 추가');
 await page.evaluate(async () => { for (let k = 0; k < 60; k++) { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); if ((await window.__atlas.DB.listItems(b.id)).some((i) => i.meta && i.meta.from === 'generated-card')) return; await new Promise((r) => setTimeout(r, 200)); } });
 const before = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await window.__atlas.DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card'); return it.blob.size; });
 await page.click('#btnMenu');
-await page.click('#sheet >> text=표지 색상 바꾸기');
+await page.click('#sheet >> text=표지 색상');
 await page.click('#sheet .palette .sw[data-color="#1f5c46"]');
 await page.waitForTimeout(1200);
 const after = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await window.__atlas.DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card'); return it.blob.size; });
@@ -668,6 +669,62 @@ await page.waitForFunction(() => window.__atlas.S.items.filter((i) => i.kind ===
 ok('편집 화면에서 만든 카드뉴스도 책에 추가된다', true);
 await page.click('#editor .ed-close');
 await page.waitForSelector('#editor', { state: 'detached' });
+
+
+// ── 메뉴 정리: 책 메뉴는 묶음별 타일, 이미지 한 장의 일은 이미지 위 ⋯ ──
+await page.click('#btnMenu'); await page.waitForSelector('#sheet .tile');
+const menuInfo = await page.evaluate(() => { const sh = document.querySelector('#sheet'); return { tiles: sh.querySelectorAll('.tile').length, heads: [...sh.querySelectorAll('.menu-h')].map((h) => h.textContent), scroll: sh.scrollHeight - sh.clientHeight, text: sh.innerText }; });
+ok('책 메뉴는 3묶음 타일로 한 화면에 들어온다', menuInfo.tiles === 9 && menuInfo.heads.length === 3 && menuInfo.scroll <= 2, JSON.stringify({ t: menuInfo.tiles, h: menuInfo.heads, s: menuInfo.scroll }));
+ok('책 메뉴에 이미지 한 장에 대한 항목(삭제·PNG·편집)이 없다', !/이미지 삭제|PNG|사진 편집|공유/.test(menuInfo.text));
+await page.waitForTimeout(400);
+await shot('30-book-menu');
+await page.click('#sheet h2'); await page.evaluate(() => document.querySelector('#sheetBack').click());
+await page.click('#dlBtn'); await page.waitForSelector('#imageMenu:not([hidden])');
+const imgMenuText = await page.locator('#imageMenu').innerText();
+ok('이미지 위 ⋯ 메뉴: 저장·공유·삭제 (사진일 때만 편집)', !/사진 편집/.test(imgMenuText) /* 지금은 카드뉴스 페이지 */ && /PNG로 저장/.test(imgMenuText) && /공유/.test(imgMenuText) && /이 이미지 삭제/.test(imgMenuText), imgMenuText.replace(/\n/g, ' / ').slice(0, 80));
+await page.waitForTimeout(400);
+await shot('31-image-menu');
+ok('알림 글에 null 같은 찌꺼기가 없다', !/null|undefined/.test(await page.locator('#toast').innerText().catch(() => '')));
+await page.evaluate(() => document.querySelector('#menuBack').click());
+// ── 삭제한 사진 되돌리기 ──
+const trashBefore = await page.evaluate(() => { const S = window.__atlas.S; return { n: S.items.length, id: S.items[S.idx].id, seq: S.items[S.idx].seq, idx: S.idx }; });
+await page.click('#dlBtn');
+await page.click('#imageMenu >> text=이 이미지 삭제');
+await page.waitForFunction((n) => window.__atlas.S.items.length === n - 1, trashBefore.n);
+ok('현재 이미지를 삭제하면 목록에서 빠진다(확인창 없이 바로)', true);
+ok('삭제하면 되돌리기 버튼이 있는 알림이 뜬다', await page.locator('#toast .toast-act').isVisible());
+const inTrash = await page.evaluate(async (id) => { const { S, DB } = window.__atlas; const t = await DB.listTrash(S.book.id); const live = await DB.getItem(id); return { n: t.length, has: t.some((x) => x.id === id), live: !!live, readable: t[0] ? (await createImageBitmap(t[0].blob)).width > 0 : false }; }, trashBefore.id);
+ok('지운 사진은 완전히 지워지지 않고 보관함에 남으며 파일도 읽힌다', inTrash.has && !inTrash.live && inTrash.readable, JSON.stringify(inTrash));
+// 되돌리기 버튼
+await page.click('#toast .toast-act');
+await page.waitForFunction((n) => window.__atlas.S.items.length === n, trashBefore.n);
+const back = await page.evaluate(() => { const S = window.__atlas.S; return { idx: S.idx, id: S.items[S.idx].id, seqs: S.items.map((x) => x.seq) }; });
+ok('알림의 되돌리기를 누르면 원래 순서 자리로 돌아와 열린다', back.id === trashBefore.id && back.idx === trashBefore.idx && back.seqs.every((v, i, a) => i === 0 || a[i - 1] < v), JSON.stringify({ idx: back.idx, want: trashBefore.idx }));
+// 알림을 놓쳐도 메뉴의 보관함에서 되돌린다
+await page.click('#dlBtn'); await page.click('#imageMenu >> text=이 이미지 삭제');
+await page.waitForFunction((n) => window.__atlas.S.items.length === n - 1, trashBefore.n);
+await page.click('#btnMenu');
+await page.click('#sheet >> text=삭제한 사진');
+await page.waitForSelector('#sheet .trash-row');
+ok('메뉴에 삭제한 사진 보관함이 생기고 지운 사진이 보인다', (await page.locator('#sheet .trash-row').count()) === 1);
+await shot('29-trash');
+await page.click('#sheet .trash-row >> text=되돌리기');
+await page.waitForFunction((n) => window.__atlas.S.items.length === n, trashBefore.n);
+ok('보관함에서 되돌릴 수 있다', true);
+await page.click('#sheet >> text=닫기');
+// 완전히 삭제
+await page.click('#dlBtn'); await page.click('#imageMenu >> text=이 이미지 삭제');
+await page.waitForFunction((n) => window.__atlas.S.items.length === n - 1, trashBefore.n);
+await page.click('#btnMenu'); await page.click('#sheet >> text=삭제한 사진');
+await page.waitForSelector('#sheet .trash-row');
+page.once('dialog', (d) => d.accept());
+await page.click('#sheet .trash-row >> text=완전히 삭제');
+await page.waitForFunction(() => !document.querySelector('#sheet .trash-row'));
+const gone = await page.evaluate(async () => (await window.__atlas.DB.countTrash(window.__atlas.S.book.id)));
+ok('완전히 삭제하면 보관함에서도 사라진다', gone === 0, String(gone));
+await page.click('#sheet >> text=닫기');
+const pdfN = await page.evaluate(async () => (await window.__atlas.DB.listItems(window.__atlas.S.book.id)).length);
+ok('삭제한 사진은 목록·개수에 잡히지 않는다', pdfN === trashBefore.n - 1, `${pdfN}`);
 
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');
