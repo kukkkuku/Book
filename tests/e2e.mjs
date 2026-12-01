@@ -630,7 +630,44 @@ await page.click('#btnMenu');
 await page.click('#sheet >> text=발췌한 문장');
 await page.waitForSelector('#sheet .ex-item');
 ok('메뉴의 발췌한 문장에 저장한 문장이 보인다', (await page.locator('#sheet .ex-item').count()) === 1);
+// ── 카드뉴스: 발췌한 문장 → 배경·색을 고른 한 장 → 페이지로 추가 ──
+const cardBefore = await countItems();
+await page.click('#sheet .ex-item >> text=카드뉴스');
+await page.waitForSelector('#sheet canvas.card-prev');
+await page.waitForFunction(() => { const c = document.querySelector('#sheet canvas.card-prev'); return c && c.width === 1080 && c.height === 1350; });
+ok('카드뉴스 미리보기가 4:5 카드로 그려진다', true);
+await page.click('#sheet [data-theme="marker"]');
+await page.click('#sheet [data-color="#6b2f3a"]');
+await page.click('#sheet [data-ratio="1:1"]');
+await page.waitForFunction(() => { const c = document.querySelector('#sheet canvas.card-prev'); return c && c.height === 1080; });
+ok('배경·색·비율을 바꾸면 미리보기가 바뀐다', true);
+await shot('27-cardnews-sheet');
+const px = await page.evaluate(() => { const c = document.querySelector('#sheet canvas.card-prev'); const d = c.getContext('2d').getImageData(10, 10, 1, 1).data; return [...d]; });
+ok('형광펜 배경은 밝은 종이색이다', px[0] > 230 && px[1] > 225, JSON.stringify(px));
+await page.click('#cardSave');
+await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'card'; });
+const cardInfo = await page.evaluate(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return { n: S.items.length, from: it.meta.from, hasText: /예시용/.test(it.meta.text), w: it.w, h: it.h, theme: it.meta.style.theme, size: it.blob.size }; });
+ok('카드뉴스가 페이지(이미지)로 추가되고 바로 열린다', cardInfo.n === cardBefore + 1 && cardInfo.from === 'excerpt' && cardInfo.hasText && cardInfo.w === 1080 && cardInfo.h === 1080, JSON.stringify(cardInfo));
+ok('카드뉴스 화면 이름이 보인다', /카드뉴스/.test(await page.locator('#pagerText').innerText()));
+await shot('28-cardnews-page');
+// 편집 화면에서 읽은 문장 → 바로 카드뉴스 (편집 화면 위에 시트가 떠야 한다)
+await page.click('#btnMenu'); await page.click('#sheet >> text=발췌한 문장');
+await page.waitForSelector('#sheet .ex-item');
 await page.click('#sheet >> text=닫기');
+const imgIdx = await page.evaluate(() => window.__atlas.S.items.findIndex((i) => i.kind === 'photo'));
+for (let g = 0; g < 30; g++) { const cur = await page.evaluate(() => window.__atlas.S.idx); if (cur === imgIdx) break; await page.click(cur < imgIdx ? '#next' : '#prev'); }
+await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
+await page.click('#editor .ed-tab[data-tool="text"]'); await page.click('#editor .ed-btn.gold');
+await page.waitForSelector('#editor textarea.ed-text', { timeout: 120000 });
+await page.click('#editor >> text=카드뉴스');
+await page.waitForSelector('#sheet canvas.card-prev');
+const onTop = await page.evaluate(() => { const r = document.querySelector('#sheet').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + 30); return !!(e && e.closest('#sheet')); });
+ok('편집 화면 위에서도 카드뉴스 시트가 맨 앞에 열린다', onTop);
+await page.click('#cardSave');
+await page.waitForFunction(() => window.__atlas.S.items.filter((i) => i.kind === 'card').length === 2);
+ok('편집 화면에서 만든 카드뉴스도 책에 추가된다', true);
+await page.click('#editor .ed-close');
+await page.waitForSelector('#editor', { state: 'detached' });
 
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');

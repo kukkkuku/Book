@@ -7,7 +7,7 @@ import { CMD_BY_ID } from './analysis.js';
 const W = 1200;
 const srcTag = (s) => SRC_LABEL[s] || s;
 
-async function ensureFonts() {
+export async function ensureFonts() {
   if (!document.fonts) return;
   const loads = [document.fonts.load('700 40px "Single Day"', '손글씨 한글')];
   loads.push(document.fonts.load(`700 40px ${FONT_UI}`, '한글 Aa'));

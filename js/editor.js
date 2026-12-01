@@ -95,7 +95,7 @@ export async function openEditor(item, ctx) {
       el('div', { class: 'ed-top' }, el('button', { class: 'ed-close', text: '닫기', onclick: () => close() }), el('b', { text: '사진 편집' }), saveBtn),
       el('div', { class: 'ed-tabs' }, ...tabs),
       stage, panel, bar);
-    document.body.append(root);
+    document.body.append(root); document.body.classList.add('editing');
 
     const dirty = () => history.length > 0;
     const snap = () => { history.push({ base, strokes: strokes.map((s) => ({ ...s, pts: s.pts.slice() })) }); if (history.length > HISTORY) history.shift(); };
@@ -282,6 +282,7 @@ export async function openEditor(item, ctx) {
             const v = ta.value.trim(); if (!v) return;
             try { await ctx.onExcerpt(v); ctx.toast('발췌한 문장에 저장했어요 (메뉴 → 발췌한 문장)'); panel.hidden = true; } catch (e) { ctx.toast('저장하지 못했어요: ' + (e.message || e)); }
           }, { class: 'ed-btn gold' }),
+          ctx.onCard ? btn('🖼 카드뉴스', async () => { const v = ta.value.trim(); if (!v) return; try { await ctx.onCard(v); } catch (e) { ctx.toast('카드를 열지 못했어요: ' + (e.message || e)); } }) : null,
           btn('복사', async () => { try { await navigator.clipboard.writeText(ta.value); ctx.toast('복사했어요'); } catch (e) { ta.select(); ctx.toast('길게 눌러 복사하세요'); } }),
           btn('닫기', () => { panel.hidden = true; })));
     }
@@ -314,7 +315,7 @@ export async function openEditor(item, ctx) {
     }
     function done(saved) {
       window.removeEventListener('resize', onResize);
-      root.remove();
+      root.remove(); document.body.classList.remove('editing');
       resolve({ saved });
     }
     const onResize = () => layout();

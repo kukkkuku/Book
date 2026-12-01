@@ -11,6 +11,7 @@ import { parseToc, tocToText, materialsHash } from './textproc.js';
 import { prettyIsbn } from './isbn.js';
 import { exportBookPdf, DEFAULT_COLOR } from './export.js';
 import { openEditor } from './editor.js';
+import { renderCardNews, CARD_THEMES, CARD_COLORS, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD } from './cardnews.js';
 
 const S = {
   book: null, items: [], idx: 0, busy: false,
@@ -119,7 +120,7 @@ function dropUrls(prefix) {
   for (const [k, v] of [...S.urls]) if (k.startsWith(prefix)) { URL.revokeObjectURL(v); S.urls.delete(k); }
 }
 
-const KIND_LABEL = { cover: '표지', analysis: '분석', page: '촬영 페이지', photo: '추가한 사진', barcode: '바코드 사진' };
+const KIND_LABEL = { cover: '표지', analysis: '분석', page: '촬영 페이지', photo: '추가한 사진', barcode: '바코드 사진', card: '카드뉴스' };
 function itemLabel(it) {
   if (!it) return '';
   if (it.kind === 'analysis') return '분석 · ' + ((CMD_BY_ID[it.analysisType] || {}).name || '');
@@ -999,6 +1000,7 @@ async function editCurrent() {
     await openEditor(it, {
       toast,
       onExcerpt: (text) => addExcerpt(bookId, text, it.id),
+      onCard: async (text) => { await addExcerpt(bookId, text, it.id); await cardSheet(bookId, text); },
       onSave: async (canvas, mode) => {
         if (mode === 'replace') {
           it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = 'image/jpeg'; it.w = canvas.width; it.h = canvas.height;
@@ -1023,6 +1025,7 @@ async function excerptsSheet(bookId) {
   const rows = list.length ? list.map((x, i) => el('div', { class: 'ex-item' },
     el('p', { class: 'ex-text', text: x.text, style: 'white-space:pre-line' }),
     el('div', { class: 'row' },
+      el('button', { class: 'btn accent', text: '🖼 카드뉴스', onclick: () => cardSheet(bookId, x.text, { back: true }) }),
       el('button', { class: 'btn sub', text: '복사', onclick: async () => { try { await navigator.clipboard.writeText(x.text); toast('복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }),
       el('button', { class: 'btn sub', text: '삭제', onclick: async () => {
         const b = await DB.getBook(bookId); b.excerpts = (b.excerpts || []).filter((e) => e.id !== x.id); await DB.putBook(b);
@@ -1036,6 +1039,63 @@ async function excerptsSheet(bookId) {
     el('div', { class: 'row', style: 'margin-top:12px' },
       el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } }),
       el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+  ]);
+}
+
+// ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────
+async function cardSheet(bookId, text, { back = false } = {}) {
+  const book = await DB.getBook(bookId);
+  if (!book) return;
+  let st = { ...DEFAULT_CARD };
+  try { st = { ...st, ...(await DB.getMeta('cardStyle', {})) }; } catch (e) { /* 기본값 */ }
+  let body = text, seq = 0, timer = 0, truncated = false;
+  const prev = el('canvas', { class: 'card-prev', 'aria-label': '카드뉴스 미리보기' });
+  const note = el('p', { class: 'hint', style: 'margin:6px 0 0' });
+  const ta = el('textarea', { class: 'card-text', rows: 3, 'aria-label': '카드에 넣을 문장' }, body);
+  ta.addEventListener('input', () => { body = ta.value; draw(250); });
+  const chips = el('div', { class: 'card-chips' }), dots = el('div', { class: 'card-dots' }), opts = el('div', { class: 'card-chips' });
+  const custom = el('input', { type: 'color', value: st.color, 'aria-label': '직접 고르기', class: 'color-custom' });
+  custom.addEventListener('input', () => { st.color = custom.value; build(); draw(); });
+  function build() {
+    chips.replaceChildren(...CARD_THEMES.map(([t, name]) => el('button', { class: 'chip' + (st.theme === t ? ' on' : ''), 'data-theme': t, text: name, onclick: () => { st.theme = t; build(); draw(); } })));
+    dots.replaceChildren(...CARD_COLORS.map((c) => el('button', { class: 'sw' + (st.color === c ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': c, onclick: () => { st.color = c; custom.value = c; build(); draw(); } })), custom);
+    opts.replaceChildren(
+      ...CARD_RATIOS.map(([r]) => el('button', { class: 'chip' + (st.ratio === r ? ' on' : ''), 'data-ratio': r, text: r, onclick: () => { st.ratio = r; build(); draw(); } })),
+      ...CARD_FONTS.map(([f, name]) => el('button', { class: 'chip' + (st.font === f ? ' on' : ''), 'data-font': f, text: name, onclick: () => { st.font = f; build(); draw(); } })));
+  }
+  function draw(delay = 0) {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      const c = await renderCardNews(book, body, st);
+      if (my !== seq) return;
+      prev.width = c.width; prev.height = c.height;
+      prev.getContext('2d').drawImage(c, 0, 0);
+      truncated = !!c.__truncated;
+      note.textContent = truncated ? '문장이 길어서 잘렸어요. 문장을 줄이거나 두 장으로 나눠 보세요.' : (c.__size < 46 ? '글씨가 작아졌어요. 짧게 줄이면 더 보기 좋아요.' : '');
+    }, delay);
+  }
+  async function save() {
+    if (!body.trim()) return toast('카드에 넣을 문장을 적어 주세요');
+    clearTimeout(timer);
+    const c = await renderCardNews(book, body, st);
+    try { await DB.setMeta('cardStyle', st); } catch (e) { /* 무시 */ }
+    const rec = await saveCanvasItem(bookId, c, { kind: 'card', meta: { from: 'excerpt', text: body.trim(), style: { ...st } } });
+    closeSheet(true);
+    if (S.book && S.book.id === bookId) { await reloadItems(rec.id); renderStage(); }
+    toast('카드뉴스를 페이지로 추가했어요');
+  }
+  build(); draw();
+  openSheet([
+    el('h2', { text: '카드뉴스 만들기' }),
+    el('div', { class: 'card-prev-wrap' }, prev), note,
+    ta,
+    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '배경'), chips,
+    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '색'), dots,
+    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '비율 · 글꼴'), opts,
+    el('div', { class: 'row', style: 'margin-top:14px' },
+      el('button', { class: 'btn accent', id: 'cardSave', text: '페이지로 추가', onclick: save }),
+      el('button', { class: 'btn', text: back ? '목록으로' : '닫기', onclick: () => (back ? excerptsSheet(bookId) : closeSheet()) })),
   ]);
 }
 

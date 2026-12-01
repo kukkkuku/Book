@@ -9,7 +9,7 @@ const PW = 1190, PH = 1684; // 정보 쪽(A4 비율)
 const MARGIN = 90;
 export const DEFAULT_COLOR = '#2d4a5b';
 
-const KIND = { cover: '표지', analysis: '분석', page: '촬영 페이지', photo: '추가한 사진', barcode: '바코드 사진' };
+const KIND = { cover: '표지', analysis: '분석', page: '촬영 페이지', photo: '추가한 사진', barcode: '바코드 사진', card: '카드뉴스' };
 export const itemCaption = (it) => (it.kind === 'analysis' ? `분석 · ${(CMD_BY_ID[it.analysisType] || {}).name || ''}` : KIND[it.kind] || '이미지');
 
 // 긴 글이 여러 쪽에 걸쳐 흘러가는 "정보 쪽"을 그린다
