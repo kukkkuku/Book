@@ -797,6 +797,58 @@ ok('형광 친 글만 읽는다: 칠하지 않은 앞뒤 줄과 줄 앞 ‘만,�
 await shot('40-pale-highlight');
 await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
 
+// ── AI 분석(선택): 근거 인용을 받아 자료에 실제로 있는 것만 남긴다 ──
+const aiUnit = await page.evaluate(async () => {
+  const m = await import('./js/ai.js');
+  const passages = [{ id: 'S1', src: 'page', label: 'p', text: '인류는 허구를 믿는 능력 덕분에 낯선 사람들과도 협력할 수 있었다. 농업 혁명은 더 많은 식량을 주었다.' }];
+  return {
+    real: !!m.locateQuote('허구를 믿는 능력 덕분에 낯선 사람들과도 협력할 수 있었다', passages),
+    spaced: !!m.locateQuote('허구를  믿는 능력 덕분에,  낯선 사람들과도 협력할 수 있었다.', passages),
+    fake: !!m.locateQuote('인류는 달에 도시를 세웠다고 이 책은 말한다 분명히', passages),
+    short: !!m.locateQuote('협력', passages),
+    parsed: m.parseJson('```json\n{"a": 1}\n```').a,
+  };
+});
+ok('AI 근거 검사: 실제 인용은 통과(공백·문장부호 차이 무시), 지어낸 인용·너무 짧은 인용은 탈락', aiUnit.real && aiUnit.spaced && !aiUnit.fake && !aiUnit.short && aiUnit.parsed === 1, JSON.stringify(aiUnit));
+let aiCalls = 0, aiMode = 'ok';
+await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
+  aiCalls++;
+  if (aiMode === 'quota') return route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":{"message":"quota"}}' });
+  const body = route.request().postDataJSON(); const text = body.contents[0].parts[0].text;
+  if (!/\[요청\]/.test(text)) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"ok": true}' }] } }] }) });
+  const m = /\[S1\] \([^)]*\)\n([\s\S]*?)(?:\n\n\[S2\]|\n\n\[요청\])/.exec(text);
+  const sn = (m ? m[1] : '').split(/(?<=[.!?다])\s+/).map((x) => x.trim()).filter((x) => x.length >= 20 && x.length <= 90);
+  const pick = (i) => sn[i % Math.max(1, sn.length)] || '';
+  const out = { message: { text: '모의 중심 메시지', evidence: pick(0) }, themes: [
+    { label: '주제 하나', text: '설명 하나', evidence: pick(1) }, { label: '주제 둘', text: '설명 둘', evidence: pick(2) }, { label: '주제 셋', text: '설명 셋', evidence: pick(3) },
+    { label: '가짜 주제', text: '지어낸 설명', evidence: '이 문장은 자료 어디에도 없는 지어낸 인용입니다 정말로 그렇습니다' }] };
+  return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }) });
+});
+await toLibrary();
+await page.click('#btnSettings'); await page.waitForSelector('#sheet #aiTest');
+await page.fill('#sheet input[aria-label="AI 키"]', 'test-key-123');
+await page.click('#sheet #aiTest');
+await page.waitForFunction(() => /연결됐어요/.test(document.querySelector('#sheet .ai-box').innerText), null, { timeout: 15000 });
+ok('설정의 AI 분석 칸: 키를 넣고 ‘연결 시험’을 누르면 연결 결과가 보인다', aiCalls >= 1);
+await page.click('#sheet .btn.accent.block'); await page.waitForFunction(() => document.querySelector('#sheet').hidden);
+const savedAi = await page.evaluate(async () => (await window.__atlas.DB.getMeta('keys', {})).ai);
+ok('AI 키는 이 기기의 저장소에 저장된다', savedAi && savedAi.key === 'test-key-123' && savedAi.provider === 'gemini', JSON.stringify({ ...savedAi, key: '***' }));
+await openBook('사피엔스');
+await analyze('themes');
+await page.waitForFunction(() => /보관 완료|이미 보관된|AI 분석을 만들지 못했어요|자료가 부족|내용이 아직 부족/.test((document.querySelector('#status') || {}).innerText || ''), null, { timeout: 60000 });
+const aiRes = await page.evaluate(() => { const m = window.__lastModel; const S = window.__atlas.S; const it = S.items[S.idx]; return { ai: m && m.ai, n: m && m.themes && m.themes.length, dropped: m && m.droppedCount, basis: m && m.basis, status: document.querySelector('#status').innerText.slice(0, 40), kind: it.kind, metaBasis: it.meta && it.meta.basis }; });
+ok('AI 분석: 근거가 확인된 주제만 남고 지어낸 인용 항목은 버려진다', aiRes.ai === true && aiRes.n === 3 && aiRes.dropped === 1 && /AI 정리/.test(aiRes.basis || ''), JSON.stringify(aiRes));
+ok('AI로 만든 분석 이미지가 책에 보관되고 근거에 AI 표시가 남는다', aiRes.kind === 'analysis' && /AI 정리/.test(aiRes.metaBasis || ''));
+await shot('41-ai-themes');
+// 한도 초과(429)면 이유를 알리고 ‘AI 없이 만들기’를 고르게 한다
+aiMode = 'quota';
+await analyze('visualnote');
+await page.waitForFunction(() => /AI 분석을 만들지 못했어요/.test((document.querySelector('#status') || {}).innerText || ''), null, { timeout: 60000 });
+const aiErr = await page.locator('#status').innerText();
+ok('AI 오류(무료 한도 초과)는 이유와 함께 알리고 ‘AI 없이 만들기’를 고르게 한다', /무료 사용 한도/.test(aiErr) && /AI 없이 만들기/.test(aiErr), aiErr.replace(/\n/g, ' / ').slice(0, 100));
+await page.unroute('https://generativelanguage.googleapis.com/**');
+await page.evaluate(async () => { const { S, DB } = window.__atlas; S.keys.ai.key = ''; await DB.setMeta('keys', S.keys); });
+
 // ── 색 테마: 표지·서재 카드·카드뉴스가 같은 색 묶음을 쓴다 ──
 const pxOf = (sel) => page.evaluate((q) => { const c = document.querySelector(q); const d = c.getContext('2d').getImageData(4, 4, 1, 1).data; return [d[0], d[1], d[2]]; }, sel);
 await page.click('#btnMenu'); await page.click('#sheet >> text=표지 색상');

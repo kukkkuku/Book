@@ -13,6 +13,7 @@ import { exportBookPdf, DEFAULT_COLOR } from './export.js';
 import { openEditor } from './editor.js';
 import { THEMES, THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
+import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
 import { renderCardNews, CARD_THEMES, CARD_COLORS, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD } from './cardnews.js';
 
@@ -20,7 +21,7 @@ const S = {
   book: null, items: [], idx: 0, busy: false,
   preview: null, // 인식 중 보여줄 사진 { url }
   view: 'library', openFolder: '', mode: 'cover',
-  keys: { google: '', kakao: '', nl: '' }, urls: new Map(), lastRecog: null, sheetResolve: null,
+  keys: { google: '', kakao: '', nl: '', ai: { provider: 'gemini', key: '', model: '', baseUrl: '' } }, urls: new Map(), lastRecog: null, sheetResolve: null,
 };
 window.__atlas = { S, DB };
 
@@ -582,11 +583,12 @@ async function ocrItems(list, label) {
 }
 const ensurePageOcr = () => ocrItems(pageItems(), '찍어 둔 페이지를 분석 자료로 써요');
 
-async function runAnalysis(type, { force = false } = {}) {
+async function runAnalysis(type, { force = false, noAI = false } = {}) {
   if (S.busy) return;
   if (!S.book) { toast('먼저 책을 찍어서 보관해 주세요'); pulseCapture(); return; }
   closeSheet(true);
-  const hash = type + ':' + materialsHash(bookWithPages());
+  const useAI = !noAI && type !== 'chaptermap' && aiReady(S.keys.ai);
+  const hash = type + ':' + materialsHash(bookWithPages()) + (useAI ? ':ai' : '');
   const existing = !force && S.items.find((x) => x.kind === 'analysis' && x.analysisType === type && x.materialHash === hash);
   if (existing) {
     goTo(S.items.indexOf(existing));
@@ -596,8 +598,16 @@ async function runAnalysis(type, { force = false } = {}) {
   $('#actAnalyze').setAttribute('aria-busy', 'true');
   try {
     await ensurePageOcr();
-    const model = buildModel(type, bookWithPages());
+    let model = buildModel(type, bookWithPages());
     if (!model.ok) { setBusy(false); return showInsufficient(type, model); }
+    if (useAI) {
+      // 규칙 기반의 '자료가 충분한가' 확인을 통과한 뒤에만 AI에 보낸다
+      try { model = await buildModelAI(type, bookWithPages(), S.keys.ai, model, { onStep: (t) => showStatus({ kind: 'busy', title: 'AI 분석 만드는 중…', sub: `${t} · ${aiName(S.keys.ai)}` }) }); } catch (e) {
+        setBusy(false);
+        return showStatus({ kind: 'err', title: 'AI 분석을 만들지 못했어요', sub: String(e.message || e), actions: [{ label: '다시 시도', main: true, fn: () => runAnalysis(type) }, e.insufficient ? { label: '자료 입력하기', fn: () => openMaterials(type) } : { label: 'AI 없이 만들기', fn: () => runAnalysis(type, { noAI: true }) }] });
+      }
+    }
+    window.__lastModel = model;
     showStatus({ kind: 'busy', title: '분석 만드는 중…', sub: `${CMD_BY_ID[type].cmd} · ${CMD_BY_ID[type].name}${model.basis ? ' · ' + model.basis : ''}` });
     await sleep(30);
     const cb = type === 'chaptermap' ? await coverBitmap() : null;
@@ -707,6 +717,7 @@ function toggleAnalyzeMenu() {
   const curType = cur && cur.kind === 'analysis' ? cur.analysisType : '';
   const nPages = pageItems().length;
   menu.replaceChildren(
+    ...(aiReady(S.keys.ai) ? [el('div', { class: 'menu-note', text: `AI 분석 켜짐 · ${aiName(S.keys.ai)} (자료 안의 내용만, 원문 인용 확인)` })] : []),
     ...(nPages ? [el('div', { class: 'menu-note', text: `찍어 둔 페이지 ${nPages}장의 글자를 분석 자료로 써요` })] : []),
     ...COMMANDS.map((c) => el('button', { role: 'menuitem', 'data-cmd': c.id, class: c.id === curType ? 'now' : '', onclick: () => { closeAnalyzeMenu(); runAnalysis(c.id); } },
       el('span', {}, el('b', { text: c.name }), el('small', { text: c.cmd })),
@@ -959,14 +970,47 @@ async function openSettings() {
     ...field('국립중앙도서관 ISBN 서지정보 인증키 (국내 책 · 목차·소개 포함)', 'nl', '인증키', '국립중앙도서관 회원가입 → Open API 인증키 신청 → 담당자 승인(시간이 걸릴 수 있어요) 순서예요.', 'https://www.nl.go.kr/NL/contents/N31101010000.do', 'Open API 이용안내 열기'),
     ...field('Google Books API 키 (선택)', 'google', 'AIza…', '없어도 되지만 공용 한도(429)에 걸리면 조회가 막혀요.', 'https://console.cloud.google.com/apis/library/books.googleapis.com', 'API 키 만들기'),
   );
+  const ai = S.keys.ai || (S.keys.ai = { provider: 'gemini', key: '', model: '', baseUrl: '' });
+  const aiSel = el('select', { 'aria-label': 'AI 서비스', class: 'ai-sel' }, ...AI_PROVIDERS.map((p) => el('option', { value: p.id, text: p.name, selected: ai.provider === p.id })));
+  const aiKey = el('input', { type: 'password', value: ai.key || '', placeholder: 'AI 키', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'AI 키' });
+  const aiModel = el('input', { type: 'text', value: ai.model || '', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'AI 모델' });
+  const aiBase = el('input', { type: 'text', value: ai.baseUrl || '', placeholder: 'https://api.groq.com/openai/v1', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'AI 주소' });
+  const aiBaseWrap = el('div', {}, el('label', {}, '주소 (OpenAI 호환)'), aiBase);
+  const aiHint = el('p', { class: 'hint', style: 'margin:6px 0 0' });
+  const aiResult = el('p', { class: 'hint', style: 'margin:8px 0 0', 'aria-live': 'polite' });
+  const syncAi = () => {
+    const pv = AI_PROVIDERS.find((x) => x.id === aiSel.value) || AI_PROVIDERS[0];
+    aiBaseWrap.hidden = pv.id !== 'openai';
+    aiModel.placeholder = pv.id === 'gemini' ? `${pv.model} (비워 두면 기본값)` : '모델 이름 (예: llama-3.3-70b-versatile)';
+    aiHint.textContent = pv.hint;
+  };
+  aiSel.addEventListener('change', syncAi); syncAi();
+  const readAi = () => ({ provider: aiSel.value, key: aiKey.value.trim(), model: aiModel.value.trim(), baseUrl: aiBase.value.trim() });
+  const aiBox = el('div', { class: 'ai-box' },
+    el('h3', { class: 'menu-h', style: 'margin-top:0', text: 'AI 분석 (선택)' }),
+    el('p', { class: 'hint', style: 'margin:0 0 8px', text: '키를 넣으면 분석을 AI가 정리해요. 확인된 자료(찍은 페이지·메모·발췌·소개글)만 AI 서비스로 보내고, 항목마다 원문 인용을 받아 자료에 실제로 있는 것만 남겨요. 키는 이 기기에만 저장돼요. 무료 단계에서는 보낸 글이 서비스 개선에 쓰일 수 있어요.' }),
+    el('label', {}, 'AI 서비스'), aiSel,
+    el('label', {}, 'AI 키'), aiKey, aiHint,
+    aiBaseWrap,
+    el('label', {}, '모델'), aiModel,
+    el('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
+      el('button', { class: 'btn sub', id: 'aiTest', text: '연결 시험', onclick: async () => {
+        const cfg = readAi();
+        if (!aiReady(cfg)) { aiResult.textContent = '키(와 주소·모델)를 먼저 넣어 주세요'; return; }
+        aiResult.textContent = '시험하는 중…';
+        try { await testAI(cfg); aiResult.textContent = '✓ 연결됐어요. 이제 분석을 AI로 만들어요'; aiResult.className = 'hint ok'; } catch (e) { aiResult.textContent = '× ' + (e.message || e); aiResult.className = 'hint err'; }
+      } })),
+    aiResult);
   openSheet([
     el('h2', { text: '설정 · 도서 조회 키' }),
     el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기의 이 브라우저에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }),
     box,
+    aiBox,
     el('div', { class: 'note', text: `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 중요한 이미지는 PNG로 저장해 두세요.`, style: 'white-space:pre-line' }),
     versionRow(),
     el('button', { class: 'btn accent block', onclick: async () => {
       for (const i of box.querySelectorAll('input[data-key]')) S.keys[i.dataset.key] = i.value.trim();
+      S.keys.ai = readAi();
       await DB.setMeta('keys', S.keys); closeSheet(true); toast('설정을 저장했어요');
     }, text: '저장' }),
   ]);
@@ -1689,7 +1733,7 @@ async function init() {
   document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);
   S.openFolder = hashFolder();
   setMode('cover'); headerForBook(); renderStage();
-  try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; } catch (e) { /* 무시 */ }
+  try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; S.keys.ai = { provider: 'gemini', key: '', model: '', baseUrl: '', ...(S.keys.ai || {}) }; } catch (e) { /* 무시 */ }
   DB.requestPersistence();
   try { await DB.purgeOldTrash(30); } catch (e) { /* 무시 */ }
   try { await DB.migrateBlobs(); } catch (e) { console.warn('이미지 저장 방식 이전 실패', e); }

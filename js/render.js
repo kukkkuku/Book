@@ -35,7 +35,8 @@ function footer(ctx, H, m, { color = '#8a7f6a', note = '' } = {}) {
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   const cmd = CMD_BY_ID[m.type];
   const basis = m.basis ? `근거: ${m.basis}` : '';
-  const lines = wrapLines(ctx, [basis, note].filter(Boolean).join('  ·  '), W - 120);
+  const noteText = m.ai ? 'AI가 자료 안에서 정리했고 항목마다 원문 인용을 확인했어요' : note; // AI로 만든 분석은 안내 문구도 그에 맞게
+  const lines = wrapLines(ctx, [basis, noteText].filter(Boolean).join('  ·  '), W - 120);
   lines.slice(0, 2).forEach((l, i) => ctx.fillText(l, 60, H - 62 + i * 28));
   ctx.textAlign = 'right';
   ctx.fillText(`독서 아틀라스 · ${cmd ? cmd.cmd : ''}`, W - 60, H - 34);

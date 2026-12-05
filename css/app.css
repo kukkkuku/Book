@@ -441,3 +441,11 @@ body.editing #sheet { z-index: 71; }
 .ig-prev-wrap { display: grid; place-items: center; background: #1b1b19; border-radius: 14px; padding: 10px; }
 .ig-prev { max-width: 100%; max-height: 46dvh; border-radius: 8px; display: block; }
 .card-chips .chip small { font-size: 11px; opacity: .75; font-weight: 600; margin-left: 4px; }
+
+/* AI 분석 설정 */
+.ai-box { margin: 16px 0; padding: 14px; border-radius: 16px; background: #eef1f5; }
+.ai-box label { display: block; margin: 10px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.ai-sel { width: 100%; padding: 11px 10px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; font-size: 15px; }
+.ai-box input { width: 100%; }
+.hint.ok { color: #1f6b46; font-weight: 700; }
+.hint.err { color: var(--danger); font-weight: 700; }
