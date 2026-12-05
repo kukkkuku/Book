@@ -1608,7 +1608,7 @@ async function leaveBook() {
 // ───────────────────────── 이미지 보기: 확대·이동·넘기기를 책 화면 안에서 ─────────────────────────
 // (예전의 별도 확대 화면을 없애고, 책 화면의 큰 이미지가 그대로 확대·이동·스와이프를 지원한다)
 const Z = { scale: 1, x: 0, y: 0, base: 1, nw: 0, nh: 0, ptrs: new Map(), start: null, lastTap: 0, pinch: null };
-const PAGER_H = 58, TOP_H = 54; // 아래 쪽 넘김 막대·위 버튼(PNG, 확대)이 차지하는 높이: 이미지가 가려지지 않게 비워 둔다
+const PAGER_H = 58, TOP_H = 8; // 아래 쪽 넘김 막대가 차지하는 높이를 비워 두고, 위쪽은 살짝만 띄운다 (예전엔 위 버튼 자리였다)
 const zArea = () => { const f = $('#stageFrame'); return { cw: f.clientWidth, ch: Math.max(80, f.clientHeight - PAGER_H - TOP_H) }; };
 function zApply() { $('#stageImg').style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.scale})`; }
 function zFit() {
