@@ -22,14 +22,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       # 빌드 없는 정적 앱: 앱에 필요한 파일만 담아 올린다
       # 앱 설정 화면의 '앱 버전'과 최신 버전 확인에 쓰는 값: 커밋 해시와 빌드 시각(한국 시간)
       - name: 버전 기록
         run: |
           SHA="${GITHUB_SHA::7}"
           BUILT="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
-          printf '{"sha":"%s","builtAt":"%s"}\n' "$SHA" "$BUILT" > version.json
-          printf '// 배포 시 자동 생성\nexport const VERSION = { sha: "%s", builtAt: "%s" };\n' "$SHA" "$BUILT" > js/version.js
+          # 사람이 읽는 버전 이름: v메이저.배포횟수. 큰 변화가 있을 때 MAJOR 를 올리고 BASE 를 그때의 커밋 수로 맞춰 다시 v?.0 부터 센다
+          MAJOR=1; BASE=40
+          LABEL="v$MAJOR.$(( $(git rev-list --count HEAD) - BASE ))"
+          printf '{"sha":"%s","label":"%s","builtAt":"%s"}\n' "$SHA" "$LABEL" "$BUILT" > version.json
+          printf '// 배포 시 자동 생성\nexport const VERSION = { sha: "%s", label: "%s", builtAt: "%s" };\n' "$SHA" "$LABEL" "$BUILT" > js/version.js
       - run: |
           mkdir _site
           cp -r index.html proto-card.html manifest.webmanifest sw.js .nojekyll version.json css js fonts icons vendor _site/
