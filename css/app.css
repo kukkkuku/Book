@@ -100,8 +100,7 @@ body.busy .act, body.busy .fab-btn, body.busy .btn-main { pointer-events: none; 
 
 /* 서재 (eReader와 같은 구조) */
 #library { position: absolute; inset: var(--sat) var(--sar) 0 var(--sal); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
-.lib-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 4px; }
-.tabchip { display: inline-flex; align-items: center; gap: 8px; background: var(--forest-soft); color: var(--forest); font-weight: 700; font-size: 17px; padding: 10px 16px; border-radius: 16px; }
+.lib-top { display: flex; align-items: center; justify-content: flex-end; padding: 12px 16px 4px; }
 #btnSettings { color: var(--forest); }
 #libBody { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px calc(28px + var(--sab)); }
 .page-title { margin: 0; font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; color: var(--forest); }
