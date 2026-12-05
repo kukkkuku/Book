@@ -1006,28 +1006,28 @@ ok('삭제한 사진은 목록·개수에 잡히지 않는다', pdfN === trashBe
 
 // ── 앱 버전 · 최신 버전 확인 (설정 화면) ──
 await toLibrary();
-let latestSha = 'abc1234', latestLabel = 'v1.3';
+let latestSha = 'abc1234';
 const bctx = page.context();
-await bctx.route('**/js/version.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const VERSION = { sha: "abc1234", label: "v1.3", builtAt: "2026-12-01 21:36" };' }));
-await bctx.route('**/version.json*', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ sha: latestSha, label: latestLabel, builtAt: '2026-12-02 09:10' }) }));
+await bctx.route('**/js/version.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const VERSION = { sha: "abc1234", builtAt: "2026-12-01 21:36" };' }));
+await bctx.route('**/version.json*', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ sha: latestSha, builtAt: '2026-12-02 09:10' }) }));
 await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
 await page.reload(); await page.waitForSelector('#btnSettings');
 await page.click('#btnSettings'); await page.waitForSelector('#sheet .ver-row');
 await page.waitForFunction(() => /최신 버전이에요/.test(document.querySelector('#sheet .ver-status').innerText), null, { timeout: 15000 });
 const verText = await page.locator('#sheet .ver-row').innerText();
-ok('설정에 앱 버전(v1.3)과 빌드 시각·해시가 보인다', /앱 버전\s*v1\.3/.test(verText) && /2026-12-01 21:36 빌드 · abc1234/.test(verText), verText.replace(/\n/g, ' / '));
+ok('설정에 앱 버전(커밋 해시)과 빌드 시각이 보인다', /앱 버전\s*abc1234/.test(verText) && /2026-12-01 21:36 빌드/.test(verText), verText.replace(/\n/g, ' / '));
 ok('최신 버전과 같으면 ‘최신 버전이에요’로 표시한다', /✓ 최신 버전이에요/.test(verText));
 await shot('34-version-ok');
 await page.click('#sheet .ver-btn');
 await page.waitForFunction(() => /이미 최신 버전이에요/.test(document.querySelector('#toast').innerText));
 ok('같은 버전에서 새로고침을 누르면 ‘이미 최신 버전’이라고 알리고 그대로 둔다', true);
 // 새 버전이 올라온 경우: 안내 + 누르면 앱 코드 저장본을 지우고 다시 불러온다
-latestSha = 'def5678'; latestLabel = 'v1.4';
+latestSha = 'def5678';
 await page.evaluate(async () => { const c = await caches.open('atlas-v2'); await c.put('/marker-old-js/js/old.js', new Response('x')); await c.put('/vendor/keep.bin', new Response('y')); });
 await page.click('#sheetClose').catch(() => {}); await page.evaluate(() => document.querySelector('#sheetBack').click());
 await page.click('#btnSettings'); await page.waitForSelector('#sheet .ver-row');
-await page.waitForFunction(() => /새 버전이 있어요: v1\.4/.test(document.querySelector('#sheet .ver-status').innerText), null, { timeout: 15000 });
-ok('새 버전이 있으면 v1.4처럼 버전 이름으로 알려 준다', true);
+await page.waitForFunction(() => /새 버전이 있어요: def5678/.test(document.querySelector('#sheet .ver-status').innerText), null, { timeout: 15000 });
+ok('새 버전이 있으면 해시와 함께 알려 준다', true);
 await shot('35-version-new');
 await Promise.all([page.waitForEvent('load'), page.click('#sheet .ver-btn')]);
 await page.waitForSelector('#btnSettings');
