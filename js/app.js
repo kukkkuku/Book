@@ -1351,6 +1351,7 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
     st = { ...st, color: bcol.c1, color2: bcol.c2 || '', accent: bcol.accent, tid: bcol.theme, ...(th ? { theme: th.bg } : {}) };
   }
   let body = text, who = source || '', seq = 0, timer = 0, truncated = false;
+  let shapePicked = false; // 배경 모양을 직접 골랐으면 색 조합을 바꿔도 모양은 그대로 둔다 (고르기 전에만 색 조합의 추천 모양을 쓴다)
   // 시트가 저장으로 끝났는지(true) 그냥 닫혔는지(false)를 호출한 쪽에 알려 준다
   let settled = false, resolveFn = () => {};
   const result = new Promise((r) => { resolveFn = r; });
@@ -1366,9 +1367,9 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
   const custom = el('input', { type: 'color', value: st.color, 'aria-label': '직접 고르기', class: 'color-custom' });
   custom.addEventListener('input', () => { st = { ...st, color: custom.value, color2: '', accent: '', tid: '' }; build(); draw(); });
   function build() {
-    themes.replaceChildren(...THEMES.map((t) => el('button', { class: 'theme-sw' + (st.tid === t.id ? ' on' : ''), 'data-theme': t.id, onclick: () => { st = { ...st, color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, theme: t.bg }; custom.value = t.c1; build(); draw(); } },
+    themes.replaceChildren(...THEMES.map((t) => el('button', { class: 'theme-sw' + (st.tid === t.id ? ' on' : ''), 'data-theme': t.id, onclick: () => { st = { ...st, color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, ...(shapePicked ? {} : { theme: t.bg }) }; custom.value = t.c1; build(); draw(); } },
       el('span', { class: 'sw-face', style: themeSwatch(t) }), el('span', { class: 'sw-name', text: t.name }))));
-    chips.replaceChildren(...CARD_THEMES.map(([t, name]) => el('button', { class: 'chip' + (st.theme === t ? ' on' : ''), 'data-theme': t, text: name, onclick: () => { st.theme = t; build(); draw(); } })));
+    chips.replaceChildren(...CARD_THEMES.map(([t, name]) => el('button', { class: 'chip' + (st.theme === t ? ' on' : ''), 'data-theme': t, text: name, onclick: () => { st.theme = t; shapePicked = true; build(); draw(); } })));
     dots.replaceChildren(...CARD_COLORS.map((c) => el('button', { class: 'sw' + (st.color === c ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': c, onclick: () => { st = { ...st, color: c, color2: '', accent: '', tid: '' }; custom.value = c; build(); draw(); } })), custom);
     opts.replaceChildren(
       ...CARD_RATIOS.map(([r]) => el('button', { class: 'chip' + (st.ratio === r ? ' on' : ''), 'data-ratio': r, text: r, onclick: () => { st.ratio = r; build(); draw(); } })),

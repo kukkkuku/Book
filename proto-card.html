@@ -194,10 +194,10 @@ function buildColor() {
   paintShapes();
   top.addEventListener('click', (e) => {
     const m = e.target.closest('[data-mood]'); if (m) { st.mood = m.dataset.mood; return setTab('color'); }
-    const s = e.target.closest('[data-tid]'); if (s) { const t = T[s.dataset.tid]; Object.assign(st, { color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, theme: t.bg, usePhoto: false }); setTab('color'); draw(); }
+    const s = e.target.closest('[data-tid]'); if (s) { const t = T[s.dataset.tid]; Object.assign(st, { color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, ...(st.shapePicked ? {} : { theme: t.bg }), usePhoto: false }); setTab('color'); draw(); }
   });
   top.querySelector('#custom').addEventListener('input', (e) => { Object.assign(st, { color: e.target.value, color2: '', accent: '', tid: '', usePhoto: false }); draw(200); clearTimeout(buildColor.t); buildColor.t = setTimeout(paintShapes, 350); });
-  shapes.addEventListener('click', (e) => { const b = e.target.closest('[data-shape]'); if (!b) return; st.theme = b.dataset.shape; st.usePhoto = false; box.querySelectorAll('.shape').forEach((x) => x.setAttribute('aria-pressed', x === b)); shapes.querySelector('.lab b').textContent = NAME[st.theme]; draw(); });
+  shapes.addEventListener('click', (e) => { const b = e.target.closest('[data-shape]'); if (!b) return; st.theme = b.dataset.shape; st.shapePicked = true; st.usePhoto = false; box.querySelectorAll('.shape').forEach((x) => x.setAttribute('aria-pressed', x === b)); shapes.querySelector('.lab b').textContent = NAME[st.theme]; draw(); });
 }
 // 모양 미리보기는 실제 카드와 같은 그림 방식으로 작게 만든다
 let shapeSeq = 0;

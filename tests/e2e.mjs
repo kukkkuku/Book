@@ -668,6 +668,14 @@ await page.click('#sheet .ex-item >> text=카드뉴스');
 await page.waitForSelector('#sheet canvas.card-prev');
 await page.waitForFunction(() => { const c = document.querySelector('#sheet canvas.card-prev'); return c && c.width === 1080 && c.height === 1350; });
 ok('카드뉴스 미리보기가 4:5 카드로 그려진다', true);
+// 모양을 고르기 전에는 색 조합의 추천 모양이 적용되고, 직접 고른 뒤에는 색 조합을 바꿔도 모양이 그대로다
+await page.click('#sheet .theme-sw[data-theme="sunset"]');
+const shapeAuto = await page.locator('#sheet .card-chips .chip.on').first().getAttribute('data-theme');
+await page.click('#sheet .card-chips [data-theme="kraft"]');
+await page.click('#sheet .theme-sw[data-theme="lilac"]');
+await page.click('#sheet .theme-sw[data-theme="mint"]');
+const shapeKept = await page.locator('#sheet .card-chips .chip.on').first().getAttribute('data-theme');
+ok('배경 모양을 고른 뒤 색 조합을 바꿔도 모양은 그대로 둔다', shapeAuto === 'gradient' && shapeKept === 'kraft', shapeAuto + ' → ' + shapeKept);
 await page.click('#sheet [data-theme="marker"]');
 await page.click('#sheet [data-color="#6b2f3a"]');
 await page.click('#sheet [data-ratio="1:1"]');
