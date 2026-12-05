@@ -15,7 +15,8 @@ import { THEMES, THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
-import { renderCardNews, CARD_THEMES, CARD_COLORS, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, fontSpec } from './cardnews.js';
+import { DEFAULT_CARD } from './cardnews.js';
+import { openCardEditor } from './cardeditor.js';
 
 const S = {
   book: null, items: [], idx: 0, busy: false,
@@ -177,7 +178,7 @@ function renderStage() {
     img.onload = () => { broken.hidden = true; img.hidden = false; zFit(); };
     img.src = url;
     img.alt = `${S.book.title} ${itemLabel(it)}`;
-    $('#dlBtn').hidden = false; $('#editBtn').hidden = !EDITABLE.includes(it.kind);
+    $('#dlBtn').hidden = false; $('#editBtn').hidden = !(EDITABLE.includes(it.kind) || it.kind === 'card');
   }
   pager.hidden = S.items.length <= 0;
   $('#pagerText').textContent = `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}`;
@@ -776,6 +777,7 @@ async function toggleImageMenu() {
     el('span', {}, el('b', { text: `${icon} ${label}` }), sub ? el('small', { text: sub }) : null));
   menu.replaceChildren(
     ...(EDITABLE.includes(it.kind) ? [item('✂️', '사진 편집', '자르기 · 형광펜 · 문장 추출', () => editCurrent())] : []),
+    ...(it.kind === 'card' ? [item('✏️', '카드 편집', '글 · 색 · 모양 · 사진 배경 · 글꼴', () => editCurrent())] : []),
     item('⬇️', 'PNG로 저장', '파일로 내려받아요', () => downloadItem(it)),
     item('📤', '사진 앱에 저장 · 공유', 'iPhone에서는 ‘이미지 저장’을 고르세요', () => shareItem(it)),
     item('📸', '인스타로 보내기', '이 이미지를 스토리·피드로', () => instaSheet(S.book.id, { only: [it.id] })),
@@ -1182,6 +1184,7 @@ async function addExcerpt(bookId, text, itemId = '', source = '') {
 }
 async function editCurrent() {
   const it = currentItem();
+  if (it && it.kind === 'card' && !S.busy && !S.preview) return editCard(it);
   if (!it || S.busy || S.preview || !EDITABLE.includes(it.kind)) return;
   if (!(it.blob instanceof Blob) || !it.blob.size) return toast('이 사진 파일을 열 수 없어서 편집할 수 없어요');
   const bookId = S.book.id;
@@ -1339,77 +1342,56 @@ function instaReady(book, files, f, handle, back) {
 // ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────
 async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
   const book = await DB.getBook(bookId);
-  if (!book) return;
-  let st = { ...DEFAULT_CARD };
-  try { st = { ...st, ...(await DB.getMeta('cardStyle', {})) }; } catch (e) { /* 기본값 */ }
+  if (!book) return false;
+  let style = { ...DEFAULT_CARD };
+  try { style = { ...style, ...(await DB.getMeta('cardStyle', {})) }; } catch (e) { /* 기본값 */ }
+  delete style.photo; delete style.usePhoto;
   // 책에 표지 테마·색이 있으면 카드뉴스도 같은 색으로 시작한다
   const bcol = bookColors(book);
   if (bcol) {
     const th = THEME_BY_ID[bcol.theme];
-    st = { ...st, color: bcol.c1, color2: bcol.c2 || '', accent: bcol.accent, tid: bcol.theme, ...(th ? { theme: th.bg } : {}) };
+    style = { ...style, color: bcol.c1, color2: bcol.c2 || '', accent: bcol.accent, tid: bcol.theme, ...(th ? { theme: th.bg } : {}) };
   }
-  let body = text, who = source || '', seq = 0, timer = 0, truncated = false;
-  let shapePicked = false; // 배경 모양을 직접 골랐으면 색 조합을 바꿔도 모양은 그대로 둔다 (고르기 전에만 색 조합의 추천 모양을 쓴다)
-  // 시트가 저장으로 끝났는지(true) 그냥 닫혔는지(false)를 호출한 쪽에 알려 준다
-  let settled = false, resolveFn = () => {};
-  const result = new Promise((r) => { resolveFn = r; });
-  const finish = (v) => { if (!settled) { settled = true; resolveFn(v); } };
-  const prev = el('canvas', { class: 'card-prev', 'aria-label': '카드뉴스 미리보기' });
-  const note = el('p', { class: 'hint', style: 'margin:6px 0 0' });
-  const ta = el('textarea', { class: 'card-text', rows: 3, 'aria-label': '카드에 넣을 문장' }, body);
-  ta.addEventListener('input', () => { body = ta.value; draw(250); });
-  const srcIn = el('input', { type: 'text', class: 'card-source', placeholder: '화자·출처 (선택) — 카드에 ‘— 이름’으로 작게 들어가요', value: who, 'aria-label': '화자 또는 출처' });
-  srcIn.addEventListener('input', () => { who = srcIn.value; draw(250); });
-  const srcWrap = el('div', { class: 'card-inwrap' }, srcIn, el('button', { class: 'in-x', 'aria-label': '화자·출처 지우기', text: '✕', onclick: () => { srcIn.value = ''; who = ''; draw(0); srcIn.focus(); } }));
-  const themes = el('div', { class: 'theme-grid small' }), chips = el('div', { class: 'card-chips' }), dots = el('div', { class: 'card-dots' }), opts = el('div', { class: 'card-chips' });
-  const custom = el('input', { type: 'color', value: st.color, 'aria-label': '직접 고르기', class: 'color-custom' });
-  custom.addEventListener('input', () => { st = { ...st, color: custom.value, color2: '', accent: '', tid: '' }; build(); draw(); });
-  function build() {
-    themes.replaceChildren(...THEMES.map((t) => el('button', { class: 'theme-sw' + (st.tid === t.id ? ' on' : ''), 'data-theme': t.id, onclick: () => { st = { ...st, color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, ...(shapePicked ? {} : { theme: t.bg }) }; custom.value = t.c1; build(); draw(); } },
-      el('span', { class: 'sw-face', style: themeSwatch(t) }), el('span', { class: 'sw-name', text: t.name }))));
-    chips.replaceChildren(...CARD_THEMES.map(([t, name]) => el('button', { class: 'chip' + (st.theme === t ? ' on' : ''), 'data-theme': t, text: name, onclick: () => { st.theme = t; shapePicked = true; build(); draw(); } })));
-    dots.replaceChildren(...CARD_COLORS.map((c) => el('button', { class: 'sw' + (st.color === c ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': c, onclick: () => { st = { ...st, color: c, color2: '', accent: '', tid: '' }; custom.value = c; build(); draw(); } })), custom);
-    opts.replaceChildren(
-      ...CARD_RATIOS.map(([r]) => el('button', { class: 'chip' + (st.ratio === r ? ' on' : ''), 'data-ratio': r, text: r, onclick: () => { st.ratio = r; build(); draw(); } })),
-      ...CARD_FONTS.map(([f, name]) => el('button', { class: 'chip' + (st.font === f ? ' on' : ''), 'data-font': f, style: `font-family:${fontSpec(f).fam};font-weight:${fontSpec(f).w}`, text: name, onclick: () => { st.font = f; build(); draw(); } })));
+  closeSheet(true);
+  const r = await openCardEditor({ book, text, source, style, bookPhotos: await bookPhotoList(bookId), toast });
+  if (!r) { if (back) excerptsSheet(bookId); return false; }
+  try { const keep = { ...r.style }; delete keep.photo; delete keep.usePhoto; await DB.setMeta('cardStyle', keep); } catch (e) { /* 무시 */ }
+  const rec = await saveCardItem(bookId, r);
+  if (S.book && S.book.id === bookId) { await reloadItems(rec.id); renderStage(); }
+  toast('카드뉴스를 페이지로 추가했어요');
+  return true;
+}
+// 카드 편집기에서 고를 수 있는 이 책의 사진(표지·찍은 사진·페이지)
+async function bookPhotoList(bookId) {
+  try { return (await DB.listItems(bookId)).filter((x) => ['cover', 'photo', 'page', 'barcode'].includes(x.kind) && x.blob instanceof Blob && x.blob.size).map((x) => ({ id: x.id, blob: x.blob, thumb: x.thumb })); } catch (e) { return []; }
+}
+async function saveCardItem(bookId, r) {
+  const blob = await canvasToJpeg(r.canvas);
+  const thumb = await makeThumb(r.canvas, 320);
+  return DB.addItem(bookId, { kind: 'card', blob, thumb, bg: r.bgBlob || null, w: r.canvas.width, h: r.canvas.height, mime: blob.type, meta: { from: 'excerpt', text: r.text, source: r.source, style: r.style } });
+}
+// 이미 만든 카드뉴스 다시 고치기: 같은 편집기가 저장된 글·색·사진 배경 그대로 열린다
+async function editCard(it) {
+  const bookId = S.book.id;
+  const m = it.meta || {};
+  setBusy(true);
+  let r;
+  try {
+    r = await openCardEditor({ book: S.book, text: m.text || '', source: m.source || '', style: m.style || {}, bgBlob: it.bg || null, bookPhotos: await bookPhotoList(bookId), editing: true, toast });
+  } finally { setBusy(false); }
+  if (!r) return;
+  if (r.action === 'update') {
+    it.blob = await canvasToJpeg(r.canvas); it.thumb = await makeThumb(r.canvas, 320); it.mime = it.blob.type; it.w = r.canvas.width; it.h = r.canvas.height;
+    it.bg = r.bgBlob || null; it.status = 'ok'; it.rev = (it.rev || 0) + 1;
+    it.meta = { ...m, from: 'excerpt', text: r.text, source: r.source, style: r.style, edited: true };
+    await DB.putItem(it); dropUrls(it.id + ':');
+    await reloadItems(it.id); renderStage();
+    toast('카드를 고쳐서 저장했어요');
+  } else {
+    const rec = await saveCardItem(bookId, r);
+    await reloadItems(rec.id); renderStage();
+    toast('새 카드로 추가했어요');
   }
-  function draw(delay = 0) {
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const my = ++seq;
-      const c = await renderCardNews(book, body, { ...st, source: who });
-      if (my !== seq) return;
-      prev.width = c.width; prev.height = c.height;
-      prev.getContext('2d').drawImage(c, 0, 0);
-      truncated = !!c.__truncated;
-      note.textContent = truncated ? '문장이 길어서 잘렸어요. 문장을 줄이거나 두 장으로 나눠 보세요.' : (c.__size < 46 ? '글씨가 작아졌어요. 짧게 줄이면 더 보기 좋아요.' : '');
-    }, delay);
-  }
-  async function save() {
-    if (!body.trim()) return toast('카드에 넣을 문장을 적어 주세요');
-    clearTimeout(timer);
-    const c = await renderCardNews(book, body, { ...st, source: who });
-    try { await DB.setMeta('cardStyle', st); } catch (e) { /* 무시 */ }
-    const rec = await saveCanvasItem(bookId, c, { kind: 'card', meta: { from: 'excerpt', text: body.trim(), source: who.trim(), style: { ...st } } });
-    closeSheet(true);
-    if (S.book && S.book.id === bookId) { await reloadItems(rec.id); renderStage(); }
-    toast('카드뉴스를 페이지로 추가했어요');
-    finish(true);
-  }
-  build(); draw();
-  openSheet([
-    el('h2', { text: '카드뉴스 만들기' }),
-    el('div', { class: 'card-prev-wrap' }, prev), note,
-    ta, srcWrap,
-    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '색 테마'), themes,
-    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '배경'), chips,
-    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '단색'), dots,
-    el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '비율 · 글꼴'), opts,
-    el('div', { class: 'row', style: 'margin-top:14px' },
-      el('button', { class: 'btn accent', id: 'cardSave', text: '페이지로 추가', onclick: save }),
-      back ? el('button', { class: 'btn', text: '목록으로', onclick: () => { finish(false); excerptsSheet(bookId); } }) : null),
-  ], { onClose: () => finish(false) });
-  return result;
 }
 
 // ───────────────────────── 표지 색상 ─────────────────────────

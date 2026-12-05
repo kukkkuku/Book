@@ -107,7 +107,7 @@ export async function deleteBook(id) {
 // ── 이미지 저장 방식 ──
 // iPhone(WebKit)은 IndexedDB 안의 Blob 을 별도 파일로 두는데, 그 파일이 사라지거나 다시 저장하다 깨지는 일이 있다.
 // 그래서 이미지는 Blob 이 아니라 바이트(ArrayBuffer)로 저장하고, 읽을 때 Blob 으로 되돌린다.
-const BLOB_KEYS = [['blob', 'blobData', 'blobType'], ['thumb', 'thumbData', 'thumbType']];
+const BLOB_KEYS = [['blob', 'blobData', 'blobType'], ['thumb', 'thumbData', 'thumbType'], ['bg', 'bgData', 'bgType']]; // bg: 카드뉴스의 사진 배경 원본(다시 편집할 때 쓴다)
 async function encodeItem(item) {
   const rec = { ...item };
   for (const [k, dk, tk] of BLOB_KEYS) {
