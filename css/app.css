@@ -413,3 +413,23 @@ body.editing #sheet { z-index: 71; }
 .card-inwrap .card-source { margin-top: 0; padding-right: 46px; }
 .card-inwrap .in-x { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 18px; color: var(--ink2); font-size: 16px; font-weight: 800; background: rgba(0,0,0,.06); }
 .ex-item .ex-x { margin-left: 6px; width: 28px; height: 28px; border-radius: 14px; background: rgba(0,0,0,.07); color: var(--ink2); font-weight: 800; font-size: 13px; vertical-align: middle; }
+
+/* 모든 닫기는 같은 ✕ 버튼, 같은 자리(오른쪽 위) */
+.x-btn { width: 40px; height: 40px; border-radius: 20px; display: inline-grid; place-items: center; font-size: 17px; font-weight: 800; line-height: 1; color: var(--ink2); background: rgba(0,0,0,.07); flex: none; }
+.x-btn:active { background: rgba(0,0,0,.16); }
+#sheetCloseBar { position: sticky; top: 0; height: 0; z-index: 8; }
+#sheetClose { position: absolute; right: -4px; top: 4px; }
+#sheet h2 { padding-right: 46px; }
+#sheet .grab { margin-bottom: 4px; }
+#status { position: relative; }
+#status .st-x { position: absolute; right: 8px; top: 8px; margin: 0; color: rgba(255,255,255,.9); background: rgba(255,255,255,.16); width: 32px; height: 32px; border-radius: 16px; font-size: 14px; }
+#status:has(.st-x) { padding-right: 52px; }
+#bookView #status .st-x { color: #ebe7da; background: rgba(255,255,255,.12); }
+#editor .ed-top { grid-template-columns: 1fr auto; }
+#editor .ed-top b { justify-self: start; font-size: 17px; padding-left: 6px; }
+#editor .ed-top-r { display: flex; align-items: center; gap: 8px; }
+#editor .x-btn { color: #ebe7da; background: rgba(255,255,255,.12); }
+#editor .ed-close { width: 40px; height: 40px; padding: 0; font-size: 17px; }
+#editor .ed-panel { position: relative; padding-top: 14px; }
+#editor .ed-panel-x { position: absolute; right: 10px; top: 8px; width: 34px; height: 34px; border-radius: 17px; font-size: 15px; z-index: 2; }
+#editor .ed-panel > .ed-hint:first-of-type { padding-right: 40px; }

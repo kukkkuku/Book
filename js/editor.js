@@ -118,12 +118,14 @@ export async function openEditor(item, ctx) {
     const stage = el('div', { class: 'ed-stage' }, view, over);
     const bar = el('div', { class: 'ed-bar' });
     const panel = el('div', { class: 'ed-panel', hidden: true });
+    const panelX = el('button', { class: 'x-btn ed-panel-x', type: 'button', 'aria-label': '닫기', text: '✕', onclick: () => { panel.hidden = true; } });
+    const setPanel = (...nodes) => panel.replaceChildren(panelX, ...nodes); // 글자 읽기 결과 창도 같은 ✕로 닫는다
     const saveBtn = el('button', { class: 'ed-save', text: '저장', onclick: () => askSave() });
     const undoBtn = el('button', { class: 'ed-undo', text: '↶ 되돌리기', onclick: () => undo() });
     const tabs = [['crop', '✂️ 자르기'], ['mark', '🖍 형광펜'], ['text', '🔤 문장 추출']].map(([t, label]) =>
       el('button', { class: 'ed-tab', 'data-tool': t, text: label, onclick: () => setTool(t) }));
     const root = el('div', { id: 'editor', role: 'dialog', 'aria-label': '사진 편집' },
-      el('div', { class: 'ed-top' }, el('button', { class: 'ed-close', text: '닫기', onclick: () => close() }), el('b', { text: '사진 편집' }), saveBtn),
+      el('div', { class: 'ed-top' }, el('b', { text: '사진 편집' }), el('div', { class: 'ed-top-r' }, saveBtn, el('button', { class: 'x-btn ed-close', type: 'button', 'aria-label': '닫기', text: '✕', onclick: () => close() }))),
       el('div', { class: 'ed-tabs' }, ...tabs),
       stage, panel, bar);
     document.body.append(root); document.body.classList.add('editing');
@@ -286,7 +288,7 @@ export async function openEditor(item, ctx) {
       let stop = false;
       const note = el('p', { class: 'ed-hint', text: '글자를 읽는 중… (처음엔 잠시 걸려요)' });
       panel.hidden = false;
-      panel.replaceChildren(note, btn('중단', () => { stop = true; note.textContent = '중단하는 중…'; }));
+      setPanel(note, btn('중단', () => { stop = true; note.textContent = '중단하는 중…'; }));
       try {
         const out = []; let low = false, bestQ = 0, lastLines = null;
         for (let i = 0; i < regions.length && !stop; i++) {
@@ -310,10 +312,10 @@ export async function openEditor(item, ctx) {
           if (sp.source.length) { source = sp.source.map((l) => l.text).join(' ').replace(/\s+/g, ' ').trim(); mainText = sp.main.map((l) => l.text).join('\n'); auto = true; }
         }
         const text = toSentences(mainText);
-        if (!text) { panel.replaceChildren(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요. 글줄이 있는 부분만 영역으로 골라 다시 읽어 보세요.' }), btn('닫기', () => { panel.hidden = true; })); return; }
+        if (!text) { setPanel(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요. 글줄이 있는 부분만 영역으로 골라 다시 읽어 보세요.' })); return; }
         showResult(text, { low, source, auto });
       } catch (e) {
-        panel.replaceChildren(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요: ' + (e.message || e) }), btn('닫기', () => { panel.hidden = true; }));
+        setPanel(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요: ' + (e.message || e) }));
       } finally { busy = false; refresh(); }
     }
     const plainBase = () => base; // base 에는 형광펜이 합쳐지지 않는다 (획은 따로 보관)
@@ -326,7 +328,7 @@ export async function openEditor(item, ctx) {
         : auto ? '작은 글씨 줄을 화자·출처로 나눴어요. 잘못 나뉘었으면 ‘서로 바꾸기’나 직접 고쳐 주세요.'
           : '틀린 글자는 고쳐서 저장하세요. 한 줄이 한 문장이에요. 말한 사람·출처가 있으면 아래 칸에 적어요.';
       const swap = () => { const a = ta.value, b = src.value; ta.value = b; src.value = a; };
-      panel.replaceChildren(
+      setPanel(
         el('p', { class: low ? 'ed-hint warn' : 'ed-hint', text: hint }),
         el('label', { class: 'ed-label', text: '문장' }), ta,
         el('label', { class: 'ed-label', text: '화자 · 출처 (선택)' }),
@@ -340,7 +342,7 @@ export async function openEditor(item, ctx) {
           }, { class: 'ed-btn gold' }),
           ctx.onCard ? btn('🖼 카드뉴스', async () => { const v = ta.value.trim(); if (!v) return; try { const added = await ctx.onCard(v, src.value.trim()); if (added && !dirty()) done(false); /* 카드 페이지를 만들었으면 편집 화면을 닫고 그 페이지를 보여 준다 (편집한 내용이 남아 있으면 그대로 둔다) */ } catch (e) { ctx.toast('카드를 열지 못했어요: ' + (e.message || e)); } }) : null,
           btn('복사', async () => { try { await navigator.clipboard.writeText(src.value.trim() ? `${ta.value}\n— ${src.value.trim()}` : ta.value); ctx.toast('복사했어요'); } catch (e) { ta.select(); ctx.toast('길게 눌러 복사하세요'); } }),
-          btn('닫기', () => { panel.hidden = true; })));
+          ));
     }
 
     // ── 저장 / 닫기 ──
@@ -354,10 +356,10 @@ export async function openEditor(item, ctx) {
       panel.hidden = false;
       const doSave = async (mode) => {
         busy = true; refresh();
-        panel.replaceChildren(el('p', { class: 'ed-hint', text: '저장하는 중…' }));
-        try { await ctx.onSave(compose(), mode); done(true); } catch (e) { busy = false; refresh(); panel.replaceChildren(el('p', { class: 'ed-hint', text: '저장하지 못했어요: ' + (e.message || e) }), btn('닫기', () => { panel.hidden = true; })); }
+        setPanel(el('p', { class: 'ed-hint', text: '저장하는 중…' }));
+        try { await ctx.onSave(compose(), mode); done(true); } catch (e) { busy = false; refresh(); setPanel(el('p', { class: 'ed-hint', text: '저장하지 못했어요: ' + (e.message || e) })); }
       };
-      panel.replaceChildren(
+      setPanel(
         el('p', { class: 'ed-hint', text: '어떻게 저장할까요?' }),
         el('div', { class: 'ed-col' },
           btn('➕ 새 사진으로 저장 (원본은 그대로)', () => doSave('copy'), { class: 'ed-btn gold' }),

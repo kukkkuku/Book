@@ -531,7 +531,7 @@ const pdfInfo = await page.evaluate(async () => {
 fs.writeFileSync(path.join(OUT, 'book.pdf'), Buffer.from(pdfInfo.b64, 'base64'));
 ok('PDF가 만들어지고 파일 이름이 책 제목을 따른다', pdfInfo.size > 20000 && /사피엔스.*독서정리\.pdf$/.test(pdfInfo.dl), `${pdfInfo.dl} ${pdfInfo.pages}쪽 ${pdfInfo.size}B`);
 await shot('24-pdf-ready');
-await page.click('#sheet >> text=닫기');
+await page.click('#sheetClose');
 
 
 // ── 이미지는 Blob 이 아니라 바이트로 저장 (iPhone 에서 Blob 파일이 사라지는 문제 대비) ──
@@ -672,7 +672,7 @@ await shot('28-cardnews-page');
 // 편집 화면에서 읽은 문장 → 바로 카드뉴스 (편집 화면 위에 시트가 떠야 한다)
 await page.click('#btnMenu'); await page.click('#sheet >> text=발췌한 문장');
 await page.waitForSelector('#sheet .ex-item');
-await page.click('#sheet >> text=닫기');
+await page.click('#sheetClose');
 const imgIdx = await page.evaluate(() => window.__atlas.S.items.findIndex((i) => i.kind === 'photo'));
 for (let g = 0; g < 30; g++) { const cur = await page.evaluate(() => window.__atlas.S.idx); if (cur === imgIdx) break; await page.click(cur < imgIdx ? '#next' : '#prev'); }
 await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
@@ -765,7 +765,7 @@ await page.waitForTimeout(600);
 const cardPx2 = await pxOf('#sheet canvas.card-prev');
 ok('카드뉴스에서 다른 테마(라벤더)를 고르면 색이 바뀐다', cardPx2[2] > cardPx2[0] && cardPx2[0] < 130 && cardPx2[0] !== cardPx1[0], JSON.stringify(cardPx2));
 await shot('32-card-themes');
-await page.click('#sheet >> text=목록으로'); await page.click('#sheet >> text=닫기');
+await page.click('#sheet >> text=목록으로'); await page.click('#sheetClose');
 // ── 카드뉴스 배경 16종·단색 16가지: 모두 그려지고 서로 다르다 ──
 const bgs = await page.evaluate(async () => {
   const m = await import('./js/cardnews.js'); const t = await import('./js/themes.js');
@@ -780,6 +780,20 @@ const bgs = await page.evaluate(async () => {
 ok('카드뉴스 배경 16종이 모두 그려진다', bgs.out.length === 16 && bgs.out.every((o) => o.w === 1080 && o.h === 1350), `${bgs.out.length}종`);
 ok('배경마다 모양이 다르다(견본 픽셀이 겹치지 않는다)', new Set(bgs.out.map((o) => o.sig)).size >= 12, `${new Set(bgs.out.map((o) => o.sig)).size}가지`);
 ok('색 테마 24종(중복 없음)과 단색 16가지, 모든 테마의 추천 배경이 실제 배경이다', bgs.nThemes === 24 && bgs.ids === 24 && bgs.nColors === 16 && bgs.bgOk, JSON.stringify({ t: bgs.nThemes, c: bgs.nColors, ok: bgs.bgOk }));
+// ── 닫기는 모든 화면에서 같은 ✕, 같은 자리(오른쪽 위) ──
+const xPos = {};
+await page.click('#btnMenu'); await page.waitForSelector('#sheet .tile'); await page.waitForTimeout(400);
+xPos.menu = await page.evaluate(() => { const b = document.querySelector('#sheetClose').getBoundingClientRect(), sh = document.querySelector('#sheet').getBoundingClientRect(); return { right: Math.round(sh.right - b.right), top: Math.round(b.top - sh.top), vis: b.width > 30, txt: document.querySelector('#sheetClose').textContent }; });
+await page.click('#sheetClose'); await page.waitForFunction(() => document.querySelector('#sheet').hidden);
+ok('시트 오른쪽 위에 ✕ 닫기 버튼이 있고 누르면 닫힌다', xPos.menu.vis && xPos.menu.txt === '✕' && xPos.menu.top < 30 && xPos.menu.right < 30, JSON.stringify(xPos.menu));
+await page.click('#btnMenu'); await page.click('#sheet >> text=발췌한 문장'); await page.waitForSelector('#sheet .ex-item, #sheet h2'); await page.waitForTimeout(400);
+const xEx = await page.evaluate(() => { const b = document.querySelector('#sheetClose').getBoundingClientRect(), sh = document.querySelector('#sheet').getBoundingClientRect(); return { right: Math.round(sh.right - b.right), top: Math.round(b.top - sh.top), bottomClose: [...document.querySelectorAll('#sheet .btn')].some((x) => x.textContent.trim() === '닫기') }; });
+ok('다른 시트에서도 ✕가 같은 자리에 있고 아래쪽 ‘닫기’ 버튼은 없다', Math.abs(xEx.right - xPos.menu.right) <= 2 && Math.abs(xEx.top - xPos.menu.top) <= 2 && !xEx.bottomClose, JSON.stringify(xEx));
+await page.click('#sheetClose'); await page.waitForFunction(() => document.querySelector('#sheet').hidden);
+await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
+const xEd = await page.evaluate(() => { const b = document.querySelector('#editor .ed-close').getBoundingClientRect(); return { right: Math.round(window.innerWidth - b.right), top: Math.round(b.top), txt: document.querySelector('#editor .ed-close').textContent, w: Math.round(b.width) }; });
+ok('사진 편집 화면에서도 오른쪽 위에 같은 ✕ 버튼이 있다', xEd.txt === '✕' && xEd.w >= 36 && xEd.right < 30, JSON.stringify(xEd));
+await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
 // ── 메뉴 정리: 책 메뉴는 묶음별 타일, 이미지 한 장의 일은 이미지 위 ⋯ ──
 await page.click('#btnMenu'); await page.waitForSelector('#sheet .tile');
 const menuInfo = await page.evaluate(() => { const sh = document.querySelector('#sheet'); return { tiles: sh.querySelectorAll('.tile').length, heads: [...sh.querySelectorAll('.menu-h')].map((h) => h.textContent), scroll: sh.scrollHeight - sh.clientHeight, text: sh.innerText }; });
@@ -821,7 +835,7 @@ await shot('29-trash');
 await page.click('#sheet .trash-row >> text=되돌리기');
 await page.waitForFunction((n) => window.__atlas.S.items.length === n, trashBefore.n);
 ok('보관함에서 되돌릴 수 있다', true);
-await page.click('#sheet >> text=닫기');
+await page.click('#sheetClose');
 // 완전히 삭제
 await page.click('#dlBtn'); await page.click('#imageMenu >> text=이 이미지 삭제');
 await page.waitForFunction((n) => window.__atlas.S.items.length === n - 1, trashBefore.n);
@@ -832,7 +846,7 @@ await page.click('#sheet .trash-row >> text=완전히 삭제');
 await page.waitForFunction(() => !document.querySelector('#sheet .trash-row'));
 const gone = await page.evaluate(async () => (await window.__atlas.DB.countTrash(window.__atlas.S.book.id)));
 ok('완전히 삭제하면 보관함에서도 사라진다', gone === 0, String(gone));
-await page.click('#sheet >> text=닫기');
+await page.click('#sheetClose');
 const pdfN = await page.evaluate(async () => (await window.__atlas.DB.listItems(window.__atlas.S.book.id)).length);
 ok('삭제한 사진은 목록·개수에 잡히지 않는다', pdfN === trashBefore.n - 1, `${pdfN}`);
 
@@ -856,7 +870,7 @@ ok('같은 버전에서 새로고침을 누르면 ‘이미 최신 버전’이�
 // 새 버전이 올라온 경우: 안내 + 누르면 앱 코드 저장본을 지우고 다시 불러온다
 latestSha = 'def5678';
 await page.evaluate(async () => { const c = await caches.open('atlas-v2'); await c.put('/marker-old-js/js/old.js', new Response('x')); await c.put('/vendor/keep.bin', new Response('y')); });
-await page.click('#sheet >> text=닫기').catch(() => {}); await page.evaluate(() => document.querySelector('#sheetBack').click());
+await page.click('#sheetClose').catch(() => {}); await page.evaluate(() => document.querySelector('#sheetBack').click());
 await page.click('#btnSettings'); await page.waitForSelector('#sheet .ver-row');
 await page.waitForFunction(() => /새 버전이 있어요: def5678/.test(document.querySelector('#sheet .ver-status').innerText), null, { timeout: 15000 });
 ok('새 버전이 있으면 해시와 함께 알려 준다', true);

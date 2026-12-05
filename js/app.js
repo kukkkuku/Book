@@ -47,6 +47,7 @@ function showStatus({ kind = 'busy', title, sub = '', actions = [], top = false,
     el('div', {}, el('b', { text: title }), sub ? el('small', { text: sub }) : null),
   ];
   if (actions.length) kids.push(el('div', { class: 'acts' }, actions.map((a) => el('button', { class: a.main ? 'main' : '', onclick: a.fn, text: a.label }))));
+  if (kind !== 'busy') kids.push(el('button', { class: 'x-btn st-x', type: 'button', 'aria-label': '닫기', text: '✕', onclick: hideStatus })); // 알림도 같은 ✕로 닫는다
   box.replaceChildren(...kids);
   box.hidden = false;
   if (hideAfter) statusTimer = setTimeout(hideStatus, hideAfter);
@@ -100,6 +101,7 @@ function closeSheet(silent) {
   if (f && !silent) f();
 }
 $('#sheetBack').addEventListener('click', () => closeSheet());
+$('#sheetClose').addEventListener('click', () => closeSheet());
 
 function askText(title, value = '', hint = '') {
   return new Promise((resolve) => {
@@ -632,7 +634,7 @@ function showInsufficient(type, m) {
   showStatus({
     kind: 'err', title: m.title, top: false,
     sub: `${c.cmd} · ${m.why}. ${m.needs[0]}`,
-    actions: [{ label: '자료 입력하기', main: true, fn: () => openMaterials(type) }, { label: '닫기', fn: hideStatus }],
+    actions: [{ label: '자료 입력하기', main: true, fn: () => openMaterials(type) }],
   });
   const b = S.book;
   const have = m.have;
@@ -679,8 +681,7 @@ function openMaterials(forType) {
     el('div', { class: 'row' }, wq, el('button', { class: 'btn sub', style: 'flex:none', onclick: doWiki, text: '위키백과' })), wikiBox,
     (b.wiki || []).length ? el('p', { class: 'hint', text: `추가한 위키백과 자료: ${(b.wiki || []).map((w) => w.title).join(', ')}` }) : null,
     el('div', { class: 'row', style: 'margin-top:16px' },
-      el('button', { class: 'btn sub', style: 'flex:1', onclick: () => closeSheet(), text: '닫기' }),
-      el('button', { class: 'btn accent', style: 'flex:2', onclick: async () => {
+      el('button', { class: 'btn accent', style: 'flex:1', onclick: async () => {
         b.description = desc.value.trim(); b.notes = notes.value.trim();
         const nt = toc.value.trim();
         if (nt !== tocToText(b.toc).trim()) { b.toc = parseToc(nt); b.tocSource = b.toc.length ? '직접 입력' : ''; }
@@ -877,8 +878,7 @@ async function trashSheet(bookId) {
     el('p', { class: 'hint', text: '지운 이미지는 30일 동안 여기에 보관돼요. 되돌리면 원래 순서 자리로 돌아가요.' }),
     ...(list.length ? list.map(row) : [el('p', { class: 'hint', text: '삭제한 사진이 없어요.' })]),
     el('div', { class: 'row', style: 'margin-top:12px' },
-      list.length ? el('button', { class: 'btn sub', text: '보관함 비우기', onclick: async () => { if (!confirm('보관함의 사진을 모두 완전히 삭제할까요? 되돌릴 수 없어요.')) return; await DB.purgeTrash(bookId); trashSheet(bookId); } }) : null,
-      el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+      list.length ? el('button', { class: 'btn sub', text: '보관함 비우기', onclick: async () => { if (!confirm('보관함의 사진을 모두 완전히 삭제할까요? 되돌릴 수 없어요.')) return; await DB.purgeTrash(bookId); trashSheet(bookId); } }) : null),
   ]);
 }
 async function deleteBook() {
@@ -1185,8 +1185,7 @@ async function excerptsSheet(bookId) {
     el('p', { class: 'hint', text: '분석을 만들 때 내가 넣은 자료로 쓰이고, PDF에도 담겨요.' }),
     ...rows,
     el('div', { class: 'row', style: 'margin-top:12px' },
-      el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } }),
-      el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+      el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } })),
   ]);
 }
 
@@ -1260,7 +1259,7 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '비율 · 글꼴'), opts,
     el('div', { class: 'row', style: 'margin-top:14px' },
       el('button', { class: 'btn accent', id: 'cardSave', text: '페이지로 추가', onclick: save }),
-      el('button', { class: 'btn', text: back ? '목록으로' : '닫기', onclick: () => { if (back) { finish(false); excerptsSheet(bookId); } else closeSheet(); } })),
+      back ? el('button', { class: 'btn', text: '목록으로', onclick: () => { finish(false); excerptsSheet(bookId); } }) : null),
   ], { onClose: () => finish(false) });
   return result;
 }
@@ -1345,8 +1344,7 @@ async function exportSheet(bookId) {
       el('li', { text: `${photos.length ? '✓' : '—'} 찍은 페이지 사진 ${photos.length}장${needOcr ? ` (글자를 아직 안 읽은 ${needOcr}장은 같이 읽어 담아요)` : ''}` }),
       el('li', { text: `이미지 전체 ${items.length}장 (표지·분석 포함)` })),
     el('div', { class: 'row', style: 'margin-top:14px' },
-      el('button', { class: 'btn accent', id: 'pdfGo', text: 'PDF 만들기', onclick: () => runExport(book.id) }),
-      el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+      el('button', { class: 'btn accent', id: 'pdfGo', text: 'PDF 만들기', onclick: () => runExport(book.id) })),
   ]);
 }
 async function runExport(bookId) {
@@ -1373,8 +1371,7 @@ async function runExport(bookId) {
             if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: book.title });
             else toast('이 브라우저는 공유를 지원하지 않아요. ‘PDF 내려받기’를 눌러 주세요');
           } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
-        } }),
-        el('button', { class: 'btn', text: '닫기', onclick: () => closeSheet() })),
+        } })),
     ]);
     window.__lastPdf = { name, size: res.blob.size, pages: res.pages, blob: res.blob };
   } catch (e) { showStatus({ kind: 'err', title: 'PDF를 만들지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
