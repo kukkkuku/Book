@@ -28,7 +28,7 @@ async function post(url, init, provider) {
   return r.json();
 }
 
-export async function callAI(cfg, { system, user, temperature = 0.2, maxTokens = 2048 }) {
+export async function callAI(cfg, { system, user, temperature = 0.2, maxTokens = 8192 }) {
   if (cfg.provider === 'openai') {
     const base = String(cfg.baseUrl || '').replace(/\/+$/, '');
     const body = (json) => JSON.stringify({ model: cfg.model, temperature, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], ...(json ? { response_format: { type: 'json_object' } } : {}) });
@@ -42,14 +42,20 @@ export async function callAI(cfg, { system, user, temperature = 0.2, maxTokens =
   const models = [...new Set([cfg.model || AI_PROVIDERS[0].model, 'gemini-2.5-flash'])];
   let lastErr = null;
   for (const m of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(cfg.key.trim())}`;
+    // 생각(thinking)하는 모델은 생각에 출력 한도를 써 버려 답이 비는 일이 있다: 한도를 넉넉히 잡고, 그래도 비면 생각을 끄고 한 번 더 부른다
+    const ask = async (noThinking) => {
+      const gen = { temperature, maxOutputTokens: Math.max(maxTokens, 4096), responseMimeType: 'application/json', ...(noThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}) };
+      const j = await post(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: gen }) }, 'gemini');
+      const cand = j.candidates && j.candidates[0];
+      const text = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || '').join('') : '';
+      return { text, reason: (cand && cand.finishReason) || (j.promptFeedback && j.promptFeedback.blockReason) || '' };
+    };
     try {
-      const j = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(cfg.key.trim())}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature, maxOutputTokens: maxTokens, responseMimeType: 'application/json' } }),
-      }, 'gemini');
-      const c = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts.map((p) => p.text || '').join('');
-      if (!c) throw new Error(j.promptFeedback && j.promptFeedback.blockReason ? '안전 필터에 걸려 답을 받지 못했어요' : 'AI가 빈 답을 보냈어요');
-      return c;
+      let r = await ask(false);
+      if (!r.text.trim() && /MAX_TOKENS|OTHER|^$/.test(r.reason)) { try { r = await ask(true); } catch (e2) { /* 이 모델은 생각을 끌 수 없음: 아래 오류로 */ } }
+      if (!r.text.trim()) throw new Error(/SAFETY|BLOCK|PROHIBITED/.test(r.reason) ? '안전 필터에 걸려 답을 받지 못했어요' : `AI가 빈 답을 보냈어요${r.reason ? ` (${r.reason})` : ''}. 모델 칸을 gemini-2.5-flash 로 바꿔 보세요`);
+      return r.text;
     } catch (e) { lastErr = e; if (e.status !== 404) throw e; }
   }
   throw lastErr;
@@ -63,7 +69,7 @@ export function parseJson(text) {
 }
 
 export async function testAI(cfg) {
-  const t = await callAI(cfg, { system: 'JSON으로만 답한다.', user: '{"ok": true} 를 그대로 돌려줘.', maxTokens: 64 });
+  const t = await callAI(cfg, { system: 'JSON으로만 답한다.', user: '{"ok": true} 를 그대로 돌려줘.', maxTokens: 1024 });
   parseJson(t);
   return true;
 }

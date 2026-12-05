@@ -810,6 +810,17 @@ const aiUnit = await page.evaluate(async () => {
   };
 });
 ok('AI 근거 검사: 실제 인용은 통과(공백·문장부호 차이 무시), 지어낸 인용·너무 짧은 인용은 탈락', aiUnit.real && aiUnit.spaced && !aiUnit.fake && !aiUnit.short && aiUnit.parsed === 1, JSON.stringify(aiUnit));
+// 생각하는 모델이 출력 한도를 다 써서 답이 비면, 생각을 끄고 한 번 더 불러 답을 받는다
+const thinkCalls = [];
+await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
+  const gen = route.request().postDataJSON().generationConfig || {};
+  thinkCalls.push({ budget: gen.thinkingConfig && gen.thinkingConfig.thinkingBudget, max: gen.maxOutputTokens });
+  if (!gen.thinkingConfig) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ candidates: [{ finishReason: 'MAX_TOKENS', content: { role: 'model' } }] }) });
+  return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"ok": true}' }] } }] }) });
+});
+const thinkOk = await page.evaluate(async () => { const { testAI } = await import('./js/ai.js'); try { return await testAI({ provider: 'gemini', key: 'k', model: 'm1', baseUrl: '' }); } catch (e) { return 'ERR ' + e.message; } });
+ok('Gemini가 생각하느라 출력 한도를 다 써 답이 비어도 재시도해서 연결 시험이 통과한다', thinkOk === true && thinkCalls.length === 2 && thinkCalls[0].max >= 1024 && thinkCalls[1].budget === 0, JSON.stringify({ thinkOk, thinkCalls }));
+await page.unroute('https://generativelanguage.googleapis.com/**');
 let aiCalls = 0, aiMode = 'ok';
 await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
   aiCalls++;
