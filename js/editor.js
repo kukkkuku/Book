@@ -326,36 +326,22 @@ export async function openEditor(item, ctx) {
         }
         const text = toSentences(mainText);
         if (!text) { setPanel(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요. 글줄이 있는 부분만 영역으로 골라 다시 읽어 보세요.' })); return; }
-        showResult(text, { low, source, auto });
+        await openCard(text, { low, source, auto });
       } catch (e) {
         setPanel(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요: ' + (e.message || e) }));
       } finally { busy = false; refresh(); }
     }
     const plainBase = () => base; // base 에는 형광펜이 합쳐지지 않는다 (획은 따로 보관)
 
-    function showResult(text, { low = false, source = '', auto = false } = {}) {
-      const ta = el('textarea', { class: 'ed-text', 'aria-label': '읽은 문장' }, text);
-      const src = el('input', { type: 'text', class: 'ed-source', placeholder: '화자·출처 (있으면)', value: source, 'aria-label': '화자 또는 출처' });
-      panel.hidden = false;
-      const hint = low ? '글자가 잘 안 읽혔어요. 글줄이 있는 부분만 영역으로 골라 다시 읽으면 더 정확해요. 아래 글은 직접 고쳐 쓸 수 있어요.'
-        : auto ? '작은 글씨 줄을 화자·출처로 나눴어요. 잘못 나뉘었으면 ‘서로 바꾸기’나 직접 고쳐 주세요.'
-          : '틀린 글자는 고쳐서 저장하세요. 한 줄이 한 문장이에요. 말한 사람·출처가 있으면 아래 칸에 적어요.';
-      const swap = () => { const a = ta.value, b = src.value; ta.value = b; src.value = a; };
-      setPanel(
-        el('p', { class: low ? 'ed-hint warn' : 'ed-hint', text: hint }),
-        el('label', { class: 'ed-label', text: '문장' }), ta,
-        el('label', { class: 'ed-label', text: '화자 · 출처 (선택)' }),
-        el('div', { class: 'ed-row', style: 'flex-wrap:nowrap' },
-          el('div', { class: 'ed-inwrap' }, src, el('button', { class: 'ed-x', 'aria-label': '화자·출처 지우기', text: '✕', onclick: () => { src.value = ''; src.focus(); } })),
-          btn('⇅ 서로 바꾸기', swap)),
-        el('div', { class: 'ed-row' },
-          btn('📌 발췌로 저장', async () => {
-            const v = ta.value.trim(); if (!v) return;
-            try { await ctx.onExcerpt(v, src.value.trim()); ctx.toast('발췌한 문장에 저장했어요 (메뉴 → 발췌한 문장)'); panel.hidden = true; } catch (e) { ctx.toast('저장하지 못했어요: ' + (e.message || e)); }
-          }, { class: 'ed-btn gold' }),
-          ctx.onCard ? btn('🖼 카드뉴스', async () => { const v = ta.value.trim(); if (!v) return; try { const added = await ctx.onCard(v, src.value.trim()); if (added && !dirty()) done(false); /* 카드 페이지를 만들었으면 편집 화면을 닫고 그 페이지를 보여 준다 (편집한 내용이 남아 있으면 그대로 둔다) */ } catch (e) { ctx.toast('카드를 열지 못했어요: ' + (e.message || e)); } }) : null,
-          btn('복사', async () => { try { await navigator.clipboard.writeText(src.value.trim() ? `${ta.value}\n— ${src.value.trim()}` : ta.value); ctx.toast('복사했어요'); } catch (e) { ta.select(); ctx.toast('길게 눌러 복사하세요'); } }),
-          ));
+    // 읽은 문장은 중간 화면 없이 바로 카드 편집기(미리보기 + 글 고치기)로 보낸다
+    async function openCard(text, { low = false, source = '', auto = false } = {}) {
+      panel.hidden = true;
+      const hint = low ? '글자가 잘 안 읽혔어요. 아래 ‘글’ 칸에서 고쳐 주세요. 글줄이 있는 부분만 영역으로 골라 다시 읽으면 더 정확해요.'
+        : auto ? '작은 글씨 줄을 화자·출처로 나눴어요. 잘못 나뉘었으면 ⇅ 버튼으로 바꾸거나 직접 고쳐 주세요.' : '';
+      try {
+        const added = await ctx.onCard(text, source, { hint });
+        if (added && !dirty()) done(false); // 카드 페이지를 만들었으면 편집 화면을 닫고 그 페이지를 보여 준다 (편집한 내용이 남아 있으면 그대로 둔다)
+      } catch (err) { ctx.toast('카드를 열지 못했어요: ' + (err.message || err)); }
     }
 
     // ── 저장 / 닫기 ──

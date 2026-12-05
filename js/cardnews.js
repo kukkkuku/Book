@@ -30,7 +30,7 @@ export async function loadCardFont(id) {
   const sp = fontSpec(id);
   try { await document.fonts.load(`${sp.w} 40px ${sp.fam}`, '한글 Aa'); } catch (e) { /* 대체 글꼴 */ }
 }
-export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic', showBook: true };
+export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic', showBook: true, fontPct: 100, inkColor: '', align: 'left' };
 // 사진 배경 기본값: mode orig(원본) | grad(한쪽에서 번지는 그라데이션) | glass(글라스 박스)
 export const DEFAULT_PHOTO = { mode: 'orig', zoom: 1, x: 0.5, y: 0.5, dark: 0.18, dir: 'bottom', tone: 'black', str: 0.7, pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light' };
 
@@ -269,8 +269,10 @@ export async function renderCardNews(book, text, opts = {}) {
   const qy = o.theme === 'split' && !ph ? bandH - 150 : M - 10;
   const shade = (on) => { if (on && onPhoto) { g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 16; g.shadowOffsetY = 2; } else { g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; } };
   shade(true);
-  g.font = fontOf(260, 800, FONT_UI); g.fillStyle = accent; g.textAlign = 'left'; g.textBaseline = 'top';
-  g.fillText('“', M - 8, qy);
+  const align = ['left', 'center', 'right'].includes(o.align) ? o.align : 'left';
+  const ax = align === 'left' ? M : align === 'center' ? W / 2 : W - M; // 글이 놓이는 기준 x
+  g.font = fontOf(260, 800, FONT_UI); g.fillStyle = accent; g.textAlign = align; g.textBaseline = 'top';
+  g.fillText('“', align === 'left' ? M - 8 : align === 'right' ? W - M + 8 : W / 2, qy);
   const fInk = ink, fSub = sub;
 
   // ── 아래쪽: 책 이름·저자 ──
@@ -298,7 +300,8 @@ export async function renderCardNews(book, text, opts = {}) {
   // 화자·출처: 주된 글보다 작게, 글 아래에 '— 이름'으로 따로 보여 준다
   const srcText = String(o.source || '').replace(/\s+/g, ' ').trim().replace(/^[—–-]\s*/, '');
   let srcLay = null, srcH = 0;
-  const srcSize = fs.src;
+  const fpct = Math.max(0.5, Math.min(1.6, (+o.fontPct || 100) / 100)); // 글씨 크기 배율 (100 = 자동 맞춤의 기본 크기)
+  const srcSize = Math.round(fs.src * Math.max(0.8, Math.min(1.2, fpct)));
   if (srcText) {
     g.font = fontOf(srcSize, fs.w, family);
     const sl = wrapLines(g, '— ' + srcText, W - M * 2);
@@ -306,7 +309,7 @@ export async function renderCardNews(book, text, opts = {}) {
     srcLay = { size: srcSize, lines, h: lines.length * srcSize * 1.4, lh: srcSize * 1.4 };
     srcH = srcLay.h + 70; // 글과 화자 사이 간격(구분 선 포함)
   }
-  const lay = fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: fs.size + (H > 1500 ? 12 : 0), min: fs.min, weight: fs.w, lh: fs.lh, family, maxLines: 40 });
+  const lay = fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: Math.round((fs.size + (H > 1500 ? 12 : 0)) * fpct), min: Math.round(fs.min * Math.min(1, fpct)), weight: fs.w, lh: fs.lh, family, maxLines: 40 });
   const blockH = lay.h + srcH;
   const glassMode = !!ph && ph.mode === 'glass';
   const slack = Math.max(0, maxH - blockH);
@@ -324,21 +327,23 @@ export async function renderCardNews(book, text, opts = {}) {
     if (ph.glassTone === 'dark' || ph.op < 0.5) { ink = '#ffffff'; sub = 'rgba(255,255,255,.82)'; accent = 'rgba(255,255,255,.5)'; onPhoto = false; }
     else { ink = '#26231d'; sub = 'rgba(38,35,29,.72)'; accent = 'rgba(38,35,29,.4)'; onPhoto = false; }
   } else shade(true);
+  if (okc(o.inkColor)) { ink = o.inkColor; sub = rgba(o.inkColor, 0.78); } // 직접 고른 글자색
   if (o.theme === 'marker' && !ph) {
     g.save(); g.globalCompositeOperation = 'multiply';
     g.font = fontOf(lay.size, fs.w, family);
     lay.lines.forEach((ln, i) => {
       const w = g.measureText(ln).width;
       g.fillStyle = mix(col, '#ffffff', lum(col) > 0.6 ? 0.35 : 0.6);
-      g.fillRect(M - 8, y0 + i * lay.lh + lay.size * 0.3, w + 16, lay.size * 0.7);
+      const hx = align === 'left' ? M - 8 : align === 'center' ? ax - w / 2 - 8 : ax - w - 8;
+      g.fillRect(hx, y0 + i * lay.lh + lay.size * 0.3, w + 16, lay.size * 0.7);
     });
     g.restore();
   }
-  drawLines(g, lay, M, y0, { color: ink, weight: fs.w, family });
+  drawLines(g, lay, ax, y0, { align, color: ink, weight: fs.w, family });
   if (srcLay) {
     const sy = y0 + lay.h + 34;
-    g.fillStyle = accent; g.fillRect(M, sy, 84, 5); // 글과 화자를 나누는 짧은 선
-    drawLines(g, srcLay, M, sy + 30, { color: sub, weight: fs.w, family });
+    g.fillStyle = accent; g.fillRect(align === 'left' ? M : align === 'center' ? ax - 42 : ax - 84, sy, 84, 5); // 글과 화자를 나누는 짧은 선
+    drawLines(g, srcLay, ax, sy + 30, { align, color: sub, weight: fs.w, family });
   }
   shade(false);
   c.__truncated = !!lay.truncated; c.__size = lay.size;

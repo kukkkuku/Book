@@ -14,7 +14,7 @@ const h = (html) => { const d = document.createElement('div'); d.innerHTML = htm
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => Math.round(v * 100) + '%';
 
-// opts: { book, text, source, style, bgBlob, bookPhotos:[{id, blob, thumb}], editing, toast }
+// opts: { book, text, source, style, bgBlob, bookPhotos:[{id, blob, thumb}], editing, toast, hint, onExcerpt(text, source) }
 // 돌려주는 값: null(그냥 닫음) | { action:'new'|'update', canvas, text, source, style, bgBlob }
 export function openCardEditor(opts) {
   const { book, bookPhotos = [], editing = false, toast = () => {} } = opts;
@@ -24,7 +24,7 @@ export function openCardEditor(opts) {
       text: opts.text || '', source: opts.source || '',
       usePhoto: false, img: null, bgBlob: opts.bgBlob || null,
       ph: { ...DEFAULT_PHOTO, ...((opts.style && opts.style.photo) || {}) },
-      tab: 'color', cfam: '', sgrp: '종이', shapePicked: !!opts.shapePicked || editing, showBook: false,
+      tab: 'text', cfam: '', sgrp: '종이', shapePicked: !!opts.shapePicked || editing, showBook: false,
     };
     st.style.photo = undefined;
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
@@ -37,12 +37,14 @@ export function openCardEditor(opts) {
     const root = h(`<div id="cardEditor" role="dialog" aria-label="카드뉴스 ${editing ? '편집' : '만들기'}">
       <div class="ce-top"><button class="ce-x" type="button" aria-label="닫기">✕</button><b>${editing ? '카드 편집' : '카드뉴스 만들기'}</b><span class="ce-save"></span></div>
       ${editing ? '<p class="ce-edit-note">저장된 카드를 불러왔어요. 고친 뒤 ‘이 카드 바꾸기’ 또는 ‘새 카드로’ 중에서 저장해요.</p>' : ''}
+      ${opts.hint ? `<p class="ce-edit-note ce-hintnote" role="status">${esc(opts.hint)} <button type="button" class="ce-hx" aria-label="안내 닫기">✕</button></p>` : ''}
       <main class="ce-stage"></main>
       <section class="ce-dock">
         <div class="ce-tabs" role="tablist">
-          <button class="ce-tab" role="tab" data-tab="color"><span>🎨</span>색·모양</button>
+          <button class="ce-tab" role="tab" data-tab="text"><span>✏️</span>글</button>
+          <button class="ce-tab" role="tab" data-tab="color"><span>🎨</span>컬러·배경</button>
           <button class="ce-tab" role="tab" data-tab="photo"><span>🖼️</span>사진 배경</button>
-          <button class="ce-tab" role="tab" data-tab="text"><span>✏️</span>글·크기</button>
+          <button class="ce-tab" role="tab" data-tab="ratio"><span>📐</span>화면비율</button>
         </div>
       </section></div>`);
     root.querySelector('.ce-stage').append(prev);
@@ -57,7 +59,7 @@ export function openCardEditor(opts) {
     // ── 그리기 ──
     const rOpts = (extra = {}) => {
       const s = st.style;
-      const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, showBook: s.showBook !== false, ...extra };
+      const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, showBook: s.showBook !== false, fontPct: s.fontPct, inkColor: s.inkColor, align: s.align, ...extra };
       if (st.usePhoto && st.img) o.photo = { ...st.ph, img: st.img };
       return o;
     };
@@ -98,7 +100,7 @@ export function openCardEditor(opts) {
       st.tab = t;
       root.querySelectorAll('.ce-tab').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t));
       panel.replaceChildren();
-      ({ color: buildColor, photo: buildPhoto, text: buildText })[t]();
+      ({ color: buildColor, photo: buildPhoto, text: buildText, ratio: buildRatio })[t]();
     }
     function buildColor() {
       const s = st.style;
@@ -206,25 +208,84 @@ export function openCardEditor(opts) {
       ctl.append(slider('zoom', '사진 확대', 1, 2.2, 0.05, (v) => Math.round(v * 100) + '%'));
     }
 
+    // 글 탭: 문장·출처를 고치고, 복사·발췌 저장, 글꼴·크기·색·정렬
+    const INK_COLORS = [['#ffffff', '흰색'], ['#1f1d1a', '검정'], ['#f6d860', '노랑'], ['#ff6b5b', '빨강'], ['#7ec8f2', '하늘'], ['#a6e07a', '연두']];
+    const ALIGN_ICON = {
+      left: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5h14M3 9h9M3 13h14M3 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+      center: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5h14M5.5 9h9M3 13h14M5.5 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+      right: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 5h14M8 9h9M3 13h14M8 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+    };
+    const ALIGN_NAME = { left: '왼쪽 정렬', center: '가운데 정렬', right: '오른쪽 정렬' };
     function buildText() {
-      const ta = h('<textarea rows="2" id="ceText" aria-label="카드에 넣을 문장"></textarea>'); ta.value = st.text;
-      ta.addEventListener('input', () => { st.text = ta.value; touch(); draw(250); });
+      const s = st.style;
+      const ta = h('<textarea rows="3" id="ceText" aria-label="카드에 넣을 문장"></textarea>'); ta.value = st.text;
+      const copyBtn = h('<button class="ce-side" type="button" id="ceCopy" aria-label="문장 복사"><span>📋</span>복사</button>');
+      const saveEx = opts.onExcerpt ? h('<button class="ce-side gold" type="button" id="ceExcerpt" aria-label="발췌로 저장"><span>📌</span>발췌 저장</button>') : null;
+      const setSaved = (on) => { if (!saveEx) return; saveEx.classList.toggle('done', on); saveEx.innerHTML = on ? '<span>✓</span>저장됨' : '<span>📌</span>발췌 저장'; };
+      setSaved(st.exSaved === st.text.trim() + '\n' + st.source.trim() && !!st.text.trim());
+      ta.addEventListener('input', () => { st.text = ta.value; touch(); draw(250); setSaved(false); });
+      const row = h('<div class="ce-textrow"></div>');
+      const side = h('<div class="ce-sidecol"></div>'); side.append(copyBtn); if (saveEx) side.append(saveEx);
+      row.append(ta, side);
+      copyBtn.addEventListener('click', async () => {
+        const v = st.text.trim(); if (!v) return toast('복사할 문장이 없어요');
+        const full = st.source.trim() ? `${v}\n— ${st.source.trim()}` : v;
+        try { await navigator.clipboard.writeText(full); toast('문장을 복사했어요'); } catch (e) { ta.focus(); ta.select(); toast('길게 눌러 복사하세요'); }
+      });
+      if (saveEx) saveEx.addEventListener('click', async () => {
+        const v = st.text.trim(); if (!v) return toast('저장할 문장이 없어요');
+        if (saveEx.classList.contains('done')) return toast('이미 발췌에 저장했어요');
+        try { await opts.onExcerpt(v, st.source.trim()); st.exSaved = v + '\n' + st.source.trim(); setSaved(true); toast('발췌한 문장에 저장했어요 (메뉴 → 발췌한 문장)'); } catch (e) { toast('저장하지 못했어요: ' + (e.message || e)); }
+      });
       const src = h('<input class="ce-inp" type="text" id="ceSource" placeholder="화자·출처 (선택)" aria-label="화자 또는 출처">'); src.value = st.source;
-      src.addEventListener('input', () => { st.source = src.value; touch(); draw(250); });
-      const fonts = h(`<div class="ce-scroll" id="ceFonts">${CARD_FONTS.map(([k, n]) => `<button class="ce-chip" type="button" data-font="${k}" aria-pressed="${k === st.style.font}" style="font-family:${fontSpec(k).fam};font-weight:${fontSpec(k).w};font-size:15px">${n}</button>`).join('')}</div>`);
-      fonts.addEventListener('click', (e) => { const b = e.target.closest('[data-font]'); if (!b) return; st.style.font = b.dataset.font; touch(); fonts.querySelectorAll('.ce-chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
-      const ratio = seg(CARD_RATIOS.map(([r]) => [r, r === '4:5' ? '4:5 피드' : r === '9:16' ? '9:16 스토리' : '1:1']), st.style.ratio, (k) => { st.style.ratio = k; touch(); draw(); });
-      ratio.querySelectorAll('button').forEach((b) => { b.dataset.ratio = b.dataset.k; });
-      panel.append(ta, h('<div class="ce-inwrap"></div>'));
-      panel.lastChild.append(src);
-      const book1 = h(`<div class="ce-row"><button class="ce-chip" type="button" id="ceBook" aria-pressed="${st.style.showBook !== false}">책 정보 넣기</button><span class="ce-hint">제목·저자·앱 이름이 카드 아래에 들어가요</span></div>`);
-      book1.querySelector('#ceBook').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); st.style.showBook = on; touch(); draw(); });
-      panel.append(h('<div class="ce-lab"><span>글꼴</span></div>'), fonts, ratio, book1);
+      src.addEventListener('input', () => { st.source = src.value; touch(); draw(250); setSaved(false); });
+      const swap = h('<button class="ce-mini" type="button" id="ceSwap" aria-label="문장과 출처 서로 바꾸기">⇅</button>');
+      swap.addEventListener('click', () => { const t = st.text; st.text = st.source; st.source = t; ta.value = st.text; src.value = st.source; touch(); draw(); setSaved(false); });
+      const srow = h('<div class="ce-srcrow"></div>'); srow.append(src, swap);
+      const fonts = h(`<div class="ce-scroll" id="ceFonts">${CARD_FONTS.map(([k, n]) => `<button class="ce-chip" type="button" data-font="${k}" aria-pressed="${k === s.font}" style="font-family:${fontSpec(k).fam};font-weight:${fontSpec(k).w};font-size:15px">${n}</button>`).join('')}</div>`);
+      fonts.addEventListener('click', (e) => { const b = e.target.closest('[data-font]'); if (!b) return; s.font = b.dataset.font; touch(); fonts.querySelectorAll('.ce-chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+      // 크기 + 정렬 (한 줄)
+      const pctV = Math.round(+s.fontPct || 100);
+      const sz = h(`<div class="ce-sz"><span>크기</span><input type="range" id="ceSize" min="60" max="150" step="5" value="${pctV}" aria-label="글씨 크기"><output>${pctV}%</output></div>`);
+      const szIn = sz.querySelector('input'), szOut = sz.querySelector('output');
+      szIn.addEventListener('input', () => { s.fontPct = +szIn.value; szOut.textContent = szIn.value + '%'; touch(); draw(0); });
+      const al = h(`<div class="ce-al" role="group" aria-label="정렬">${['left', 'center', 'right'].map((k) => `<button type="button" data-align="${k}" aria-label="${ALIGN_NAME[k]}" aria-pressed="${(s.align || 'left') === k}">${ALIGN_ICON[k]}</button>`).join('')}</div>`);
+      al.addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (!b) return; s.align = b.dataset.align; touch(); al.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+      const szRow = h('<div class="ce-szrow"></div>'); szRow.append(sz, al);
+      // 글자색
+      const cur = /^#[0-9a-f]{6}$/i.test(s.inkColor || '') ? s.inkColor.toLowerCase() : '';
+      const ink = h(`<div class="ce-inkrow"><span>색</span><div class="ce-scroll" id="ceInk">
+        <button class="ce-ink auto" type="button" data-ink="" aria-label="자동 (배경에 맞춤)" aria-pressed="${!cur}">A</button>
+        ${INK_COLORS.map(([c, n]) => `<button class="ce-ink" type="button" data-ink="${c}" aria-label="${n}" aria-pressed="${cur === c}" style="background:${c}"></button>`).join('')}
+        <label class="ce-ink ce-inkcust" aria-label="글자색 직접 고르기"><input type="color" id="ceInkCustom" value="${cur || '#ffffff'}"></label></div></div>`);
+      const paintInk = () => ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', (x.dataset.ink || '') === (s.inkColor || '').toLowerCase()));
+      ink.addEventListener('click', (e) => { const b = e.target.closest('[data-ink]'); if (!b) return; s.inkColor = b.dataset.ink; touch(); paintInk(); draw(); });
+      ink.querySelector('#ceInkCustom').addEventListener('input', (e) => { s.inkColor = e.target.value; touch(); ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(150); });
+      panel.append(row, srow, fonts, szRow, ink);
+    }
+
+    // 화면비율 탭: 비율 + 아래 책 정보
+    function buildRatio() {
+      const s = st.style;
+      const label = { '4:5': '4:5 피드', '1:1': '1:1', '9:16': '9:16 스토리' };
+      const tiles = h(`<div class="ce-ratios" role="group" aria-label="화면 비율">${CARD_RATIOS.map(([r, w, hh]) => `<button type="button" class="ce-rt" data-ratio="${r}" data-k="${r}" aria-pressed="${r === s.ratio}"><i style="aspect-ratio:${w} / ${hh}"></i><b>${label[r] || r}</b></button>`).join('')}</div>`);
+      tiles.addEventListener('click', (e) => { const b = e.target.closest('[data-ratio]'); if (!b) return; s.ratio = b.dataset.ratio; touch(); tiles.querySelectorAll('.ce-rt').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+      const book1 = h(`<div class="ce-row"><button class="ce-chip" type="button" id="ceBook" aria-pressed="${s.showBook !== false}">책 정보 넣기</button><span class="ce-hint">제목·저자·앱 이름이 카드 아래에 들어가요</span></div>`);
+      book1.querySelector('#ceBook').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); s.showBook = on; touch(); draw(); });
+      panel.append(tiles, book1);
     }
 
     // ── 닫기·저장 ──
+    const vv = window.visualViewport;
+    const fitKeyboard = () => {
+      if (!vv) return;
+      if (window.innerHeight - vv.height > 120) { root.style.bottom = 'auto'; root.style.height = vv.height + 'px'; root.style.top = vv.offsetTop + 'px'; root.classList.add('kb'); }
+      else { root.style.bottom = ''; root.style.height = ''; root.style.top = ''; root.classList.remove('kb'); }
+    };
+    if (vv) { vv.addEventListener('resize', fitKeyboard); vv.addEventListener('scroll', fitKeyboard); }
     function close(result) {
       if (closed) return;
+      if (vv) { vv.removeEventListener('resize', fitKeyboard); vv.removeEventListener('scroll', fitKeyboard); }
       closed = true; clearTimeout(timer);
       urls.forEach((u) => URL.revokeObjectURL(u));
       root.remove(); if (!document.getElementById('editor')) document.body.classList.remove('editing');
@@ -259,8 +320,8 @@ export function openCardEditor(opts) {
       if (st.bgBlob && st.usePhoto) {
         try { st.img = await fileToCanvas(st.bgBlob, BG_MAX); } catch (e) { st.usePhoto = false; }
       }
-      st.tab = st.usePhoto ? 'photo' : 'color';
-      setTab(st.tab); draw();
+      setTab('text'); draw();
+      if (opts.hint) { const hn = root.querySelector('.ce-hintnote'); if (hn) hn.addEventListener('click', () => { hn.hidden = true; }); }
     })();
     window.__cardEditor = { st, draw, setTab }; // 시험용
   });

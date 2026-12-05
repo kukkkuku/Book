@@ -1206,7 +1206,7 @@ async function editCurrent() {
     await openEditor(it, {
       toast,
       onExcerpt: (text, source) => addExcerpt(bookId, text, it.id, source),
-      onCard: async (text, source) => { await addExcerpt(bookId, text, it.id, source); return cardSheet(bookId, text, { source }); },
+      onCard: (text, source, extra = {}) => cardSheet(bookId, text, { source, hint: extra.hint || '', onExcerpt: (t, s) => addExcerpt(bookId, t, it.id, s) }),
       onSave: async (canvas, mode) => {
         if (mode === 'replace') {
           it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = 'image/jpeg'; it.w = canvas.width; it.h = canvas.height;
@@ -1353,7 +1353,7 @@ function instaReady(book, files, f, handle, back) {
 }
 
 // ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────
-async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
+async function cardSheet(bookId, text, { back = false, source = '', hint = '', onExcerpt = null } = {}) {
   const book = await DB.getBook(bookId);
   if (!book) return false;
   let style = { ...DEFAULT_CARD };
@@ -1366,9 +1366,9 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
     style = { ...style, color: bcol.c1, color2: bcol.c2 || '', accent: bcol.accent, tid: bcol.theme, ...(th ? { theme: th.bg } : {}) };
   }
   closeSheet(true);
-  const r = await openCardEditor({ book, text, source, style, bookPhotos: await bookPhotoList(bookId), toast });
+  const r = await openCardEditor({ book, text, source, style, hint, onExcerpt, bookPhotos: await bookPhotoList(bookId), toast });
   if (!r) { if (back) excerptsSheet(bookId); return false; }
-  try { const keep = { ...r.style }; delete keep.photo; delete keep.usePhoto; await DB.setMeta('cardStyle', keep); } catch (e) { /* 무시 */ }
+  try { const keep = { ...r.style }; delete keep.photo; delete keep.usePhoto; delete keep.fontPct; delete keep.inkColor; await DB.setMeta('cardStyle', keep); } catch (e) { /* 무시 */ }
   const rec = await saveCardItem(bookId, r);
   if (S.book && S.book.id === bookId) { await reloadItems(rec.id); renderStage(); }
   toast('카드뉴스를 페이지로 추가했어요');
