@@ -226,6 +226,71 @@ export function lineSkew(canvas) {
   return bs / base > 1.04 && Math.abs(best) >= 0.8 ? best : 0;
 }
 
+// ── 사진 속에 이미 칠해진 형광펜(노랑·연두·분홍 등 연한 색 띠) 찾기 ──
+const hsv = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return { v: mx / 255, s: mx ? (mx - mn) / mx : 0 }; };
+// 형광으로 볼 만한 연한 색인가 (종이의 누런 기, 진한 색 표지는 걸러진다)
+const isHighlight = (r, g, b, loose = false) => { const { v, s } = hsv(r, g, b); return loose ? s >= 0.22 && s <= 0.8 && v >= 0.68 : s >= 0.28 && s <= 0.78 && v >= 0.8; };
+
+// 형광 표시 덩어리를 {x,y,w,h}(0~1 비율)로 돌려준다. 이어진 줄은 한 덩어리로 묶는다.
+export function highlightRegions(canvas) {
+  const sc = scaleCanvas(canvas, 640);
+  const w = sc.width, h = sc.height;
+  const d = sc.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const mask = new Uint8Array(w * h); let n = 0;
+  for (let i = 0; i < w * h; i++) if (isHighlight(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])) { mask[i] = 1; n++; }
+  const ratio = n / (w * h);
+  if (ratio < 0.004 || ratio > 0.7) return { ratio, regions: [] };
+  // 단어 사이 틈을 메워 한 줄로 잇는다
+  const dx = Math.max(2, Math.round(w * 0.02)), dy = Math.max(1, Math.round(h * 0.004));
+  const tmp = new Uint8Array(w * h), dil = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) { let last = -1e9; for (let x = 0; x < w; x++) { if (mask[y * w + x]) last = x; if (x - last <= dx) tmp[y * w + x] = 1; } last = 1e9; for (let x = w - 1; x >= 0; x--) { if (mask[y * w + x]) last = x; if (last - x <= dx) tmp[y * w + x] = 1; } }
+  for (let x = 0; x < w; x++) { let last = -1e9; for (let y = 0; y < h; y++) { if (tmp[y * w + x]) last = y; if (y - last <= dy) dil[y * w + x] = 1; } last = 1e9; for (let y = h - 1; y >= 0; y--) { if (tmp[y * w + x]) last = y; if (last - y <= dy) dil[y * w + x] = 1; } }
+  const seen = new Uint8Array(w * h); let boxes = [];
+  for (let i = 0; i < w * h; i++) {
+    if (!dil[i] || seen[i]) continue;
+    const q = [i]; seen[i] = 1; let x0 = w, y0 = h, x1 = 0, y1 = 0, cnt = 0;
+    while (q.length) {
+      const c0 = q.pop(), cx = c0 % w, cy = (c0 / w) | 0; cnt++;
+      if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy;
+      for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + ax, ny = cy + ay; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const ni = ny * w + nx; if (dil[ni] && !seen[ni]) { seen[ni] = 1; q.push(ni); } }
+    }
+    if (cnt >= 150) boxes.push({ x0, y0, x1, y1 });
+  }
+  // 위아래로 이어진 줄(간격이 줄 높이의 1.6배 이내, 가로로 겹침)은 한 덩어리로 합친다
+  let merged = true;
+  while (merged) {
+    merged = false;
+    boxes.sort((a, b) => a.y0 - b.y0);
+    outer: for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      const gap = b.y0 - a.y1, hh = Math.max(a.y1 - a.y0, b.y1 - b.y0) + 1;
+      const ov = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      if (gap < hh * 1.6 && ov > Math.min(a.x1 - a.x0, b.x1 - b.x0) * 0.3) {
+        boxes[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+        boxes.splice(j, 1); merged = true; break outer;
+      }
+    }
+  }
+  const regions = boxes.filter((b) => (b.x1 - b.x0) > w * 0.08 && (b.y1 - b.y0) > h * 0.008)
+    .sort((a, b) => a.y0 - b.y0)
+    .map((b) => ({ x: b.x0 / w, y: b.y0 / h, w: (b.x1 - b.x0 + 1) / w, h: (b.y1 - b.y0 + 1) / h }));
+  return { ratio, regions };
+}
+
+// 형광 띠를 흰색으로 지워 글자만 남긴다 (글자와 바탕의 대비가 커져 글자 인식이 좋아진다). 형광이 거의 없으면 그대로 돌려준다.
+export function whitenHighlights(canvas) {
+  const g0 = canvas.getContext('2d', { willReadFrequently: true });
+  const img = g0.getImageData(0, 0, canvas.width, canvas.height), d = img.data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (isHighlight(d[i], d[i + 1], d[i + 2], true)) n++;
+  const ratio = n / (d.length / 4);
+  if (ratio < 0.03 || ratio > 0.75) return canvas;
+  for (let i = 0; i < d.length; i += 4) if (isHighlight(d[i], d[i + 1], d[i + 2], true)) { d[i] = d[i + 1] = d[i + 2] = 255; }
+  const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+  c.getContext('2d').putImageData(img, 0, 0);
+  return c;
+}
+
 export function deskew(canvas) {
   const a = estimateSkew(canvas);
   if (!a) return { canvas, angle: 0 };

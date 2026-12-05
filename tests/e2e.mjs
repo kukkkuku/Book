@@ -693,7 +693,7 @@ ok('카드 페이지를 추가하면 편집 화면이 저절로 닫히고 새 �
 // ── 화자·출처 구분: 작은 글씨 줄은 화자·출처로 따로, 카드뉴스에서도 따로 보인다 ──
 const split = await page.evaluate(async () => {
   const { splitSource } = await import('./js/editor.js');
-  const L = (h, t = 'x') => ({ text: t + h, h });
+  const L = (h, t = '글') => ({ text: t + '가나다' + h, h });
   return {
     top: splitSource([L(40, 'a'), L(70, 'b'), L(72, 'c'), L(70, 'd')]),
     bottom: splitSource([L(72, 'a'), L(70, 'b'), L(40, 'c'), L(38, 'd')]),
@@ -723,6 +723,29 @@ await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.item
 const exs = await page.evaluate(() => (window.__atlas.S.book.excerpts || []).filter((e) => /미노트/.test(e.source || '')).length);
 ok('카드뉴스 페이지에 화자·출처가 따로 저장되고 발췌에도 화자가 함께 남는다', exs >= 1, String(exs));
 await page.waitForSelector('#editor', { state: 'detached' });
+
+// ── 사진 속 형광 표시(전자책 화면의 노란 띠)를 찾아 그 글만 읽는다 ──
+await page.setInputFiles('#inAdd', fx('ebookHighlight.jpg'));
+await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'photo' && it.meta && it.meta.name === 'ebookHighlight.jpg'; }, null, { timeout: 30000 });
+await page.waitForSelector('#editBtn:not([hidden])');
+const hlUnit = await page.evaluate(async () => {
+  const { S } = window.__atlas; const it = S.items[S.idx];
+  const u = await import('./js/util.js'); const ip = await import('./js/imgproc.js');
+  const c = await u.fileToCanvas(it.blob, 2200); const r = ip.highlightRegions(c);
+  const w = ip.whitenHighlights(c); const px = w.getContext('2d').getImageData(Math.round(c.width * 0.3), Math.round(c.height * 0.5), 1, 1).data;
+  return { n: r.regions.length, y: r.regions[0] && +r.regions[0].y.toFixed(2), h: r.regions[0] && +r.regions[0].h.toFixed(2), white: [...px].slice(0, 3) };
+});
+ok('사진 속 형광 띠가 한 덩어리로 잡히고(위치가 맞고) 지우면 바탕이 흰색이 된다', hlUnit.n === 1 && hlUnit.y > 0.3 && hlUnit.y < 0.5 && hlUnit.h > 0.2 && hlUnit.white.every((v) => v > 240), JSON.stringify(hlUnit));
+await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
+await page.click('#editor .ed-tab[data-tool="text"]');
+await page.waitForFunction(() => [...document.querySelectorAll('#editor .ed-btn')].some((b) => /사진 속 형광 읽기 \(1곳\)/.test(b.textContent) && !b.disabled));
+ok('문장 추출에 ‘사진 속 형광 읽기 (n곳)’ 버튼이 나타난다', true);
+await page.click('#editor .ed-btn >> text=사진 속 형광 읽기');
+await page.waitForSelector('#editor textarea.ed-text', { timeout: 120000 });
+const hlText = await page.inputValue('#editor textarea.ed-text'), hlSrc = await page.inputValue('#editor input.ed-source');
+ok('형광 친 부분만 읽고(첫 줄 등 칠하지 않은 줄은 빼고) 화자로 잘못 나누지 않는다', /pressure/i.test(hlText) && /technology/i.test(hlText) && !/favorite/i.test(hlText) && hlSrc === '', hlText.replace(/\n/g, ' / ').slice(0, 120) + ' | src:' + hlSrc);
+await shot('38-highlight-read');
+await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
 
 // ── 색 테마: 표지·서재 카드·카드뉴스가 같은 색 묶음을 쓴다 ──
 const pxOf = (sel) => page.evaluate((q) => { const c = document.querySelector(q); const d = c.getContext('2d').getImageData(4, 4, 1, 1).data; return [d[0], d[1], d[2]]; }, sel);

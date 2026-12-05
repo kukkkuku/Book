@@ -1,6 +1,7 @@
 // 사진 편집: 자르기 · 형광펜 · 문장 추출 (모두 기기 안에서 처리)
 import { el, fileToCanvas, scaleCanvas } from './util.js';
 import { readTextBlockQ } from './ocr.js';
+import { highlightRegions, whitenHighlights } from './imgproc.js';
 import { reflowOcr } from './textproc.js';
 
 export const HL_COLORS = [['#fff35c', '노랑'], ['#8ff08f', '연두'], ['#ff9ad5', '분홍'], ['#8fd3ff', '하늘']];
@@ -57,7 +58,10 @@ export function splitSource(lines) {
   if (ls.length < 3) return { main: ls, source: [] };
   const hs = ls.map((l) => l.h).sort((a, b) => a - b);
   const big = hs[Math.floor(hs.length * 0.75)];
-  const isSmall = (l) => l.h < big * 0.72;
+  // 영문은 글자 모양에 따라 줄 높이가 들쭉날쭉해서 더 작을 때만 화자·출처로 본다
+  const text = ls.map((l) => l.text).join('');
+  const latinText = (text.match(/[A-Za-z]/g) || []).length > (text.match(/[가-힣]/g) || []).length;
+  const isSmall = (l) => l.h < big * (latinText ? 0.5 : 0.62);
   let a = 0, b = ls.length; // [a, b) = 주된 글
   const lead = [], trail = [];
   while (a < b - 1 && isSmall(ls[a]) && lead.length < 3) lead.push(ls[a++]);
@@ -246,6 +250,12 @@ export async function openEditor(item, ctx) {
       panel.hidden = true;
       layout(); refresh();
     }
+    // 사진 속에 이미 칠해진 형광 표시 (캔버스가 바뀔 때만 다시 찾는다)
+    let hlCache = null;
+    const hlFound = () => {
+      if (!hlCache || hlCache.base !== base) { let r = { regions: [] }; try { r = highlightRegions(base); } catch (e) { /* 무시 */ } hlCache = { base, regions: r.regions.map((g) => ({ x: Math.round(g.x * base.width), y: Math.round(g.y * base.height), w: Math.round(g.w * base.width), h: Math.round(g.h * base.height) })) }; }
+      return hlCache.regions;
+    };
     const btn = (text, onclick, attrs = {}) => el('button', { class: 'ed-btn', text, onclick, ...attrs });
     function refresh() {
       tabs.forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
@@ -267,7 +277,8 @@ export async function openEditor(item, ctx) {
           el('p', { class: 'ed-hint', text: sel ? '선택한 영역의 글자를 읽어요' : '드래그해서 글이 있는 부분만 고르면 가장 정확해요 (고르지 않으면 사진 전체)' }),
           el('div', { class: 'ed-row' },
             btn(sel ? '📖 선택 영역 읽기' : '📖 사진 전체 읽기', () => extract(sel ? [{ ...sel }] : [{ x: 0, y: 0, w: base.width, h: base.height }]), { class: 'ed-btn gold' }),
-            btn('🖍 형광펜 친 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height)), { disabled: !strokes.length })));
+            btn('🖍 내가 칠한 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height), { skipSplit: true }), { disabled: !strokes.length }),
+            (() => { const hl = hlFound(); return btn(`🟨 사진 속 형광 읽기${hl.length ? ` (${hl.length}곳)` : ''}`, () => extract(hl, { skipSplit: true }), { disabled: !hl.length }); })()));
       }
     }
 
@@ -282,7 +293,7 @@ export async function openEditor(item, ctx) {
       ctx.toast('잘랐어요. 저장을 눌러야 보관돼요');
     }
 
-    async function extract(regions) {
+    async function extract(regions, { skipSplit = false } = {}) {
       if (busy || !regions.length) return;
       busy = true; refresh();
       let stop = false;
@@ -297,7 +308,7 @@ export async function openEditor(item, ctx) {
           // 형광펜이 입혀지지 않은 원래 화면에서 읽는다
           // 기울어진 글줄 끝이 영역 가장자리에서 잘리지 않도록 사방으로 조금 넉넉하게 잡는다
           const rg = padRegion(regions[i], plainBase(), regions.length === 1 && regions[0].w >= plainBase().width * 0.98 && regions[0].h >= plainBase().height * 0.98 ? 0 : 0.07);
-          const c = cropCanvas(plainBase(), rg, 1400);
+          const c = whitenHighlights(cropCanvas(plainBase(), rg, 1400)); // 사진 속 형광 띠는 지우고 글자만 읽는다
           const r = await readTextBlockQ(scaleCanvas(c, MAX_SIDE), { shouldStop: () => stop, onStep: (label) => { note.textContent = `${head}${label === '기본' ? '글자를 읽는 중…' : `잘 안 읽혀서 다시 시도 중… (${label})`}`; } });
           if (r.text.trim()) out.push(r.text);
           lastLines = r.lines;
@@ -307,7 +318,7 @@ export async function openEditor(item, ctx) {
         if (stop && !out.length) { panel.hidden = true; return; }
         // 한 덩어리를 읽었을 때: 작은 글(화자·출처)과 주된 글을 나눈다
         let source = '', auto = false, mainText = out.join('\n');
-        if (regions.length === 1 && lastLines) {
+        if (regions.length === 1 && lastLines && !skipSplit) {
           const sp = splitSource(lastLines);
           if (sp.source.length) { source = sp.source.map((l) => l.text).join(' ').replace(/\s+/g, ' ').trim(); mainText = sp.main.map((l) => l.text).join('\n'); auto = true; }
         }

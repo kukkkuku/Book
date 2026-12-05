@@ -9,6 +9,18 @@ let progressCb = null;
 
 export function setOcrProgress(fn) { progressCb = fn; }
 
+let engP = null;
+// 영어만 읽는 일꾼: 한글 모델이 섞이면 영문이 흐트러지므로, 영문이 대부분인 글에 따로 쓴다
+async function getEngWorker() {
+  if (engP) return engP;
+  engP = (async () => {
+    await loadScriptOnce(BASE + 'tesseract/tesseract.min.js');
+    return Tesseract.createWorker('eng', 1, { workerPath: BASE + 'tesseract/worker.min.js', corePath: BASE + 'tesseract', langPath: BASE + 'tessdata', gzip: true, cacheMethod: 'none', logger: (m) => { if (progressCb) progressCb(m); } });
+  })();
+  engP.catch(() => { engP = null; });
+  return engP;
+}
+
 async function getWorker() {
   if (workerP) return workerP;
   workerP = (async () => {
@@ -31,8 +43,8 @@ export async function warmUpOcr() { return getWorker(); }
 
 const PSM = { AUTO: '3', COLUMN: '4', BLOCK: '6', LINE: '7', SPARSE: '11' };
 
-async function recognize(canvas, { psm = PSM.SPARSE, whitelist = '' } = {}) {
-  const w = await getWorker();
+async function recognize(canvas, { psm = PSM.SPARSE, whitelist = '', lang = 'kor' } = {}) {
+  const w = lang === 'eng' ? await getEngWorker() : await getWorker();
   await w.setParameters({
     tessedit_pageseg_mode: psm,
     tessedit_char_whitelist: whitelist,
@@ -262,11 +274,12 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
     const raw = textQuality(lines);
     const q = (hangulToks >= 2 ? raw * Math.max(0.2, 1 - 1.6 * junkRatio) : raw) * spacingFactor(lines);
     const avg = lines.length ? lines.reduce((a, l) => a + l.conf, 0) / lines.length : 0;
-    results.push({ label, lines, q, avg, junkRatio, mode });
+    // 영어 전용 읽기는 한글+영어 읽기와 비슷할 때 굳이 바꾸지 않도록 조금 낮춰 둔다
+    results.push({ label, lines, q: /^영문/.test(label) ? q * 0.9 : label === '크기 맞춤' ? q * 1.04 : q, avg, junkRatio, mode });
   };
-  const colRead = async (cv) => {
-    let r = await recognize(cv, { psm: PSM.COLUMN });
-    if (r.lines.length < 3) { const r2 = await recognize(cv, { psm: PSM.BLOCK }); if (r2.lines.length > r.lines.length) r = r2; }
+  const colRead = async (cv, lang = 'kor') => {
+    let r = await recognize(cv, { psm: PSM.COLUMN, lang });
+    if (r.lines.length < 3) { const r2 = await recognize(cv, { psm: PSM.BLOCK, lang }); if (r2.lines.length > r.lines.length) r = r2; }
     return r;
   };
   const best = () => results.reduce((a, b) => (b.q > a.q ? b : a), results[0]);
@@ -277,6 +290,18 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
   onStep('기본');
   const sk = deskew(base);
   keep('기본', await colRead(sk.canvas));
+  // 글줄 높이가 너무 크거나 작으면(인식이 가장 잘 되는 크기는 약 40~50px) 크기를 맞춰 한 번 더 읽는다
+  {
+    const hs = best().lines.map((l) => l.h).filter((h) => h > 0).sort((a, b) => a - b);
+    const mh = hs.length ? hs[Math.floor(hs.length / 2)] : 0;
+    if (mh && (mh > 62 || mh < 28) && !shouldStop()) {
+      const kk = Math.max(0.3, Math.min(2.5, 46 / mh));
+      onStep('글자 크기 맞춤');
+      const c2 = document.createElement('canvas'); c2.width = Math.max(1, Math.round(sk.canvas.width * kk)); c2.height = Math.max(1, Math.round(sk.canvas.height * kk));
+      const g2 = c2.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.fillStyle = '#fff'; g2.fillRect(0, 0, c2.width, c2.height); g2.drawImage(sk.canvas, 0, 0, c2.width, c2.height);
+      keep('크기 맞춤', await colRead(c2));
+    }
+  }
   const g = skewGuess(base);
   const tilted = Math.abs(g.angle) >= 3 && Math.abs(g.angle - sk.angle) >= 2;
   // 깨끗한 긴 본문은 여기서 끝낸다. 그 밖의 사진(짧은 글귀·기울어진 사진·그늘)은 더 정확하게 읽는다.
@@ -303,6 +328,18 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
         onStep('듬성듬성 읽기');
         keep('듬성', await recognize(bin || geo, { psm: PSM.SPARSE }));
       }
+    }
+  }
+  // 영문이 대부분이면 영어 전용으로 한 번 더 읽는다
+  {
+    const t0 = best().lines.map((l) => l.text).join(' ');
+    const latin = (t0.match(/[A-Za-z]/g) || []).length, han = (t0.match(/[가-힣]/g) || []).length;
+    if (latin >= 20 && latin > han * 3 && !shouldStop()) {
+      onStep('영문으로 다시 읽기');
+      try {
+        keep('영문', await colRead(sk.canvas, 'eng'));
+        if (!shouldStop()) keep('영문+이진화', await colRead(binarize(sk.canvas), 'eng'));
+      } catch (e) { /* 영문 전용 읽기 실패는 무시 */ }
     }
   }
   // 줄 수가 적은 글귀는 줄 단위 읽기가 더 믿을 만하고, 줄이 많은 본문은 한 단 읽기가 낫다
