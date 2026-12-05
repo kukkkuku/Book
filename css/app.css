@@ -392,6 +392,7 @@ body.editing #sheet { z-index: 71; }
 .ver-row .ver-title { font-size: 15px; color: var(--ink2); }
 .ver-row .ver-title b { color: #2d4a5b; font-size: 17px; letter-spacing: .3px; }
 .ver-row small { display: block; color: var(--ink2); font-size: 13px; margin-top: 2px; }
+.ver-row .ver-sha { color: #9aa0a6; font-size: 12.5px; margin-top: 0; }
 .ver-row .ver-status.ok { color: #1f6b46; font-weight: 700; }
 .ver-row .ver-status.new { color: #b45309; font-weight: 800; }
 .ver-btn { flex: none; padding: 10px 14px; border-radius: 14px; border: 1.5px solid #9aa7b5; background: transparent; color: #2d4a5b; font-weight: 700; font-size: 14px; min-height: 44px; text-align: center; line-height: 1.25; max-width: 160px; word-break: keep-all; }

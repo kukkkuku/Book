@@ -935,7 +935,7 @@ function versionRow() {
   const show = () => {
     if (!latest) { status.textContent = '인터넷에 연결되면 최신 버전을 확인해요'; status.className = 'ver-status'; return; }
     const same = !isDev() && latest.sha === VERSION.sha;
-    status.textContent = same ? '✓ 최신 버전이에요' : isDev() ? `배포된 최신: ${latest.sha}` : `새 버전이 있어요: ${latest.sha}${latest.builtAt ? ` (${latest.builtAt})` : ''}`;
+    status.textContent = same ? '✓ 최신 버전이에요' : isDev() ? `배포된 최신: ${latest.label || latest.sha}` : `새 버전이 있어요: ${latest.label || latest.sha}${latest.builtAt ? ` (${latest.builtAt})` : ''}`;
     status.className = 'ver-status ' + (same ? 'ok' : 'new');
   };
   fetchLatestVersion().then((v) => { latest = v; show(); });
@@ -943,12 +943,12 @@ function versionRow() {
     btn.disabled = true; btn.textContent = '확인 중…';
     latest = await fetchLatestVersion(); show();
     if (!latest) { btn.disabled = false; btn.textContent = '최신 버전으로 새로고침'; return toast('인터넷에 연결돼 있지 않아요'); }
-    if (!isDev() && latest.sha === VERSION.sha) { btn.disabled = false; btn.textContent = '최신 버전으로 새로고침'; return toast(`이미 최신 버전이에요 (${VERSION.sha})`); }
+    if (!isDev() && latest.sha === VERSION.sha) { btn.disabled = false; btn.textContent = '최신 버전으로 새로고침'; return toast(`이미 최신 버전이에요 (${VERSION.label || VERSION.sha})`); }
     btn.textContent = '새 버전으로 바꾸는 중…';
     await reloadToLatest();
   };
   return el('div', { class: 'ver-row' },
-    el('div', {}, el('div', { class: 'ver-title' }, '앱 버전 ', el('b', { text: VERSION.sha })), el('small', { text: VERSION.builtAt ? `${VERSION.builtAt} 빌드` : '개발 중인 버전' }), status),
+    el('div', {}, el('div', { class: 'ver-title' }, '앱 버전 ', el('b', { text: VERSION.label || VERSION.sha })), el('small', { text: VERSION.builtAt ? `${VERSION.builtAt} 빌드` : '개발 중인 버전' }), VERSION.label && VERSION.sha ? el('small', { class: 'ver-sha', text: `(${VERSION.sha})` }) : null, status),
     btn);
 }
 // 앱을 연 뒤 한 번, 새 버전이 올라와 있으면 알려 준다
