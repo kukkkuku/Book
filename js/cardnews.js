@@ -13,7 +13,22 @@ export const CARD_COLORS = [
   '#c4512b', '#5d4b9e', '#e58fb0', '#5bbfae', '#e0b43c', '#7a8f3f', '#4f94d6', '#efe3c6',
 ];
 export const CARD_RATIOS = [['4:5', 1080, 1350], ['1:1', 1080, 1080], ['9:16', 1080, 1920]];
-export const CARD_FONTS = [['gothic', '고딕'], ['hand', '손글씨']];
+export const CARD_FONTS = [['gothic', '고딕'], ['batang', '고운바탕'], ['dodum', '고운돋움'], ['hand', '싱글데이'], ['yeon', '연성'], ['gamja', '감자꽃']];
+// 글꼴마다 굵기·크기·줄 간격이 달라서 한꺼번에 정해 둔다 (fam: 캔버스 글꼴 목록, w: 굵기, size/min: 본문 크기 범위, src: 화자 크기)
+export const CARD_FONT_SPEC = {
+  gothic: { fam: FONT_UI, w: 700, size: 80, min: 38, lh: 1.5, src: 38 },
+  batang: { fam: `"Gowun Batang",${FONT_UI}`, w: 700, size: 80, min: 38, lh: 1.55, src: 38 },
+  dodum: { fam: `"Gowun Dodum",${FONT_UI}`, w: 400, size: 82, min: 38, lh: 1.55, src: 38 },
+  hand: { fam: FONT_HAND, w: 700, size: 96, min: 44, lh: 1.4, src: 50 },
+  yeon: { fam: `"Yeon Sung",${FONT_UI}`, w: 400, size: 90, min: 42, lh: 1.4, src: 46 },
+  gamja: { fam: `"Gamja Flower",${FONT_UI}`, w: 400, size: 100, min: 46, lh: 1.4, src: 52 },
+};
+export const fontSpec = (id) => CARD_FONT_SPEC[id] || CARD_FONT_SPEC.gothic;
+export async function loadCardFont(id) {
+  if (!document.fonts) return;
+  const sp = fontSpec(id);
+  try { await document.fonts.load(`${sp.w} 40px ${sp.fam}`, '한글 Aa'); } catch (e) { /* 대체 글꼴 */ }
+}
 export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic' };
 // 사진 배경 기본값: mode orig(원본) | grad(한쪽에서 번지는 그라데이션) | glass(글라스 박스)
 export const DEFAULT_PHOTO = { mode: 'orig', zoom: 1, x: 0.5, y: 0.5, dark: 0.18, dir: 'bottom', tone: 'black', str: 0.7, pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light' };
@@ -30,6 +45,7 @@ export const flowText = (t) => String(t || '').trim().split(/\n{2,}/).map((p) =>
 export async function renderCardNews(book, text, opts = {}) {
   await ensureFonts();
   const o = { ...DEFAULT_CARD, ...opts };
+  await loadCardFont(o.font);
   const [, W, H] = CARD_RATIOS.find((r) => r[0] === o.ratio) || CARD_RATIOS[0];
   const c = newCanvas(W, H), g = c.getContext('2d');
   const okc = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
@@ -238,21 +254,21 @@ export async function renderCardNews(book, text, opts = {}) {
   const top = (o.theme === 'split' && !ph ? bandH + 70 : qy + 230);
   const bottom = footY - 70;
   const maxH = Math.max(200, bottom - top);
-  const hand = o.font === 'hand';
-  const family = hand ? FONT_HAND : FONT_UI;
+  const fs = fontSpec(o.font);
+  const family = fs.fam;
   const body = flowText(text) || ' ';
   // 화자·출처: 주된 글보다 작게, 글 아래에 '— 이름'으로 따로 보여 준다
   const srcText = String(o.source || '').replace(/\s+/g, ' ').trim().replace(/^[—–-]\s*/, '');
   let srcLay = null, srcH = 0;
-  const srcSize = hand ? 50 : 38;
+  const srcSize = fs.src;
   if (srcText) {
-    g.font = fontOf(srcSize, 700, family);
+    g.font = fontOf(srcSize, fs.w, family);
     const sl = wrapLines(g, '— ' + srcText, W - M * 2);
     const lines = sl.slice(0, 2); if (sl.length > 2) lines[1] = lines[1].replace(/.{0,2}$/, '…');
     srcLay = { size: srcSize, lines, h: lines.length * srcSize * 1.4, lh: srcSize * 1.4 };
     srcH = srcLay.h + 70; // 글과 화자 사이 간격(구분 선 포함)
   }
-  const lay = fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: (hand ? 96 : 80) + (H > 1500 ? 12 : 0), min: hand ? 44 : 38, weight: hand ? 700 : 700, lh: hand ? 1.4 : 1.5, family, maxLines: 40 });
+  const lay = fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: fs.size + (H > 1500 ? 12 : 0), min: fs.min, weight: fs.w, lh: fs.lh, family, maxLines: 40 });
   const blockH = lay.h + srcH;
   const glassMode = !!ph && ph.mode === 'glass';
   const slack = Math.max(0, maxH - blockH);
@@ -272,7 +288,7 @@ export async function renderCardNews(book, text, opts = {}) {
   } else shade(true);
   if (o.theme === 'marker' && !ph) {
     g.save(); g.globalCompositeOperation = 'multiply';
-    g.font = fontOf(lay.size, 700, family);
+    g.font = fontOf(lay.size, fs.w, family);
     lay.lines.forEach((ln, i) => {
       const w = g.measureText(ln).width;
       g.fillStyle = mix(col, '#ffffff', lum(col) > 0.6 ? 0.35 : 0.6);
@@ -280,11 +296,11 @@ export async function renderCardNews(book, text, opts = {}) {
     });
     g.restore();
   }
-  drawLines(g, lay, M, y0, { color: ink, weight: 700, family });
+  drawLines(g, lay, M, y0, { color: ink, weight: fs.w, family });
   if (srcLay) {
     const sy = y0 + lay.h + 34;
     g.fillStyle = accent; g.fillRect(M, sy, 84, 5); // 글과 화자를 나누는 짧은 선
-    drawLines(g, srcLay, M, sy + 30, { color: sub, weight: 700, family });
+    drawLines(g, srcLay, M, sy + 30, { color: sub, weight: fs.w, family });
   }
   shade(false);
   c.__truncated = !!lay.truncated; c.__size = lay.size;

@@ -15,7 +15,7 @@ import { THEMES, THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
-import { renderCardNews, CARD_THEMES, CARD_COLORS, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD } from './cardnews.js';
+import { renderCardNews, CARD_THEMES, CARD_COLORS, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, fontSpec } from './cardnews.js';
 
 const S = {
   book: null, items: [], idx: 0, busy: false,
@@ -1370,7 +1370,7 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
     dots.replaceChildren(...CARD_COLORS.map((c) => el('button', { class: 'sw' + (st.color === c ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': c, onclick: () => { st = { ...st, color: c, color2: '', accent: '', tid: '' }; custom.value = c; build(); draw(); } })), custom);
     opts.replaceChildren(
       ...CARD_RATIOS.map(([r]) => el('button', { class: 'chip' + (st.ratio === r ? ' on' : ''), 'data-ratio': r, text: r, onclick: () => { st.ratio = r; build(); draw(); } })),
-      ...CARD_FONTS.map(([f, name]) => el('button', { class: 'chip' + (st.font === f ? ' on' : ''), 'data-font': f, text: name, onclick: () => { st.font = f; build(); draw(); } })));
+      ...CARD_FONTS.map(([f, name]) => el('button', { class: 'chip' + (st.font === f ? ' on' : ''), 'data-font': f, style: `font-family:${fontSpec(f).fam};font-weight:${fontSpec(f).w}`, text: name, onclick: () => { st.font = f; build(); draw(); } })));
   }
   function draw(delay = 0) {
     clearTimeout(timer);

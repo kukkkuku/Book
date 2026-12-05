@@ -7,6 +7,11 @@
 <title>카드뉴스 편집기 시안 (실제 디자인)</title>
 <style>
 @font-face { font-family: "Single Day"; src: url("fonts/SingleDay.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Gowun Batang"; src: url("fonts/GowunBatang-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Gowun Dodum"; src: url("fonts/GowunDodum-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Yeon Sung"; src: url("fonts/YeonSung-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gamja Flower"; src: url("fonts/GamjaFlower-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+
 :root { --bg:#f5f3ee; --paper:#fffcf4; --ink:#1e2b34; --forest:#2d4a5b; --mut:#6d7780; --line:#e1ddd2; --accent:#2d4a5b; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body { height:100%; margin:0; }
@@ -86,7 +91,7 @@ textarea,.inp { width:100%; border:1px solid var(--line); border-radius:10px; pa
 <div class="toast" id="toast" hidden></div>
 
 <script type="module">
-import { renderCardNews, CARD_THEMES, CARD_RATIOS, DEFAULT_CARD, DEFAULT_PHOTO } from './js/cardnews.js';
+import { renderCardNews, CARD_THEMES, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, fontSpec } from './js/cardnews.js';
 import { THEMES } from './js/themes.js';
 
 const $ = (s) => document.querySelector(s);
@@ -255,10 +260,10 @@ function buildText() {
   ta.addEventListener('input', () => { st.text = ta.value; draw(250); });
   const src = h('<input class="inp" type="text" placeholder="화자·출처 (선택)" aria-label="화자 또는 출처">'); src.value = st.source;
   src.addEventListener('input', () => { st.source = src.value; draw(250); });
-  const font = segEl([['gothic', '고딕'], ['hand', '손글씨']], st.font, (k) => { st.font = k; draw(); });
+  const font = h(`<div class="scroll" id="fonts">${CARD_FONTS.map(([k, n]) => `<button class="chip" data-f="${k}" aria-pressed="${k === st.font}" style="font-family:${fontSpec(k).fam};font-weight:${fontSpec(k).w};font-size:15px">${n}</button>`).join('')}</div>`);
+  font.addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; st.font = b.dataset.f; font.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
   const ratio = segEl(CARD_RATIOS.map(([r]) => [r, r === '4:5' ? '4:5 피드' : r === '9:16' ? '9:16 스토리' : '1:1']), st.ratio, (k) => { st.ratio = k; draw(); });
-  panel.append(ta, src, h('<div class="lab"><span>글꼴 · 비율</span></div>'), h('<div class="row"></div>'));
-  const row = panel.lastChild; font.style.flex = '1'; ratio.style.flex = '2'; row.append(font, ratio);
+  panel.append(ta, src, h('<div class="lab"><span>글꼴</span></div>'), font, ratio);
 }
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));

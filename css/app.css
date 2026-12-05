@@ -1,4 +1,8 @@
 @font-face { font-family: "Single Day"; src: url("../fonts/SingleDay.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Gowun Batang"; src: url("../fonts/GowunBatang-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Gowun Dodum"; src: url("../fonts/GowunDodum-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Yeon Sung"; src: url("../fonts/YeonSung-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gamja Flower"; src: url("../fonts/GamjaFlower-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 :root {
   /* eReader와 같은 색: 잉크 #1e2b34 · 숲색 #2d4a5b · 종이 #fffcf4 · 바탕 #f5f3ee */
   --bg: #f5f3ee;
