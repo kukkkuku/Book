@@ -98,6 +98,22 @@ export function tokenize(text) {
   return toks;
 }
 
+// 같은 문장을 여러 번 넣거나, 같은 쪽을 여러 장 찍어 글자 인식 결과가 조금씩 다른 경우를 한 문장으로 센다
+// (두 글자씩 끊은 조각이 70% 넘게 겹치면 같은 문장으로 본다 — 먼저 나온 문장만 남긴다)
+const grams = (s) => { const t = s.replace(/[^가-힣A-Za-z0-9]/g, ''); const set = new Set(); for (let i = 0; i < t.length - 1; i++) set.add(t.slice(i, i + 2)); return set; };
+export function dropRepeats(list) {
+  const kept = [], kg = [];
+  for (const s of list) {
+    const g = grams(s.text);
+    if (g.size >= 6) {
+      const dup = kg.some((h) => { let c = 0; for (const x of g) if (h.has(x)) c++; return c / Math.min(g.size, h.size) >= 0.7; });
+      if (dup) continue;
+    }
+    kept.push(s); kg.push(g);
+  }
+  return kept;
+}
+
 // 자료 → 문장(출처 태그 포함) 목록
 export function collectSentences(materials) {
   const out = [];
@@ -108,7 +124,7 @@ export function collectSentences(materials) {
   for (const w of materials.wiki || []) push(w.extract, 'wiki');
   push(materials.notes, 'user');
   for (const pg of materials.pages || []) push(reflowOcr(pg.text), 'page'); // 내가 찍은 페이지(글자 인식 결과)
-  return out;
+  return dropRepeats(out);
 }
 
 // 사진에서 읽은 글자(줄 단위)를 문장 분리가 되도록 이어 붙이고, 쪽번호·잡음 줄은 버린다

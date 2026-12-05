@@ -217,6 +217,16 @@ const gate = await page.evaluate(async () => {
   return { thinOk: thin.ok, thinTitle: thin.title, thinWhy: thin.why, kw };
 });
 ok('소개글만 짧게 있으면 분석 이미지를 만들지 않고 자료가 얼마나 부족한지 알려 준다', gate.thinOk === false && /내용이 아직 부족/.test(gate.thinTitle) && /소개글 \d+자/.test(gate.thinWhy), JSON.stringify(gate));
+// 같은 문장 하나를 여러 번 넣거나 같은 쪽을 여러 장 찍어도 자료가 늘어난 것으로 세지 않는다
+const dupGate = await page.evaluate(async () => {
+  const { buildModel } = await import('/js/analysis.js');
+  const q = '직감은 그 생각에 공감해 줄 사람을 찾았을 때에야 비로소 힘을 발휘한다.';
+  const book = { title: '브랜딩, 인사이트, 디자인', authors: ['터너 더크워스'], description: '', toc: [], wiki: [], notes: q + '\n\n' + q + '\n\n' + q,
+    pages: [{ text: q }, { text: '직감은 그 생각에 공감해 줄 사람을 찾았을 때에야 비로소 힘을 발휘한다' }, { text: '미노트 웨신저, 최고경영자, 매켄지 리버 직감은 그 생각에 공감해 줄 사람을 찾았을 때에야 비로소 힘을 발휘한다.' }, { text: q }, { text: q }] };
+  const r = buildModel('visualnote', book);
+  return { ok: r.ok, title: r.title, why: r.why };
+});
+ok('같은 문장을 여러 번 넣거나 여러 장 찍어도 ‘자료가 부족해요’로 안내하고 같은 문장 반복 이미지를 만들지 않는다', dupGate.ok === false && /부족/.test(dupGate.title), JSON.stringify(dupGate));
 ok('개정판·도서·출간 같은 출판 용어는 핵심 단어로 뽑지 않는다', !gate.kw.some((w) => /개정판|도서|출간|베스트셀러/.test(w)) && gate.kw.some((w) => /인문학|광고/.test(w)), gate.kw.join(','));
 
 // ───── 찍어 둔 페이지가 분석의 기초 자료가 된다 ─────
