@@ -15,6 +15,8 @@ export const CARD_COLORS = [
 export const CARD_RATIOS = [['4:5', 1080, 1350], ['1:1', 1080, 1080], ['9:16', 1080, 1920]];
 export const CARD_FONTS = [['gothic', '고딕'], ['hand', '손글씨']];
 export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic' };
+// 사진 배경 기본값: mode orig(원본) | grad(한쪽에서 번지는 그라데이션) | glass(글라스 박스)
+export const DEFAULT_PHOTO = { mode: 'orig', zoom: 1, x: 0.5, y: 0.5, dark: 0.18, dir: 'bottom', tone: 'black', str: 0.7, pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light' };
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const rgb = (a) => `rgb(${a.map((v) => Math.max(0, Math.min(255, Math.round(v)))).join(',')})`;
@@ -41,8 +43,31 @@ export async function renderCardNews(book, text, opts = {}) {
   // ── 배경과 글자색 ──
   let ink = '#fff', sub = 'rgba(255,255,255,.78)', accent = 'rgba(255,255,255,.28)', rule = 'rgba(255,255,255,.35)';
   let bandH = 0; // 위아래 테마의 윗칸 높이
+  const ph = o.photo && o.photo.img ? { ...DEFAULT_PHOTO, ...o.photo } : null;
+  let onPhoto = false; // 사진 위에 직접 쓰는 글자엔 그림자를 얹어 읽기 쉽게 한다
+  const paintPhoto = () => {
+    const img = ph.img, iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
+    const k = Math.max(W / iw, H / ih) * Math.max(1, ph.zoom);
+    const dw = iw * k, dh = ih * k;
+    g.fillStyle = '#111'; g.fillRect(0, 0, W, H);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, (W - dw) * ph.x, (H - dh) * ph.y, dw, dh);
+    onPhoto = true;
+    if (ph.mode === 'grad') {
+      const rgbc = ph.tone === 'white' ? '255,255,255' : '0,0,0', a = Math.max(0, Math.min(1, ph.str));
+      let gr;
+      if (ph.dir === 'center') { gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75); gr.addColorStop(0, `rgba(${rgbc},${a})`); gr.addColorStop(1, `rgba(${rgbc},${a * 0.12})`); }
+      else {
+        const v = { bottom: [0, H, 0, H * 0.25], top: [0, 0, 0, H * 0.75], left: [0, 0, W * 0.75, 0], right: [W, 0, W * 0.25, 0] }[ph.dir] || [0, H, 0, H * 0.25];
+        gr = g.createLinearGradient(v[0], v[1], v[2], v[3]);
+        gr.addColorStop(0, `rgba(${rgbc},${a})`); gr.addColorStop(0.55, `rgba(${rgbc},${a * 0.45})`); gr.addColorStop(1, `rgba(${rgbc},0)`);
+      }
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      if (ph.tone === 'white' && a > 0.45) { ink = '#26231d'; sub = 'rgba(38,35,29,.72)'; accent = 'rgba(38,35,29,.45)'; rule = 'rgba(38,35,29,.3)'; onPhoto = false; }
+    } else if (ph.mode === 'orig' && ph.dark > 0) { g.fillStyle = `rgba(0,0,0,${ph.dark})`; g.fillRect(0, 0, W, H); }
+  };
   const darkInk = () => { ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; rule = 'rgba(38,35,29,.25)'; };
-  switch (o.theme) {
+  if (ph) paintPhoto(); else switch (o.theme) {
     case 'solid':
       g.fillStyle = col; g.fillRect(0, 0, W, H);
       if (lum(col) > 0.62) { darkInk(); accent = rgba(acc, 0.55); }
@@ -190,9 +215,12 @@ export async function renderCardNews(book, text, opts = {}) {
   }
 
   // ── 큰 따옴표 ──
-  const qy = o.theme === 'split' ? bandH - 150 : M - 10;
+  const qy = o.theme === 'split' && !ph ? bandH - 150 : M - 10;
+  const shade = (on) => { if (on && onPhoto) { g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 16; g.shadowOffsetY = 2; } else { g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; } };
+  shade(true);
   g.font = fontOf(260, 800, FONT_UI); g.fillStyle = accent; g.textAlign = 'left'; g.textBaseline = 'top';
   g.fillText('“', M - 8, qy);
+  const fInk = ink, fSub = sub;
 
   // ── 아래쪽: 책 이름·저자 ──
   const footH = 150;
@@ -200,13 +228,14 @@ export async function renderCardNews(book, text, opts = {}) {
   g.strokeStyle = rule; g.lineWidth = 2; g.beginPath(); g.moveTo(M, footY - 24); g.lineTo(W - M, footY - 24); g.stroke();
   const title = book.title || '';
   const tl = fitText(g, title, { maxW: W - M * 2, maxH: 90, size: 40, min: 26, weight: 800, lh: 1.2, maxLines: 2 });
-  drawLines(g, tl, M, footY, { color: ink, weight: 800 });
+  drawLines(g, tl, M, footY, { color: fInk, weight: 800 });
   const au = (book.authors || []).join(', ');
-  if (au) { g.font = fontOf(28, 500); g.fillStyle = sub; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(au.slice(0, 40), M, footY + tl.h + 8); }
-  g.font = fontOf(22, 500); g.fillStyle = sub; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText('독서 아틀라스', W - M, H - M + 6);
+  if (au) { g.font = fontOf(28, 500); g.fillStyle = fSub; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(au.slice(0, 40), M, footY + tl.h + 8); }
+  g.font = fontOf(22, 500); g.fillStyle = fSub; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText('독서 아틀라스', W - M, H - M + 6);
+  shade(false);
 
   // ── 본문 ──
-  const top = (o.theme === 'split' ? bandH + 70 : qy + 230);
+  const top = (o.theme === 'split' && !ph ? bandH + 70 : qy + 230);
   const bottom = footY - 70;
   const maxH = Math.max(200, bottom - top);
   const hand = o.font === 'hand';
@@ -225,8 +254,23 @@ export async function renderCardNews(book, text, opts = {}) {
   }
   const lay = fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: (hand ? 96 : 80) + (H > 1500 ? 12 : 0), min: hand ? 44 : 38, weight: hand ? 700 : 700, lh: hand ? 1.4 : 1.5, family, maxLines: 40 });
   const blockH = lay.h + srcH;
-  const y0 = top + Math.max(0, (maxH - blockH) / 2);
-  if (o.theme === 'marker') {
+  const glassMode = !!ph && ph.mode === 'glass';
+  const slack = Math.max(0, maxH - blockH);
+  let y0 = top + (glassMode ? (ph.pos === 'top' ? Math.min(slack, 40) : ph.pos === 'bottom' ? Math.max(0, slack - 40) : slack / 2) : slack / 2);
+  if (glassMode) {
+    const bx = M - 40, bw = W - bx * 2, by = y0 - 44, bh = blockH + 88;
+    // 뒤 사진을 작게 줄였다 늘려 흐리게 만들어 상자 안에만 보여 준다 (캔버스 blur 필터가 없는 브라우저에서도 같은 모양)
+    const f = 1 / (2 + ph.blur * 1.1), small = newCanvas(Math.max(8, Math.round(W * f)), Math.max(8, Math.round(H * f)));
+    const sg = small.getContext('2d'); sg.imageSmoothingQuality = 'high'; sg.drawImage(c, 0, 0, small.width, small.height);
+    g.save(); rr(g, bx, by, bw, bh, ph.radius); g.clip();
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(small, 0, 0, W, H);
+    g.fillStyle = ph.glassTone === 'dark' ? `rgba(10,10,10,${Math.min(0.85, ph.op + 0.12)})` : `rgba(255,255,255,${ph.op})`; g.fillRect(bx, by, bw, bh);
+    g.restore();
+    g.strokeStyle = ph.glassTone === 'dark' ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.6)'; g.lineWidth = 3; rr(g, bx, by, bw, bh, ph.radius); g.stroke();
+    if (ph.glassTone === 'dark' || ph.op < 0.5) { ink = '#ffffff'; sub = 'rgba(255,255,255,.82)'; accent = 'rgba(255,255,255,.5)'; onPhoto = false; }
+    else { ink = '#26231d'; sub = 'rgba(38,35,29,.72)'; accent = 'rgba(38,35,29,.4)'; onPhoto = false; }
+  } else shade(true);
+  if (o.theme === 'marker' && !ph) {
     g.save(); g.globalCompositeOperation = 'multiply';
     g.font = fontOf(lay.size, 700, family);
     lay.lines.forEach((ln, i) => {
@@ -242,6 +286,7 @@ export async function renderCardNews(book, text, opts = {}) {
     g.fillStyle = accent; g.fillRect(M, sy, 84, 5); // 글과 화자를 나누는 짧은 선
     drawLines(g, srcLay, M, sy + 30, { color: sub, weight: 700, family });
   }
+  shade(false);
   c.__truncated = !!lay.truncated; c.__size = lay.size;
   return c;
 }
