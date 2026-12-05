@@ -27,7 +27,7 @@ header h1 { flex:1; margin:0; font-size:16px; text-align:center; }
 main { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:4px 16px 10px; }
 #prev { max-width:100%; max-height:100%; border-radius:10px; box-shadow:0 8px 28px rgba(30,43,52,.28); touch-action:none; background:#ddd; }
 #prev.photo { cursor:grab; }
-.dock { flex:none; height:min(52vh,380px); background:var(--paper); border-top:1px solid var(--line); border-radius:18px 18px 0 0; display:flex; flex-direction:column; box-shadow:0 -6px 20px rgba(30,43,52,.08); }
+.dock { flex:none; height:min(48vh,350px); background:var(--paper); border-top:1px solid var(--line); border-radius:18px 18px 0 0; display:flex; flex-direction:column; box-shadow:0 -6px 20px rgba(30,43,52,.08); }
 .tabs { flex:none; display:flex; padding:6px 8px 0; gap:4px; }
 .tab { flex:1; border:0; background:none; border-radius:10px; padding:6px 2px 5px; font-size:12px; color:var(--mut); display:flex; flex-direction:column; align-items:center; gap:1px; }
 .tab span { font-size:19px; line-height:1.2; }
@@ -41,10 +41,9 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 .chip { flex:none; border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 12px; font-size:12.5px; }
 .chip[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
 .chips { display:flex; gap:6px; flex-wrap:wrap; }
-#sw { display:grid; grid-template-rows:repeat(2,40px); grid-auto-flow:column; grid-auto-columns:40px; gap:6px 9px; padding-right:14px; }
-#sw .sw { width:40px; }
-#sw .sw i { width:34px; height:34px; }
-#sw .cust input { width:34px; height:34px; }
+#sw .sw { width:46px; }
+#sw .sw i { width:38px; height:38px; }
+#sw .cust input { width:38px; height:38px; }
 .sw { flex:none; width:54px; display:flex; flex-direction:column; align-items:center; gap:3px; border:0; background:none; padding:0; font-size:11px; color:var(--mut); }
 .sw i { display:block; width:42px; height:42px; border-radius:50%; border:3px solid #fff; outline:1px solid var(--line); }
 .sw[aria-pressed=true] i { outline:2.5px solid var(--accent); }
@@ -62,7 +61,10 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 .fil { flex:1; min-width:0; gap:6px; padding:0 2px; }
 .fil .chip { padding:4px 11px; font-size:12px; }
 .sw.cust { width:40px; }
-.shape { width:68px; }
+.shape { width:62px; }
+.shape canvas { width:62px; height:78px; }
+.cust input::-webkit-color-swatch-wrapper { padding:0; }
+.cust input::-webkit-color-swatch { border:3px solid #fff; outline:1px solid var(--line); border-radius:50%; }
 .src { display:flex; gap:7px; align-items:center; }
 .pbtn { flex:none; border:1px solid var(--line); background:#fff; border-radius:11px; height:44px; padding:0 11px; font-size:12.5px; display:flex; align-items:center; gap:4px; }
 .pbtn span { font-size:17px; }
@@ -114,14 +116,14 @@ const MOODS = [
   ['선명·어두움', ['lilac', 'plum', 'sakura', 'mint', 'sky', 'dawn', 'gold', 'mono']],
 ];
 const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ocean', 'sky', 'slate', 'dawn', 'ink']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist']], ['검정', ['gold', 'mono']]];
-const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora']], ['종이', ['paper', 'notebook', 'kraft', 'tape']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine']], ['장식', ['marker', 'frame', 'night', 'chalk']]];
+const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']]];
 const T = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 const NAME = Object.fromEntries(CARD_THEMES);
 
 const st = {
   ...DEFAULT_CARD, color: '#1f5c46', color2: '#7fb08a', accent: '#1f5c46', tid: 'forest', theme: 'paper',
   usePhoto: false, img: null, sample: -1, ph: { ...DEFAULT_PHOTO },
-  tab: 'color', cfam: '전체', sgrp: '종이', text: '직감은 그 생각에 공감해 줄 사람을 찾았을 때에야 비로소 힘을 발휘한다', source: '브루스 립',
+  tab: 'color', cfam: '', sgrp: '종이', text: '직감은 그 생각에 공감해 줄 사람을 찾았을 때에야 비로소 힘을 발휘한다', source: '브루스 립',
 };
 const qs = new URLSearchParams(location.search);
 const embed = qs.get('embed') === '1';   // 흐름 시안(proto-flow.html) 안에 끼워 쓸 때
@@ -156,7 +158,7 @@ const prev = $('#prev');
 let seq = 0, timer = 0;
 const dims = () => { const [, W, H] = CARD_RATIOS.find((r) => r[0] === st.ratio) || CARD_RATIOS[0]; return [W, H]; };
 function opts(extra = {}) {
-  const o = { theme: st.theme, color: st.color, color2: st.color2, accent: st.accent, tid: st.tid, ratio: st.ratio, font: st.font, source: st.source, ...extra };
+  const o = { theme: st.theme, color: st.color, color2: st.color2, accent: st.accent, tid: st.tid, ratio: st.ratio, font: st.font, source: st.source, showBook: st.showBook !== false, ...extra };
   if (st.usePhoto && st.img) o.photo = { ...st.ph, img: st.img };
   return o;
 }
@@ -198,8 +200,9 @@ function setTab(t) {
 }
 
 function buildColor() {
-  const ids = st.cfam === '전체' ? THEMES.map((t) => t.id) : (FAMS.find((m) => m[0] === st.cfam) || FAMS[0])[1];
-  const top = h(`<div class="blk"><div class="hd"><b>컬러</b><div class="scroll fil" id="cf">${[['전체'], ...FAMS].map(([m]) => `<button class="chip" data-cf="${m}" aria-pressed="${m === st.cfam}">${m}</button>`).join('')}</div></div>
+  const fam = FAMS.find((m) => m[0] === st.cfam) || FAMS.find((m) => m[1].includes(st.tid)) || FAMS[0];
+  const ids = fam[1];
+  const top = h(`<div class="blk"><div class="hd"><b>컬러</b><div class="scroll fil" id="cf">${FAMS.map(([m]) => `<button class="chip" data-cf="${m}" aria-pressed="${m === fam[0]}">${m}</button>`).join('')}</div></div>
     <div class="scroll" id="sw">${ids.map((id) => { const t = T[id]; return `<button class="sw" data-tid="${id}" aria-label="${t.name}" aria-pressed="${st.tid === id}"><i style="background:linear-gradient(135deg,${t.c1},${t.c2})"></i></button>`; }).join('')}
       <label class="sw cust"><input type="color" id="custom" value="${st.color}" aria-label="직접 고르기"></label></div></div>`);
   const shapes = h(`<div class="blk" style="min-height:0"><div class="hd"><b>배경</b><div class="scroll fil" id="gf">${SHAPE_GROUPS.map(([g]) => `<button class="chip" data-gf="${g}" aria-pressed="${g === st.sgrp}">${g}</button>`).join('')}</div></div><div class="scroll" id="shapes"></div></div>`);
@@ -283,7 +286,9 @@ function buildText() {
   const font = h(`<div class="scroll" id="fonts">${CARD_FONTS.map(([k, n]) => `<button class="chip" data-f="${k}" aria-pressed="${k === st.font}" style="font-family:${fontSpec(k).fam};font-weight:${fontSpec(k).w};font-size:15px">${n}</button>`).join('')}</div>`);
   font.addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; st.font = b.dataset.f; font.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
   const ratio = segEl(CARD_RATIOS.map(([r]) => [r, r === '4:5' ? '4:5 피드' : r === '9:16' ? '9:16 스토리' : '1:1']), st.ratio, (k) => { st.ratio = k; draw(); });
-  panel.append(ta, src, h('<div class="lab"><span>글꼴</span></div>'), font, ratio);
+  const bk = h(`<div class="row"><button class="chip" id="bk" aria-pressed="${st.showBook !== false}">책 정보 넣기</button><span class="hint">제목·저자·앱 이름이 카드 아래에 들어가요</span></div>`);
+  bk.querySelector('#bk').onclick = (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); st.showBook = on; draw(); };
+  panel.append(ta, src, h('<div class="lab"><span>글꼴</span></div>'), font, ratio, bk);
 }
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));

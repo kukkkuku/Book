@@ -7,6 +7,7 @@ export const CARD_THEMES = [
   ['solid', '단색'], ['gradient', '그라데이션'], ['paper', '종이'], ['marker', '형광펜'], ['night', '밤·금빛'], ['split', '위아래'],
   ['stripe', '줄무늬'], ['notebook', '줄노트'], ['bokeh', '보케'], ['wave', '물결'], ['frame', '액자'],
   ['aurora', '오로라'], ['tape', '포스트잇'], ['spine', '책등'], ['kraft', '크라프트'], ['chalk', '칠판'],
+  ['glow', '빛'], ['grid', '모눈종이'], ['dots', '점무늬'], ['ribbon', '리본'],
 ];
 export const CARD_COLORS = [
   '#2d4a5b', '#1f5c46', '#6b2f3a', '#8a5a1f', '#3b3a73', '#a14a6a', '#2f6f73', '#2b2b2b',
@@ -29,7 +30,7 @@ export async function loadCardFont(id) {
   const sp = fontSpec(id);
   try { await document.fonts.load(`${sp.w} 40px ${sp.fam}`, '한글 Aa'); } catch (e) { /* 대체 글꼴 */ }
 }
-export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic' };
+export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic', showBook: true };
 // 사진 배경 기본값: mode orig(원본) | grad(한쪽에서 번지는 그라데이션) | glass(글라스 박스)
 export const DEFAULT_PHOTO = { mode: 'orig', zoom: 1, x: 0.5, y: 0.5, dark: 0.18, dir: 'bottom', tone: 'black', str: 0.7, pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light' };
 
@@ -212,6 +213,40 @@ export async function renderCardNews(book, text, opts = {}) {
       ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; accent = rgba(acc, 0.85); rule = rgba(acc, 0.45);
       break;
     }
+    case 'glow': {
+      const base = lightBg ? mix(col, '#000000', 0.2) : mix(col, '#000000', 0.55);
+      g.fillStyle = base; g.fillRect(0, 0, W, H);
+      const rg = g.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.78);
+      rg.addColorStop(0, col2 || mix(col, '#ffffff', 0.3)); rg.addColorStop(0.55, col); rg.addColorStop(1, base);
+      g.fillStyle = rg; g.fillRect(0, 0, W, H);
+      if (lightBg) { darkInk(); accent = rgba(acc, 0.55); }
+      break;
+    }
+    case 'grid': {
+      g.fillStyle = '#fbf8ee'; g.fillRect(0, 0, W, H);
+      const step = 54;
+      for (let i = 0, x = 0; x <= W; x += step, i++) { g.strokeStyle = rgba(acc, i % 5 === 0 ? 0.3 : 0.14); g.lineWidth = i % 5 === 0 ? 3 : 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+      for (let i = 0, y = 0; y <= H; y += step, i++) { g.strokeStyle = rgba(acc, i % 5 === 0 ? 0.3 : 0.14); g.lineWidth = i % 5 === 0 ? 3 : 2; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+      ink = '#25221c'; sub = 'rgba(37,34,28,.7)'; accent = rgba(acc, 0.9); rule = rgba(acc, 0.5);
+      break;
+    }
+    case 'dots': {
+      const gr = g.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, col); gr.addColorStop(1, col2 || mix(col, '#000000', 0.4));
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      g.fillStyle = lightBg ? 'rgba(255,255,255,.34)' : 'rgba(255,255,255,.09)';
+      for (let r = 0, y = 40; y < H + 60; y += 110, r++) for (let x = (r % 2 ? 55 : 0); x < W + 60; x += 110) { g.beginPath(); g.arc(x, y, 30, 0, Math.PI * 2); g.fill(); }
+      if (lightBg) { darkInk(); accent = rgba(acc, 0.55); }
+      break;
+    }
+    case 'ribbon': {
+      g.fillStyle = '#fbf7ec'; g.fillRect(0, 0, W, H);
+      g.fillStyle = col; g.beginPath(); g.moveTo(W - 330, 0); g.lineTo(W - 190, 0); g.lineTo(W, 190); g.lineTo(W, 330); g.closePath(); g.fill();
+      g.fillStyle = col2 || mix(col, '#ffffff', 0.45); g.beginPath(); g.moveTo(W - 150, 0); g.lineTo(W - 110, 0); g.lineTo(W, 110); g.lineTo(W, 150); g.closePath(); g.fill();
+      g.strokeStyle = rgba(acc, 0.4); g.lineWidth = 3; rr(g, 40, 40, W - 80, H - 80, 12); g.stroke();
+      ink = '#26231d'; sub = 'rgba(38,35,29,.7)'; accent = rgba(acc, 0.85); rule = rgba(acc, 0.45);
+      break;
+    }
     case 'kraft': {
       g.fillStyle = mix('#c9a074', col, 0.22); g.fillRect(0, 0, W, H);
       for (let i = 0; i < 4200; i++) { g.fillStyle = `rgba(90,60,30,${0.03 + rand() * 0.07})`; g.fillRect(rand() * W, rand() * H, 2 + rand() * 4, 1 + rand() * 3); }
@@ -239,20 +274,23 @@ export async function renderCardNews(book, text, opts = {}) {
   const fInk = ink, fSub = sub;
 
   // ── 아래쪽: 책 이름·저자 ──
+  const showBook = o.showBook !== false; // 책 이름·저자·앱 이름 영역은 넣고 뺄 수 있다
   const footH = 150;
   const footY = H - M - footH + 40;
-  g.strokeStyle = rule; g.lineWidth = 2; g.beginPath(); g.moveTo(M, footY - 24); g.lineTo(W - M, footY - 24); g.stroke();
-  const title = book.title || '';
-  const tl = fitText(g, title, { maxW: W - M * 2, maxH: 90, size: 40, min: 26, weight: 800, lh: 1.2, maxLines: 2 });
-  drawLines(g, tl, M, footY, { color: fInk, weight: 800 });
-  const au = (book.authors || []).join(', ');
-  if (au) { g.font = fontOf(28, 500); g.fillStyle = fSub; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(au.slice(0, 40), M, footY + tl.h + 8); }
-  g.font = fontOf(22, 500); g.fillStyle = fSub; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText('독서 아틀라스', W - M, H - M + 6);
+  if (showBook) {
+    g.strokeStyle = rule; g.lineWidth = 2; g.beginPath(); g.moveTo(M, footY - 24); g.lineTo(W - M, footY - 24); g.stroke();
+    const title = book.title || '';
+    const tl = fitText(g, title, { maxW: W - M * 2, maxH: 90, size: 40, min: 26, weight: 800, lh: 1.2, maxLines: 2 });
+    drawLines(g, tl, M, footY, { color: fInk, weight: 800 });
+    const au = (book.authors || []).join(', ');
+    if (au) { g.font = fontOf(28, 500); g.fillStyle = fSub; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(au.slice(0, 40), M, footY + tl.h + 8); }
+    g.font = fontOf(22, 500); g.fillStyle = fSub; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText('독서 아틀라스', W - M, H - M + 6);
+  }
   shade(false);
 
   // ── 본문 ──
   const top = (o.theme === 'split' && !ph ? bandH + 70 : qy + 230);
-  const bottom = footY - 70;
+  const bottom = showBook ? footY - 70 : H - M - 10;
   const maxH = Math.max(200, bottom - top);
   const fs = fontSpec(o.font);
   const family = fs.fam;

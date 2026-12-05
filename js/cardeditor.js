@@ -7,7 +7,7 @@ import { fileToCanvas, canvasToBlob } from './util.js';
 const T = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 const NAME = Object.fromEntries(CARD_THEMES);
 const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ocean', 'sky', 'slate', 'dawn', 'ink']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist']], ['검정', ['gold', 'mono']]];
-const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora']], ['종이', ['paper', 'notebook', 'kraft', 'tape']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine']], ['장식', ['marker', 'frame', 'night', 'chalk']]];
+const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']]];
 const BG_MAX = 1600; // 사진 배경은 긴 변 1600px 로 줄여서 보관한다
 
 const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -24,7 +24,7 @@ export function openCardEditor(opts) {
       text: opts.text || '', source: opts.source || '',
       usePhoto: false, img: null, bgBlob: opts.bgBlob || null,
       ph: { ...DEFAULT_PHOTO, ...((opts.style && opts.style.photo) || {}) },
-      tab: 'color', cfam: '전체', sgrp: '종이', shapePicked: !!opts.shapePicked || editing, showBook: false,
+      tab: 'color', cfam: '', sgrp: '종이', shapePicked: !!opts.shapePicked || editing, showBook: false,
     };
     st.style.photo = undefined;
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
@@ -57,7 +57,7 @@ export function openCardEditor(opts) {
     // ── 그리기 ──
     const rOpts = (extra = {}) => {
       const s = st.style;
-      const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, ...extra };
+      const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, showBook: s.showBook !== false, ...extra };
       if (st.usePhoto && st.img) o.photo = { ...st.ph, img: st.img };
       return o;
     };
@@ -102,10 +102,11 @@ export function openCardEditor(opts) {
     }
     function buildColor() {
       const s = st.style;
-      const ids = st.cfam === '전체' ? THEMES.map((t) => t.id) : (FAMS.find((m) => m[0] === st.cfam) || FAMS[0])[1];
+      const fam = FAMS.find((m) => m[0] === st.cfam) || FAMS.find((m) => m[1].includes(s.tid)) || FAMS[0]; // 고른 색이 속한 계열이 먼저 열린다
+      const ids = fam[1];
       const gi = SHAPE_GROUPS.findIndex((g) => (st.sgrpPicked ? g[0] === st.sgrp : g[1].includes(s.theme)));
       const grp = SHAPE_GROUPS[gi < 0 ? 0 : gi];
-      const top = h(`<div class="ce-blk"><div class="ce-hd"><b>컬러</b><div class="ce-scroll ce-fil">${[['전체'], ...FAMS].map(([m]) => `<button class="ce-chip" type="button" data-cf="${m}" aria-pressed="${m === st.cfam}">${m}</button>`).join('')}</div></div>
+      const top = h(`<div class="ce-blk"><div class="ce-hd"><b>컬러</b><div class="ce-scroll ce-fil">${FAMS.map(([m]) => `<button class="ce-chip" type="button" data-cf="${m}" aria-pressed="${m === fam[0]}">${m}</button>`).join('')}</div></div>
         <div class="ce-scroll" id="ceSw">${ids.map((id) => { const t = T[id]; return `<button class="ce-sw theme-sw" type="button" data-theme-id="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}"><i style="background:linear-gradient(135deg,${t.c1},${t.c2})"></i></button>`; }).join('')}
           <label class="ce-sw ce-cust"><input type="color" id="ceCustom" value="${/^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#2d4a5b'}" aria-label="직접 고르기"></label></div></div>`);
       const shapes = h(`<div class="ce-blk" style="min-height:0"><div class="ce-hd"><b>배경</b><div class="ce-scroll ce-fil">${SHAPE_GROUPS.map(([g]) => `<button class="ce-chip" type="button" data-gf="${g}" aria-pressed="${g === grp[0]}">${g}</button>`).join('')}</div></div><div class="ce-scroll" id="ceShapes"></div></div>`);
@@ -216,7 +217,9 @@ export function openCardEditor(opts) {
       ratio.querySelectorAll('button').forEach((b) => { b.dataset.ratio = b.dataset.k; });
       panel.append(ta, h('<div class="ce-inwrap"></div>'));
       panel.lastChild.append(src);
-      panel.append(h('<div class="ce-lab"><span>글꼴</span></div>'), fonts, ratio);
+      const book1 = h(`<div class="ce-row"><button class="ce-chip" type="button" id="ceBook" aria-pressed="${st.style.showBook !== false}">책 정보 넣기</button><span class="ce-hint">제목·저자·앱 이름이 카드 아래에 들어가요</span></div>`);
+      book1.querySelector('#ceBook').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); st.style.showBook = on; touch(); draw(); });
+      panel.append(h('<div class="ce-lab"><span>글꼴</span></div>'), fonts, ratio, book1);
     }
 
     // ── 닫기·저장 ──

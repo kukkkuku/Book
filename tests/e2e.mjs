@@ -669,11 +669,14 @@ await page.waitForSelector('#cardEditor canvas.ce-prev');
 await page.waitForFunction(() => { const c = document.querySelector('#cardEditor canvas.ce-prev'); return c && c.width === 1080 && c.height === 1350; });
 ok('카드뉴스 미리보기가 4:5 카드로 그려진다', true);
 // 모양을 고르기 전에는 색 조합의 추천 모양이 적용되고, 직접 고른 뒤에는 색 조합을 바꿔도 모양이 그대로다
+await page.click('#cardEditor [data-cf="빨강·노랑"]');
 await page.click('#cardEditor [data-theme-id="sunset"]');
 const shapeAuto = await page.locator('#cardEditor .ce-shape[aria-pressed=true]').first().getAttribute('data-theme');
 await page.click('#cardEditor [data-gf="종이"]');
 await page.click('#cardEditor .ce-shape[data-theme="kraft"]');
+await page.click('#cardEditor [data-cf="보라·분홍"]');
 await page.click('#cardEditor [data-theme-id="lilac"]');
+await page.click('#cardEditor [data-cf="초록"]');
 await page.click('#cardEditor [data-theme-id="mint"]');
 const shapeKept = await page.locator('#cardEditor .ce-shape[aria-pressed=true]').first().getAttribute('data-theme');
 ok('배경 모양을 고른 뒤 색 조합을 바꿔도 모양은 그대로 둔다', shapeAuto === 'gradient' && shapeKept === 'kraft', shapeAuto + ' → ' + shapeKept);
@@ -682,6 +685,10 @@ await page.click('#cardEditor .ce-shape[data-theme="marker"]');
 await page.fill('#ceCustom', '#6b2f3a');
 await page.click('#cardEditor [data-tab="text"]');
 await page.click('#cardEditor [data-ratio="1:1"]');
+const bookOn = await page.getAttribute('#ceBook', 'aria-pressed');
+await page.click('#ceBook');
+const bookOff = await page.getAttribute('#ceBook', 'aria-pressed');
+ok('‘책 정보 넣기’로 제목·저자·앱 이름 영역을 넣고 뺄 수 있다(처음엔 켜짐)', bookOn === 'true' && bookOff === 'false', bookOn + ' → ' + bookOff);
 await page.waitForFunction(() => { const c = document.querySelector('#cardEditor canvas.ce-prev'); return c && c.height === 1080; });
 ok('배경·색·비율을 바꾸면 미리보기가 바뀐다', true);
 await shot('27-cardnews-sheet');
@@ -950,10 +957,11 @@ await page.click('#btnMenu'); await page.click('#sheet >> text=발췌한 문장'
 await page.waitForSelector('#sheet .ex-item');
 await page.click('#sheet .ex-item >> text=카드뉴스');
 await page.waitForSelector('#cardEditor canvas.ce-prev');
-await page.waitForFunction(() => document.querySelector('#cardEditor [data-theme-id="sunset"][aria-pressed=true]'));
+await page.waitForFunction(() => document.querySelector('#cardEditor [data-cf="빨강·노랑"][aria-pressed=true]') && document.querySelector('#cardEditor [data-theme-id="sunset"][aria-pressed=true]'));
 await page.waitForTimeout(500);
 const cardPx1 = await pxOf('#cardEditor canvas.ce-prev');
 ok('카드뉴스는 책의 테마(노을)로 시작하고 같은 색이 칠해진다', cardPx1[0] > 170 && cardPx1[1] < 110, JSON.stringify(cardPx1));
+await page.click('#cardEditor [data-cf="보라·분홍"]');
 await page.click('#cardEditor [data-theme-id="lilac"]');
 await page.waitForTimeout(600);
 const cardPx2 = await pxOf('#cardEditor canvas.ce-prev');
@@ -963,7 +971,7 @@ await page.click('#cardEditor .ce-x'); // 고친 내용이 있으면 한 번 더
 await page.click('#cardEditor .ce-x');
 await page.waitForSelector('#sheet .ex-item');
 await page.click('#sheetClose');
-// ── 카드뉴스 배경 16종·단색 16가지: 모두 그려지고 서로 다르다 ──
+// ── 카드뉴스 배경 20종·단색 16가지: 모두 그려지고 서로 다르다 ──
 const bgs = await page.evaluate(async () => {
   const m = await import('./js/cardnews.js'); const t = await import('./js/themes.js');
   const out = [];
@@ -974,7 +982,7 @@ const bgs = await page.evaluate(async () => {
   }
   return { out, nThemes: t.THEMES.length, nColors: m.CARD_COLORS.length, ids: new Set(t.THEMES.map((x) => x.id)).size, bgOk: t.THEMES.every((x) => m.CARD_THEMES.some(([b]) => b === x.bg)) };
 });
-ok('카드뉴스 배경 16종이 모두 그려진다', bgs.out.length === 16 && bgs.out.every((o) => o.w === 1080 && o.h === 1350), `${bgs.out.length}종`);
+ok('카드뉴스 배경 20종이 모두 그려진다', bgs.out.length === 20 && bgs.out.every((o) => o.w === 1080 && o.h === 1350), `${bgs.out.length}종`);
 ok('배경마다 모양이 다르다(견본 픽셀이 겹치지 않는다)', new Set(bgs.out.map((o) => o.sig)).size >= 12, `${new Set(bgs.out.map((o) => o.sig)).size}가지`);
 ok('색 테마 24종(중복 없음)과 단색 16가지, 모든 테마의 추천 배경이 실제 배경이다', bgs.nThemes === 24 && bgs.ids === 24 && bgs.nColors === 16 && bgs.bgOk, JSON.stringify({ t: bgs.nThemes, c: bgs.nColors, ok: bgs.bgOk }));
 // ── 닫기는 모든 화면에서 같은 ✕, 같은 자리(오른쪽 위) ──
