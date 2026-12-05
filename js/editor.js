@@ -116,7 +116,7 @@ function drawStrokes(g, strokes, k) {
 export async function openEditor(item, ctx) {
   const src = await fileToCanvas(item.blob, MAX_SIDE);
   return new Promise((resolve) => {
-    let base = src, strokes = [], history = [], tool = 'crop';
+    let base = src, strokes = [], history = [], tool = 'crop'; // crop = 영역 고르기(자르기·문장 추출), mark = 형광펜
     let sel = null, color = HL_COLORS[0][0], brushIdx = 1, busy = false, cur = null, drag = null;
     const view = el('canvas', { class: 'ed-view' }), over = el('canvas', { class: 'ed-over' });
     const stage = el('div', { class: 'ed-stage' }, view, over);
@@ -126,11 +126,8 @@ export async function openEditor(item, ctx) {
     const setPanel = (...nodes) => panel.replaceChildren(panelX, ...nodes); // 글자 읽기 결과 창도 같은 ✕로 닫는다
     const saveBtn = el('button', { class: 'ed-save', text: '저장', onclick: () => askSave() });
     const undoBtn = el('button', { class: 'ed-undo', text: '↶ 되돌리기', onclick: () => undo() });
-    const tabs = [['crop', '✂️ 자르기'], ['mark', '🖍 형광펜'], ['text', '🔤 문장 추출']].map(([t, label]) =>
-      el('button', { class: 'ed-tab', 'data-tool': t, text: label, onclick: () => setTool(t) }));
     const root = el('div', { id: 'editor', role: 'dialog', 'aria-label': '사진 편집' },
       el('div', { class: 'ed-top' }, el('b', { text: '사진 편집' }), el('div', { class: 'ed-top-r' }, saveBtn, el('button', { class: 'x-btn ed-close', type: 'button', 'aria-label': '닫기', text: '✕', onclick: () => close() }))),
-      el('div', { class: 'ed-tabs' }, ...tabs),
       stage, panel, bar);
     document.body.append(root); document.body.classList.add('editing');
 
@@ -142,7 +139,7 @@ export async function openEditor(item, ctx) {
     }
     function defaultSel() {
       if (tool !== 'crop') return null;
-      const m = 0.08; return { x: base.width * m, y: base.height * m, w: base.width * (1 - 2 * m), h: base.height * (1 - 2 * m) };
+      const m = 0.04; return { x: base.width * m, y: base.height * m, w: base.width * (1 - 2 * m), h: base.height * (1 - 2 * m) };
     }
 
     // 화면 크기에 맞춰 캔버스를 배치
@@ -259,27 +256,29 @@ export async function openEditor(item, ctx) {
     const hlBg = () => (hlCache && hlCache.bg) || null;
     const btn = (text, onclick, attrs = {}) => el('button', { class: 'ed-btn', text, onclick, ...attrs });
     function refresh() {
-      tabs.forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
       saveBtn.disabled = !dirty() || busy;
       undoBtn.disabled = !dirty() || busy;
+      const act = (icon, label, key, onclick, gold = false) => el('button', { class: 'ed-act' + (gold ? ' gold' : ''), 'data-act': key, onclick, disabled: busy }, el('span', { class: 'ed-act-ic', text: icon }), label);
       if (tool === 'crop') {
+        // 들어오면 영역이 먼저 보이고, 그 영역에 자르기 / 문장 추출을 한다
+        const hl = hlFound();
+        const opts = [undoBtn];
+        if (strokes.length) opts.push(btn('🖍 내가 칠한 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height), { skipSplit: true })));
+        if (hl.length) opts.push(btn(`🟨 사진 속 형광 읽기 (${hl.length}곳)`, () => extract(hl, { skipSplit: true, isolate: true })));
         bar.replaceChildren(
-          el('p', { class: 'ed-hint', text: '모서리를 끌어 영역을 맞추고, 안쪽을 끌면 옮길 수 있어요' }),
-          el('div', { class: 'ed-row' }, undoBtn, btn('✂️ 이 영역으로 자르기', () => applyCrop(), { class: 'ed-btn gold' })));
-      } else if (tool === 'mark') {
-        bar.replaceChildren(
-          el('p', { class: 'ed-hint', text: '글줄을 따라 손가락으로 칠해 보세요 (거의 직선이면 곧게 펴져요)' }),
-          el('div', { class: 'ed-row' },
-            ...HL_COLORS.map(([c, name]) => el('button', { class: 'ed-dot' + (c === color ? ' on' : ''), style: `background:${c}`, 'aria-label': name, onclick: () => { color = c; refresh(); } })),
-            ...BRUSHES.map(([name], i) => el('button', { class: 'ed-chip' + (i === brushIdx ? ' on' : ''), text: name, onclick: () => { brushIdx = i; refresh(); } }))),
-          el('div', { class: 'ed-row' }, undoBtn, btn('형광펜 모두 지우기', () => { if (!strokes.length) return; snap(); strokes = []; redraw(); refresh(); }, { disabled: !strokes.length })));
+          el('p', { class: 'ed-hint', text: '영역을 끌어 옮기고, 모서리를 끌어 크기를 맞춘 뒤 아래 버튼을 눌러요' }),
+          el('div', { class: 'ed-row' }, ...opts),
+          el('div', { class: 'ed-acts' },
+            act('✂️', '자르기', 'crop', () => applyCrop(), true),
+            act('🔤', '문장 추출하기', 'extract', () => extract(sel ? [{ ...sel }] : [{ x: 0, y: 0, w: base.width, h: base.height }])),
+            act('🖍', '형광펜', 'mark', () => setTool('mark'))));
       } else {
         bar.replaceChildren(
-          el('p', { class: 'ed-hint', text: sel ? '선택한 영역의 글자를 읽어요' : '드래그해서 글이 있는 부분만 고르면 가장 정확해요 (고르지 않으면 사진 전체)' }),
-          el('div', { class: 'ed-row' },
-            btn(sel ? '📖 선택 영역 읽기' : '📖 사진 전체 읽기', () => extract(sel ? [{ ...sel }] : [{ x: 0, y: 0, w: base.width, h: base.height }]), { class: 'ed-btn gold' }),
-            btn('🖍 내가 칠한 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height), { skipSplit: true }), { disabled: !strokes.length }),
-            (() => { const hl = hlFound(); return btn(`🟨 사진 속 형광 읽기${hl.length ? ` (${hl.length}곳)` : ''}`, () => extract(hl, { skipSplit: true, isolate: true }), { disabled: !hl.length }); })()));
+          el('p', { class: 'ed-hint', text: '글줄을 따라 손가락으로 칠해 보세요 (거의 직선이면 곧게 펴져요)' }),
+          el('div', { class: 'ed-row one' },
+            ...HL_COLORS.map(([c, name]) => el('button', { class: 'ed-dot' + (c === color ? ' on' : ''), style: `background:${c}`, 'aria-label': name, onclick: () => { color = c; refresh(); } })),
+            ...BRUSHES.map(([name], i) => el('button', { class: 'ed-chip' + (i === brushIdx ? ' on' : ''), text: name, onclick: () => { brushIdx = i; refresh(); } }))),
+          el('div', { class: 'ed-row' }, undoBtn, btn('모두 지우기', () => { if (!strokes.length) return; snap(); strokes = []; redraw(); refresh(); }, { disabled: !strokes.length }), btn('✓ 칠하기 끝', () => setTool('crop'), { class: 'ed-btn gold' })));
       }
     }
 

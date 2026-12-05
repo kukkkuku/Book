@@ -11,6 +11,17 @@ const OUT = path.join(here, 'out');
 const BASE = process.env.BASE || 'http://localhost:8080';
 fs.mkdirSync(OUT, { recursive: true });
 const fx = (n) => path.join(here, 'fixtures', n);
+// 사진을 한 장 추가하면 ‘이어서 할 일’ 시트가 뜬다: 기본은 그대로 두기, ‘edit’면 편집하기를 눌러 편집 화면이 열리는지 확인하고 닫는다
+const addOne = async (file, choice = 'keep') => {
+  await page.setInputFiles('#inAdd', file);
+  await page.waitForSelector('#sheet:not([hidden]) [data-add-keep]', { timeout: 60000 });
+  if (choice === 'edit') {
+    await page.click('#sheet [data-add-edit]'); await page.waitForSelector('#editor .ed-over');
+    ok('사진을 추가한 직후 ‘편집하기’를 누르면 사진 편집 화면이 바로 열린다', await page.locator('#editor .ed-act[data-act="extract"]').isVisible());
+    await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
+  } else await page.click('#sheet [data-add-keep]');
+  await page.waitForSelector('#sheet', { state: 'hidden' });
+};
 const results = [];
 const ok = (name, cond, detail = '') => { results.push({ name, pass: !!cond, detail }); console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
 
@@ -128,7 +139,7 @@ for (const t of types.filter((x) => x !== 'chaptermap')) {
   ok(`/${t} 분석 이미지가 생성·보관됨`, (await curType()) === t);
 }
 // 아래 버튼은 사진 추가 / 분석하기 두 개, 분석하기를 누르면 목록이 펼쳐진다
-ok('책 화면 아래 버튼은 사진 추가·분석하기 두 개뿐이다', (await page.locator('#rowBook .act:visible').count()) === 2 && /사진 추가/.test(await page.locator('#actAdd').innerText()) && /분석하기/.test(await page.locator('#actAnalyze').innerText()));
+ok('책 화면 아래 버튼은 두 묶음이다: 책에 더하기(사진 추가·분석하기) / 이 페이지(편집·저장·공유·삭제)', (await page.locator('#rowBook .act:visible').count()) === 5 && /책에 더하기/.test(await page.locator('#rowBook .badd small').innerText()) && /이 페이지/.test(await page.locator('#pgGroup small').innerText()) && /사진 추가/.test(await page.locator('#actAdd').innerText()) && /분석하기/.test(await page.locator('#actAnalyze').innerText()) && /편집/.test(await page.locator('#editBtn').innerText()) && /저장·공유/.test(await page.locator('#dlBtn').innerText()) && /삭제/.test(await page.locator('#delBtn').innerText()));
 await page.click('#actAnalyze');
 await page.waitForSelector('#analyzeMenu:not([hidden])');
 await page.waitForTimeout(350); await shot('06b-analyze-menu');
@@ -260,7 +271,7 @@ await analyze('mindmap');
 await page.waitForFunction(() => /이미 보관된 분석이에요/.test((document.querySelector('#status') || {}).innerText || ''), null, { timeout: 15000 });
 ok('같은 페이지로 다시 누르면 새로 읽거나 만들지 않고 이미 만든 분석을 연다', true);
 // 페이지를 더 추가하면 같은 분석도 새 자료로 다시 만든다 (새 사진 1장만 읽는다)
-await page.setInputFiles('#inAdd', fx('pageBees1.jpg'));
+await addOne(fx('pageBees1.jpg'));
 await waitStatus(/보관 완료/); await idle();
 await analyze('mindmap');
 await waitStatus(/사진에서 글자 읽는 중/);
@@ -358,7 +369,7 @@ ok('서재: 표지 썸네일·제목·이미지 수가 보이는 책 목록', ro
 
 // ───── 사피엔스 열어서 페이지 찍기 / 사진 추가(여러 장) / 분석 추가 ─────
 await openBook('사피엔스');
-await page.setInputFiles('#inAdd', fx('barFull.jpg'));
+await addOne(fx('barFull.jpg'));
 await waitStatus(/보관 완료/); await idle();
 await page.setInputFiles('#inAdd', [fx('coverHabits.jpg'), fx('barCropRot.jpg')]);
 await waitStatus(/보관 완료/); await idle();
@@ -423,7 +434,7 @@ ok('두 번 탭으로 확대되고, 확대한 상태에서 끌면 이동한다(�
 await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
 // 책 화면에서 사진 추가하면 방금 추가한 사진이 바로 그 자리에 보인다
 const nBefore = await page.evaluate(() => window.__atlas.S.items.length);
-await page.setInputFiles('#inAdd', fx('barTilt.jpg'));
+await addOne(fx('barTilt.jpg'), 'edit');
 await page.waitForFunction((n) => window.__atlas.S.items.length === n + 1 && !document.body.classList.contains('busy'), nBefore, { timeout: 60000 });
 await page.waitForFunction(() => document.querySelector('#stageImg').naturalWidth > 0 && /추가한 사진/.test(document.querySelector('#pagerText').textContent));
 const zi = await page.evaluate(() => ({ kind: window.__atlas.S.items[window.__atlas.S.idx].kind, last: window.__atlas.S.idx === window.__atlas.S.items.length - 1, shown: document.querySelector('#stageImg').naturalWidth > 0, pager: document.querySelector('#pagerText').textContent }));
@@ -607,18 +618,19 @@ const n0 = await countItems();
 await page.click('#editBtn');
 await page.waitForSelector('#editor .ed-over');
 await page.waitForTimeout(400);
+await shot('41-editor-area');
 const edBox = async () => page.locator('#editor .ed-over').boundingBox();
-// 자르기: 기본 영역(가장자리 8% 안쪽)으로 자르면 사진이 작아진다
+// 자르기: 기본 영역(가장자리 4% 안쪽)으로 자르면 사진이 작아진다
 const w0 = await page.evaluate(() => window.__editor.base.width);
-await page.click('#editor .ed-btn.gold');
+await page.click('#editor .ed-act[data-act="crop"]');
 const w1 = await page.evaluate(() => window.__editor.base.width);
-ok('자르기를 누르면 사진이 선택 영역만큼 작아진다', w1 < w0 * 0.9 && w1 > w0 * 0.7, `${w0} → ${w1}`);
+ok('자르기를 누르면 사진이 선택 영역만큼 작아진다', w1 < w0 * 0.95 && w1 > w0 * 0.85, `${w0} → ${w1}`);
 // 되돌리기
 await page.click('#editor .ed-undo');
 const w2 = await page.evaluate(() => window.__editor.base.width);
 ok('되돌리기를 누르면 원래 크기로 돌아온다', w2 === w0, `${w2}`);
 // 형광펜: 손가락으로 글줄 위를 칠한다
-await page.click('#editor .ed-tab[data-tool="mark"]');
+await page.click('#editor .ed-act[data-act="mark"]');
 let b = await edBox();
 await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.5);
 await page.mouse.down();
@@ -630,8 +642,8 @@ await page.click('#editor .ed-dot:nth-child(3)');
 const col = await page.evaluate(() => { const s = window.__editor.strokes; return s.length; });
 await shot('25-editor-mark');
 // 문장 추출: 사진 전체 읽기 → 문장을 발췌로 저장
-await page.click('#editor .ed-tab[data-tool="text"]');
-await page.click('#editor .ed-btn.gold');
+await page.click('#editor .ed-btn.gold'); // 칠하기 끝 → 영역 고르기로 돌아온다
+await page.click('#editor .ed-act[data-act="extract"]');
 await page.waitForSelector('#editor textarea.ed-text', { timeout: 120000 });
 const exText = await page.inputValue('#editor textarea.ed-text');
 ok('문장 추출: 사진에서 읽은 글자가 편집 가능한 글상자에 나온다', /[가-힣]{2,}/.test(exText), exText.replace(/\n/g, ' / ').slice(0, 60));
@@ -649,7 +661,7 @@ const edited = await page.evaluate(() => { const S = window.__atlas.S; const it 
 ok('새 사진은 보고 있는 자리에 열린다', edited.from === 'edited', JSON.stringify(edited));
 // 덮어쓰기
 await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over'); await page.waitForTimeout(300);
-await page.click('#editor .ed-tab[data-tool="mark"]');
+await page.click('#editor .ed-act[data-act="mark"]');
 b = await edBox();
 await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.4); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.7, b.y + b.height * 0.4); await page.mouse.up();
 await page.click('#editor .ed-save');
@@ -743,7 +755,7 @@ await page.click('#sheetClose');
 const imgIdx = await page.evaluate(() => window.__atlas.S.items.findIndex((i) => i.kind === 'photo'));
 for (let g = 0; g < 30; g++) { const cur = await page.evaluate(() => window.__atlas.S.idx); if (cur === imgIdx) break; await page.click(cur < imgIdx ? '#next' : '#prev'); }
 await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
-await page.click('#editor .ed-tab[data-tool="text"]'); await page.click('#editor .ed-btn.gold');
+await page.click('#editor .ed-act[data-act="extract"]');
 await page.waitForSelector('#editor textarea.ed-text', { timeout: 120000 });
 await page.click('#editor >> text=카드뉴스');
 await page.waitForSelector('#cardEditor canvas.ce-prev');
@@ -771,11 +783,11 @@ const split = await page.evaluate(async () => {
 ok('작은 글씨가 맨 위에 붙어 있으면 화자·출처로 나눈다', split.top.source.length === 1 && split.top.main.length === 3 && split.top.where === 'top');
 ok('작은 글씨가 맨 아래에 붙어 있으면 화자·출처로 나눈다', split.bottom.source.length === 2 && split.bottom.where === 'bottom');
 ok('글줄 크기가 비슷한 본문 페이지는 나누지 않는다', split.body.source.length === 0 && split.two.source.length === 0);
-await page.setInputFiles('#inAdd', fx('quoteSpeaker.jpg'));
+await addOne(fx('quoteSpeaker.jpg'));
 await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'photo' && it.meta && it.meta.name === 'quoteSpeaker.jpg'; }, null, { timeout: 30000 });
 await page.waitForSelector('#editBtn:not([hidden])');
 await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
-await page.click('#editor .ed-tab[data-tool="text"]'); await page.click('#editor .ed-btn.gold');
+await page.click('#editor .ed-act[data-act="extract"]');
 await page.waitForSelector('#editor textarea.ed-text', { timeout: 120000 });
 const spkMain = await page.inputValue('#editor textarea.ed-text'), spkSrc = await page.inputValue('#editor input.ed-source');
 ok('문장 추출: 큰 글은 문장 칸에, 작은 글(화자·출처)은 따로 나뉜다', /직감/.test(spkMain) && !/미노트/.test(spkMain) && /미노트/.test(spkSrc), `문장: ${spkMain.replace(/\n/g, ' / ')} | 화자: ${spkSrc}`);
@@ -793,7 +805,7 @@ ok('카드뉴스 페이지에 화자·출처가 따로 저장되고 발췌에도
 await page.waitForSelector('#editor', { state: 'detached' });
 
 // ── 사진 속 형광 표시(전자책 화면의 노란 띠)를 찾아 그 글만 읽는다 ──
-await page.setInputFiles('#inAdd', fx('ebookHighlight.jpg'));
+await addOne(fx('ebookHighlight.jpg'));
 await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'photo' && it.meta && it.meta.name === 'ebookHighlight.jpg'; }, null, { timeout: 30000 });
 await page.waitForSelector('#editBtn:not([hidden])');
 const hlUnit = await page.evaluate(async () => {
@@ -805,7 +817,6 @@ const hlUnit = await page.evaluate(async () => {
 });
 ok('사진 속 형광 띠가 한 덩어리로 잡히고(위치가 맞고) 지우면 바탕이 흰색이 된다', hlUnit.n === 1 && hlUnit.y > 0.3 && hlUnit.y < 0.5 && hlUnit.h > 0.2 && hlUnit.white.every((v) => v > 240), JSON.stringify(hlUnit));
 await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
-await page.click('#editor .ed-tab[data-tool="text"]');
 await page.waitForFunction(() => [...document.querySelectorAll('#editor .ed-btn')].some((b) => /사진 속 형광 읽기 \(1곳\)/.test(b.textContent) && !b.disabled));
 ok('문장 추출에 ‘사진 속 형광 읽기 (n곳)’ 버튼이 나타난다', true);
 await page.click('#editor .ed-btn >> text=사진 속 형광 읽기');
@@ -848,11 +859,10 @@ ok('이미지 위 ⋯ 메뉴의 ‘인스타로 보내기’는 그 이미지 �
 await page.click('#sheetClose'); await page.waitForFunction(() => document.querySelector('#sheet').hidden);
 
 // ── 아주 연한 형광(흰 바탕의 연노랑): 칠한 줄만 읽고, 줄 중간에서 시작·끝나는 형광도 그 범위만 읽는다 ──
-await page.setInputFiles('#inAdd', fx('ebookPale.jpg'));
+await addOne(fx('ebookPale.jpg'));
 await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'photo' && it.meta && it.meta.name === 'ebookPale.jpg'; }, null, { timeout: 30000 });
 await page.waitForSelector('#editBtn:not([hidden])');
 await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
-await page.click('#editor .ed-tab[data-tool="text"]');
 await page.waitForFunction(() => [...document.querySelectorAll('#editor .ed-btn')].some((b) => /사진 속 형광 읽기 \(1곳\)/.test(b.textContent) && !b.disabled), null, { timeout: 15000 });
 ok('연한 연노랑 형광도 찾아서 ‘사진 속 형광 읽기’ 버튼이 켜진다', true);
 await page.click('#editor .ed-btn >> text=사진 속 형광 읽기');
@@ -1010,15 +1020,14 @@ await page.click('#sheet h2'); await page.evaluate(() => document.querySelector(
 await page.click('#dlBtn'); await page.waitForSelector('#imageMenu:not([hidden])');
 const imgMenuText = await page.locator('#imageMenu').innerText();
 const curKind = await page.evaluate(() => { const S = window.__atlas.S; return S.items[S.idx].kind; });
-ok('이미지 위 ⋯ 메뉴: 저장·공유·삭제, 편집은 사진·표지일 때만', /사진 편집/.test(imgMenuText) === ['cover', 'photo', 'page', 'barcode'].includes(curKind) && /PNG로 저장/.test(imgMenuText) && /공유/.test(imgMenuText) && /이 이미지 삭제/.test(imgMenuText), imgMenuText.replace(/\n/g, ' / ').slice(0, 80));
+ok('저장·공유 버튼의 메뉴: 저장·공유만 있고 편집·삭제는 없다(그건 옆 버튼)', /PNG로 저장/.test(imgMenuText) && /공유/.test(imgMenuText) && /인스타/.test(imgMenuText) && !/사진 편집/.test(imgMenuText) && !/이 이미지 삭제/.test(imgMenuText), imgMenuText.replace(/\n/g, ' / ').slice(0, 80));
 await page.waitForTimeout(400);
 await shot('31-image-menu');
 ok('알림 글에 null 같은 찌꺼기가 없다', !/null|undefined/.test(await page.locator('#toast').innerText().catch(() => '')));
 await page.evaluate(() => document.querySelector('#menuBack').click());
 // ── 삭제한 사진 되돌리기 ──
 const trashBefore = await page.evaluate(() => { const S = window.__atlas.S; return { n: S.items.length, id: S.items[S.idx].id, seq: S.items[S.idx].seq, idx: S.idx }; });
-await page.click('#dlBtn');
-await page.click('#imageMenu >> text=이 이미지 삭제');
+await page.click('#delBtn');
 await page.waitForFunction((n) => window.__atlas.S.items.length === n - 1, trashBefore.n);
 ok('현재 이미지를 삭제하면 목록에서 빠진다(확인창 없이 바로)', true);
 ok('삭제하면 되돌리기 버튼이 있는 알림이 뜬다', await page.locator('#toast .toast-act').isVisible());
@@ -1030,7 +1039,7 @@ await page.waitForFunction((n) => window.__atlas.S.items.length === n, trashBefo
 const back = await page.evaluate(() => { const S = window.__atlas.S; return { idx: S.idx, id: S.items[S.idx].id, seqs: S.items.map((x) => x.seq) }; });
 ok('알림의 되돌리기를 누르면 원래 순서 자리로 돌아와 열린다', back.id === trashBefore.id && back.idx === trashBefore.idx && back.seqs.every((v, i, a) => i === 0 || a[i - 1] < v), JSON.stringify({ idx: back.idx, want: trashBefore.idx }));
 // 알림을 놓쳐도 메뉴의 보관함에서 되돌린다
-await page.click('#dlBtn'); await page.click('#imageMenu >> text=이 이미지 삭제');
+await page.click('#delBtn');
 await page.waitForFunction((n) => window.__atlas.S.items.length === n - 1, trashBefore.n);
 await page.click('#btnMenu');
 await page.click('#sheet >> text=삭제한 사진');
@@ -1042,7 +1051,7 @@ await page.waitForFunction((n) => window.__atlas.S.items.length === n, trashBefo
 ok('보관함에서 되돌릴 수 있다', true);
 await page.click('#sheetClose');
 // 완전히 삭제
-await page.click('#dlBtn'); await page.click('#imageMenu >> text=이 이미지 삭제');
+await page.click('#delBtn');
 await page.waitForFunction((n) => window.__atlas.S.items.length === n - 1, trashBefore.n);
 await page.click('#btnMenu'); await page.click('#sheet >> text=삭제한 사진');
 await page.waitForSelector('#sheet .trash-row');

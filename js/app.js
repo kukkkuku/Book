@@ -143,20 +143,22 @@ function itemLabel(it) {
 // ───────────────────────── 무대(가운데 큰 이미지) ─────────────────────────
 function currentItem() { return S.items[S.idx] || null; }
 
+// 책 화면 아래 ‘이 페이지’ 묶음(편집·저장·공유·삭제)은 보고 있는 페이지가 있을 때만 보인다
+const pgTools = (on) => { $('#pgGroup').hidden = !on; };
 function renderStage() {
   const img = $('#stageImg'), empty = $('#empty'), broken = $('#broken');
   const pager = $('#pager');
   broken.hidden = true;
   img.onerror = null;
   if (S.preview) {
-    img.hidden = false; empty.hidden = true; pager.hidden = true; $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
+    img.hidden = false; empty.hidden = true; pager.hidden = true; pgTools(false);
     img.onload = zFit; img.src = S.preview.url; $('#rowNew').hidden = !!S.book;
     return updateFab();
   }
   const it = currentItem();
   if (!S.book || !it) {
     img.hidden = true; img.removeAttribute('src'); empty.hidden = !!S.book; pager.hidden = true; $('#rowNew').hidden = !!S.book;
-    $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
+    pgTools(false);
     return updateFab();
   }
   empty.hidden = true;
@@ -170,7 +172,7 @@ function renderStage() {
       el('button', { onclick: () => $('#inReplace').click(), text: '원본 사진 다시 넣기' }),
       ...(it.kind === 'analysis' ? [el('button', { class: 'btn sub', onclick: () => regenerateAnalysis(it), text: '분석 다시 만들기' })] : []),
     );
-    $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
+    pgTools(false);
   };
   if (!url) { showBroken(); } else {
     img.hidden = false;
@@ -178,7 +180,7 @@ function renderStage() {
     img.onload = () => { broken.hidden = true; img.hidden = false; zFit(); };
     img.src = url;
     img.alt = `${S.book.title} ${itemLabel(it)}`;
-    $('#dlBtn').hidden = false; $('#editBtn').hidden = !(EDITABLE.includes(it.kind) || it.kind === 'card');
+    pgTools(true);
   }
   pager.hidden = S.items.length <= 0;
   $('#pagerText').textContent = `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}`;
@@ -776,17 +778,15 @@ async function toggleImageMenu() {
   const item = (icon, label, sub, fn, danger = false) => el('button', { role: 'menuitem', class: danger ? 'danger' : '', onclick: () => { closeAnalyzeMenu(); fn(); } },
     el('span', {}, el('b', { text: `${icon} ${label}` }), sub ? el('small', { text: sub }) : null));
   menu.replaceChildren(
-    ...(EDITABLE.includes(it.kind) ? [item('✂️', '사진 편집', '자르기 · 형광펜 · 문장 추출', () => editCurrent())] : []),
-    ...(it.kind === 'card' ? [item('✏️', '카드 편집', '글 · 색 · 모양 · 사진 배경 · 글꼴', () => editCurrent())] : []),
     item('⬇️', 'PNG로 저장', '파일로 내려받아요', () => downloadItem(it)),
     item('📤', '사진 앱에 저장 · 공유', 'iPhone에서는 ‘이미지 저장’을 고르세요', () => shareItem(it)),
     item('📸', '인스타로 보내기', '이 이미지를 스토리·피드로', () => instaSheet(S.book.id, { only: [it.id] })),
-    ...(trashN ? [item('♻️', `삭제한 사진 (${trashN})`, '지운 이미지를 되돌려요', () => trashSheet(S.book.id))] : []),
-    el('hr'),
-    item('🗑️', '이 이미지 삭제', '지워도 보관함에서 되돌릴 수 있어요', () => deleteCurrent(), true));
+    );
   const r = $('#dlBtn').getBoundingClientRect();
-  menu.style.top = `${r.bottom + 8}px`;
-  menu.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - menu.offsetWidth - 10))}px`;
+  menu.style.top = 'auto';
+  menu.style.bottom = `${window.innerHeight - r.top + 8}px`;
+  menu.style.left = 'auto';
+  menu.style.right = `${Math.max(10, window.innerWidth - r.right)}px`;
   menu.hidden = false; $('#menuBack').hidden = false;
 }
 
@@ -1060,8 +1060,20 @@ async function addPhotos(files, kind) {
     }
     await reloadItems(lastId); renderStage();
     showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 4500 });
+    if (files.length === 1) afterAddSheet(); // 사진 한 장을 넣었으면 바로 이어서 편집할 수 있게 묻는다
     // 확대 보기에서 추가했다면 방금 추가한 사진을 그 자리에서 바로 보여 준다
   } catch (e) { showStatus({ kind: 'err', title: '사진을 저장하지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
+}
+
+// 사진을 한 장 추가한 직후: 그대로 두거나, 자르기·문장 추출 편집으로 바로 이어 간다
+function afterAddSheet() {
+  openSheet([
+    el('h2', { text: '사진을 추가했어요' }),
+    el('p', { class: 'menu-note', text: '이어서 할 일을 고르세요. 나중에 아래 ✎ 편집으로도 할 수 있어요.' }),
+    el('div', { class: 'menu-list' },
+      el('button', { class: 'menu-item', 'data-add-keep': '1', onclick: () => closeSheet(true) }, el('span', {}, '✓ 그대로 두기', el('small', { text: '책에 보관만 해요' }))),
+      el('button', { class: 'menu-item', 'data-add-edit': '1', onclick: () => { closeSheet(true); editCurrent(); } }, el('span', {}, '✎ 편집하기', el('small', { text: '영역을 잡아 자르기 · 문장 추출 · 형광펜' })))),
+  ]);
 }
 
 async function replaceCurrent(file) {
@@ -1185,7 +1197,8 @@ async function addExcerpt(bookId, text, itemId = '', source = '') {
 async function editCurrent() {
   const it = currentItem();
   if (it && it.kind === 'card' && !S.busy && !S.preview) return editCard(it);
-  if (!it || S.busy || S.preview || !EDITABLE.includes(it.kind)) return;
+  if (!it || S.busy || S.preview) return;
+  if (!EDITABLE.includes(it.kind)) return toast('분석 이미지는 위 ⋯ 메뉴의 ‘분석 자료 입력’에서 고쳐요');
   if (!(it.blob instanceof Blob) || !it.blob.size) return toast('이 사진 파일을 열 수 없어서 편집할 수 없어요');
   const bookId = S.book.id;
   setBusy(true);
@@ -1670,6 +1683,7 @@ function bindStage() {
   $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
   $('#dlBtn').onclick = () => toggleImageMenu();
   $('#editBtn').onclick = () => editCurrent();
+  $('#delBtn').onclick = () => deleteCurrent();
   window.addEventListener('resize', () => zFit());
   window.addEventListener('keydown', (e) => {
     if (S.view !== 'book' || e.target.closest('input,textarea')) return;
