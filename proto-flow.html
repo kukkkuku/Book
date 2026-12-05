@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>편집 흐름 시안 (눌러 보는 시안)</title>
+<style>
+@font-face { font-family: "Single Day"; src: url("fonts/SingleDay.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Gowun Batang"; src: url("fonts/GowunBatang-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Gowun Dodum"; src: url("fonts/GowunDodum-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Yeon Sung"; src: url("fonts/YeonSung-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gamja Flower"; src: url("fonts/GamjaFlower-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+:root { --bg:#121212; --panel:#1c1c1b; --line:#3a3a3a; --ink:#f1efe8; --mut:#9d9a90; --gold:#e7d6a6; --bad:#f2907a; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { height:100%; margin:0; }
+body { background:#000; color:var(--ink); font:14px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; overflow:hidden; display:flex; justify-content:center; }
+button { font:inherit; color:inherit; cursor:pointer; }
+[hidden] { display:none !important; }
+#app { width:100%; max-width:430px; height:100dvh; display:flex; flex-direction:column; background:var(--bg); position:relative; overflow:hidden; }
+
+/* 맨 위: 지금 어느 단계인지 보여 주는 흐름 띠 */
+#flow { flex:none; padding:calc(6px + env(safe-area-inset-top,0)) 10px 6px; background:#0a0a0a; border-bottom:1px solid #262626; z-index:40; }
+#steps { display:flex; align-items:center; gap:4px; font-size:11.5px; }
+.stp { flex:1; text-align:center; padding:4px 2px; border-radius:999px; color:#7d7a70; border:1px solid #2b2b2b; white-space:nowrap; }
+.stp.on { background:var(--gold); color:#1b1b1a; font-weight:800; border-color:var(--gold); }
+.stp.done { color:var(--gold); }
+.arr { color:#4a4a4a; font-size:11px; }
+#cap { margin:6px 2px 0; font-size:12px; color:#c9c6ba; min-height:34px; }
+#cap b { color:var(--gold); }
+
+#view { flex:1; min-height:0; position:relative; }
+.scr { position:absolute; inset:0; display:flex; flex-direction:column; background:var(--bg); }
+
+/* ① 책 화면 */
+.top { flex:none; display:flex; align-items:center; gap:8px; padding:8px 12px 4px; }
+.top .t { flex:1; text-align:center; border:1px solid var(--line); border-radius:14px; padding:3px 8px; line-height:1.25; }
+.top .t b { display:block; font-size:14px; } .top .t span { font-size:11px; color:var(--mut); }
+.ic { width:34px; height:34px; border:0; background:none; font-size:20px; border-radius:50%; }
+.stage { flex:1; min-height:0; margin:4px 12px; border:1px solid #333; border-radius:20px; background:#1c1c1b; position:relative; display:flex; align-items:center; justify-content:center; padding:14px 14px 46px; }
+#pg { max-width:100%; max-height:100%; border-radius:6px; box-shadow:0 8px 20px rgba(0,0,0,.45); background:#333; }
+.nav { position:absolute; top:50%; transform:translateY(-50%); width:34px; height:60px; border:0; background:rgba(0,0,0,.35); color:#fff; font-size:20px; border-radius:10px; }
+.nav.l { left:4px; } .nav.r { right:4px; }
+.pager { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); border:1px solid #4a4a4a; border-radius:16px; padding:4px 14px; font-size:12px; background:#1c1c1b; white-space:nowrap; }
+.dock { flex:none; display:flex; align-items:stretch; gap:5px; padding:6px 8px calc(10px + env(safe-area-inset-bottom,0)); border-top:1px solid #2b2b2b; }
+.grp { display:flex; flex-direction:column; gap:3px; } .grp small { font-size:10px; color:#8d8a80; text-align:center; }
+.grp .row { display:flex; gap:5px; flex:1; } .grp.add { flex:2; } .grp.pg { flex:3; }
+.tb { flex:1; border:1px solid #444; background:var(--panel); border-radius:12px; padding:8px 0 7px; display:flex; flex-direction:column; align-items:center; gap:1px; font-size:11.5px; }
+.tb span { font-size:18px; line-height:1.1; }
+.tb.main { background:var(--gold); color:#1b1b1a; border-color:var(--gold); font-weight:800; }
+.tb.del { color:var(--bad); }
+.vsep { width:1px; background:#3a3a3a; margin:14px 1px 0; }
+
+/* 시트와 알림 */
+.back { position:absolute; inset:0; background:rgba(0,0,0,.55); z-index:50; }
+.sheet { position:absolute; left:0; right:0; bottom:0; z-index:51; background:#fffcf4; color:#1e2b34; border-radius:20px 20px 0 0; padding:12px 14px calc(14px + env(safe-area-inset-bottom,0)); display:flex; flex-direction:column; gap:7px; box-shadow:0 -10px 30px rgba(0,0,0,.5); max-height:80%; overflow:auto; }
+.sheet h4 { margin:0 0 2px; font-size:15px; }
+.sheet .it { border:1px solid #e1ddd2; border-radius:12px; padding:10px 12px; background:#fff; text-align:left; font-size:14px; color:#1e2b34; }
+.sheet .it small { display:block; color:#7a7f85; font-size:11.5px; margin-top:1px; }
+.sheet .it.del { color:#b4402a; }
+.sheet .new { font-size:10.5px; background:#e3ece8; color:#2d4a5b; border-radius:999px; padding:1px 7px; margin-left:6px; font-weight:700; }
+.sheet .sub { color:#6d7780; font-size:12px; }
+#toast { position:absolute; left:50%; bottom:90px; transform:translateX(-50%); background:rgba(40,40,40,.96); border:1px solid #555; border-radius:12px; padding:9px 14px; font-size:13px; z-index:60; max-width:88%; text-align:center; display:flex; gap:12px; align-items:center; }
+#toast button { border:0; background:none; color:var(--gold); font-weight:800; }
+
+/* ② 사진 편집 */
+.edtop { flex:none; display:flex; align-items:center; gap:8px; padding:8px 12px 4px; }
+.edtop b { flex:1; text-align:center; font-size:15px; }
+.save { border:0; background:var(--gold); color:#1b1b1a; border-radius:999px; padding:7px 14px; font-weight:800; font-size:13px; }
+.edwrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:4px 16px; }
+.edbox { position:relative; max-width:100%; max-height:100%; display:flex; }
+#edImg { max-width:100%; max-height:100%; border-radius:6px; display:block; transition:transform .2s; }
+#hlc { position:absolute; inset:0; width:100%; height:100%; touch-action:none; border-radius:6px; }
+#crop { position:absolute; border:2px solid #fff; box-shadow:0 0 0 999px rgba(0,0,0,.5); pointer-events:none; }
+#crop i { position:absolute; width:16px; height:16px; background:#fff; border-radius:50%; }
+#crop i:nth-child(1){left:-9px;top:-9px} #crop i:nth-child(2){right:-9px;top:-9px} #crop i:nth-child(3){left:-9px;bottom:-9px} #crop i:nth-child(4){right:-9px;bottom:-9px}
+.hint { flex:none; text-align:center; font-size:11.5px; color:var(--mut); padding:2px 12px; }
+#sent { flex:none; margin:4px 12px 0; max-height:116px; overflow:auto; display:flex; flex-direction:column; gap:5px; }
+#sent button { text-align:left; border:1px solid #444; background:var(--panel); border-radius:10px; padding:7px 10px; font-size:12.5px; }
+#sent button[aria-pressed=true] { border-color:var(--gold); background:#2b2a26; color:var(--gold); }
+.opts { flex:none; display:flex; gap:8px; align-items:center; padding:8px 12px; overflow-x:auto; scrollbar-width:none; }
+.opts::-webkit-scrollbar { display:none; }
+.dot { flex:none; width:28px; height:28px; border-radius:50%; border:2px solid #121212; outline:1px solid #555; padding:0; }
+.dot.on { outline:2.5px solid #fff; }
+.sg { flex:none; display:flex; background:#262625; border-radius:10px; padding:2px; gap:2px; }
+.sg button { border:0; background:none; padding:5px 10px; border-radius:8px; font-size:12px; color:#bdb9ad; white-space:nowrap; }
+.sg button.on { background:var(--gold); color:#1b1b1a; font-weight:800; }
+.ib { flex:none; border:1px solid #444; background:var(--panel); border-radius:10px; padding:6px 11px; font-size:12px; white-space:nowrap; }
+.ib.go { background:var(--gold); color:#1b1b1a; border-color:var(--gold); font-weight:800; }
+.ib:disabled { opacity:.4; }
+.tabs { flex:none; display:flex; border-top:1px solid #2b2b2b; padding:5px 8px calc(10px + env(safe-area-inset-bottom,0)); gap:4px; }
+.tabs button { flex:1; border:0; background:none; border-radius:10px; padding:5px 0; display:flex; flex-direction:column; align-items:center; font-size:11.5px; color:#bdb9ad; }
+.tabs button span { font-size:19px; line-height:1.2; }
+.tabs button[aria-pressed=true] { background:#2b2a26; color:var(--gold); font-weight:800; }
+
+/* ③ 카드 편집 (실제 편집기를 그대로 끼워 넣음) */
+#cardFrame { position:absolute; inset:0; width:100%; height:100%; border:0; background:#f5f3ee; z-index:30; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="flow">
+    <div id="steps"><span class="stp" data-s="1">① 책 화면</span><span class="arr">›</span><span class="stp" data-s="2">② 사진 편집</span><span class="arr">›</span><span class="stp" data-s="3">③ 카드 편집</span></div>
+    <p id="cap"></p>
+  </div>
+  <div id="view">
+    <!-- ① 책 화면 -->
+    <section class="scr" id="book">
+      <div class="top"><button class="ic" id="bBack" aria-label="뒤로">‹</button><div class="t"><b>사피엔스</b><span>유발 하라리 · 김영사</span></div><button class="ic" id="bMore" aria-label="책 전체 메뉴">⋯</button></div>
+      <div class="stage"><button class="nav l" id="prev" aria-label="이전">‹</button><canvas id="pg" aria-label="현재 페이지"></canvas><button class="nav r" id="next" aria-label="다음">›</button><div class="pager" id="pager"></div></div>
+      <div class="dock">
+        <div class="grp add"><small>책에 더하기</small><div class="row"><button class="tb" id="bAdd"><span>＋</span>사진 추가</button><button class="tb main" id="bAn"><span>✦</span>분석하기</button></div></div>
+        <div class="vsep"></div>
+        <div class="grp pg"><small>이 페이지</small><div class="row"><button class="tb" id="bEdit"><span>✎</span>편집</button><button class="tb" id="bShare"><span>⤴</span>저장·공유</button><button class="tb del" id="bDel"><span>🗑</span>삭제</button></div></div>
+      </div>
+    </section>
+
+    <!-- ② 사진 편집 -->
+    <section class="scr" id="photoEd" hidden>
+      <div class="edtop"><button class="ic" id="eX" aria-label="닫기">✕</button><b>사진 편집</b><button class="save" id="eSave">저장</button></div>
+      <div class="edwrap"><div class="edbox"><canvas id="edImg"></canvas><canvas id="hlc"></canvas><div id="crop" hidden><i></i><i></i><i></i><i></i></div></div></div>
+      <p class="hint" id="eHint"></p>
+      <div id="sent" hidden></div>
+      <div class="opts" id="opts"></div>
+      <div class="tabs" id="tabs">
+        <button data-t="crop"><span>✂</span>자르기</button><button data-t="hl"><span>🖍</span>형광펜</button><button data-t="ext"><span>🔤</span>문장 추출</button>
+      </div>
+    </section>
+
+    <!-- ③ 카드 편집: 실제 카드 편집 시안(proto-card.html)을 그대로 끼워 넣는다 -->
+    <iframe id="cardFrame" title="카드 편집" hidden></iframe>
+
+    <div class="back" id="back" hidden></div>
+    <div class="sheet" id="sheet" hidden></div>
+    <div id="toast" hidden></div>
+  </div>
+</div>
+
+<script type="module">
+import { renderCardNews } from './js/cardnews.js';
+const $ = (s) => document.querySelector(s);
+const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
+const BOOK = { title: '사피엔스', authors: ['유발 하라리'] };
+
+// ── 페이지 그림 (실제 사진 대신 그린 샘플) ──
+function drawPaper(lines, hlIdx = -1) {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d');
+  g.fillStyle = '#ece5d3'; g.fillRect(0, 0, 600, 800);
+  g.fillStyle = '#3b362c'; g.font = '26px "Noto Sans KR",sans-serif';
+  lines.forEach((t, i) => {
+    const y = 120 + i * 54;
+    if (i === hlIdx) { g.fillStyle = '#f6e65a'; g.fillRect(50, y - 30, g.measureText(t).width + 10, 42); g.fillStyle = '#3b362c'; }
+    g.fillText(t, 55, y);
+  });
+  return c;
+}
+const PAGE_LINES = ['이 책은 예시용 페이지입니다.', '', '직감은 그 생각에 공감해 줄 사람을', '찾았을 때에야 비로소 힘을 발휘한다.', '', '생각하지 말고 느껴라.', '', '가격 18,000원'];
+function drawCover() {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 600, 800); gr.addColorStop(0, '#c9552c'); gr.addColorStop(1, '#d97a3f'); g.fillStyle = gr; g.fillRect(0, 0, 600, 800);
+  g.fillStyle = '#fff'; g.font = '700 56px "Noto Sans KR",sans-serif'; g.textAlign = 'center'; g.fillText('표지', 300, 400);
+  return c;
+}
+function drawAnalysis() {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d');
+  g.fillStyle = '#fbf7ea'; g.fillRect(0, 0, 600, 800); g.fillStyle = '#2d4a5b'; g.font = '700 40px "Noto Sans KR",sans-serif'; g.fillText('핵심 주제', 50, 100);
+  g.font = '28px "Noto Sans KR",sans-serif'; g.fillStyle = '#3b362c';
+  ['① 허구를 믿는 힘', '② 농업 혁명의 함정', '③ 돈과 제국', '④ 과학과 근대'].forEach((t, i) => g.fillText(t, 60, 200 + i * 90));
+  return c;
+}
+async function cardCanvas(text, st = {}) {
+  return renderCardNews(BOOK, text, { theme: st.theme || 'gradient', color: st.color || '#2d4a5b', color2: st.color2 || '', accent: st.accent || '', tid: st.tid || '', ratio: '4:5', font: st.font || 'gothic', source: st.source || '' });
+}
+
+const S = {
+  pages: [
+    { kind: 'cover', label: '표지', c: drawCover() },
+    { kind: 'photo', label: '사진', c: drawPaper(PAGE_LINES, 5) },
+    { kind: 'analysis', label: '분석 · 핵심 주제', c: drawAnalysis() },
+  ],
+  i: 1, screen: 'book', tool: 'hl', color: '#fff35e', thick: '보통', ratio: '자유', strokes: [], read: false, pick: -1, from: 'book', pendingText: '',
+};
+const SENT = ['직감은 그 생각에 공감해 줄 사람을 찾았을 때에야 비로소 힘을 발휘한다', '생각하지 말고 느껴라', '이 책은 예시용 페이지입니다'];
+
+// ── 흐름 띠 ──
+const CAPS = {
+  book: '<b>① 책 화면</b> 아래 두 묶음으로 나눴어요. <b>책에 더하기</b>(사진 추가·분석하기)와 <b>이 페이지</b>(편집·저장·삭제). 사진 페이지에서 <b>✎ 편집</b>을 눌러 보세요.',
+  photoEd: '<b>② 사진 편집</b> 아래 탭에서 도구를 바꾸고, 옵션은 한 줄이에요. <b>문장 추출</b> 탭에서 문장을 고르면 ③ 카드 편집으로 이어져요.',
+  card: '<b>③ 카드 편집</b> 방금 만든 새 카드예요. 저장하면 책 화면 맨 뒤에 카드뉴스 페이지로 붙어요. (카드 페이지에서 ✎ 편집을 누르면 이 화면이 저장된 카드로 열려요)',
+};
+function setScreen(name) {
+  S.screen = name;
+  $('#book').hidden = name === 'book' ? false : true; $('#photoEd').hidden = name !== 'photoEd'; $('#cardFrame').hidden = name !== 'card';
+  if (name === 'book') $('#book').hidden = false;
+  const n = { book: 1, photoEd: 2, card: 3 }[name];
+  document.querySelectorAll('.stp').forEach((s) => { const k = +s.dataset.s; s.classList.toggle('on', k === n); s.classList.toggle('done', k < n); });
+  $('#cap').innerHTML = CAPS[name];
+}
+function toast(msg, undo) {
+  const t = $('#toast'); t.innerHTML = ''; t.append(document.createTextNode(msg));
+  if (undo) { const b = h('<button>되돌리기</button>'); b.onclick = () => { t.hidden = true; undo(); }; t.append(b); }
+  t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, undo ? 4200 : 2600);
+}
+function closeSheet() { $('#sheet').hidden = true; $('#back').hidden = true; }
+function openSheet(node) { const s = $('#sheet'); s.replaceChildren(...[].concat(node)); s.hidden = false; $('#back').hidden = false; }
+$('#back').onclick = closeSheet;
+
+// ── ① 책 화면 ──
+function drawBook() {
+  const p = S.pages[S.i]; const c = $('#pg');
+  c.width = p.c.width; c.height = p.c.height; c.getContext('2d').drawImage(p.c, 0, 0);
+  $('#pager').textContent = `${S.i + 1} / ${S.pages.length} · ${p.label}`;
+  $('#prev').style.visibility = S.i > 0 ? 'visible' : 'hidden'; $('#next').style.visibility = S.i < S.pages.length - 1 ? 'visible' : 'hidden';
+}
+$('#prev').onclick = () => { if (S.i > 0) { S.i--; drawBook(); } };
+$('#next').onclick = () => { if (S.i < S.pages.length - 1) { S.i++; drawBook(); } };
+$('#bBack').onclick = () => toast('시안이라 서재로 돌아가지 않아요');
+$('#bMore').onclick = () => openSheet([h('<h4>이 책 전체</h4>'), ...['정보 수정', '표지 색상', '폴더로 옮기기', '공개 책 정보 다시 받기', '분석 자료 입력', '발췌한 문장', '삭제한 사진', 'PDF로 저장'].map((t) => h(`<button class="it">${t}</button>`)), h('<button class="it del">책 삭제</button>'), h('<p class="sub">책 전체에 하는 일만 모았어요. 이 페이지에 하는 일은 아래 ‘이 페이지’ 묶음에 있어요.</p>')]);
+$('#bAn').onclick = () => openSheet([h('<h4>분석하기</h4>'), ...['핵심 주제', '장별 지도', '비주얼 노트', '사고 모델', '손글씨 지도'].map((t) => h(`<button class="it">${t}</button>`)), h('<p class="sub">시안에서는 지금 앱과 같은 목록이 열린다는 것만 보여 줘요.</p>')]);
+$('#bShare').onclick = () => openSheet([h('<h4>저장·공유</h4>'), h('<button class="it">🖼 사진 앱에 저장<small>iPhone에서는 ‘이미지 저장’을 고르세요</small></button>'), h('<button class="it">⬇ 파일(PNG)로 내려받기</button>'), h('<button class="it">📸 인스타그램으로 보내기</button>')]);
+$('#bDel').onclick = () => {
+  if (S.pages.length <= 1) return toast('마지막 페이지는 지울 수 없어요');
+  const [rm] = S.pages.splice(S.i, 1), at = S.i; S.i = Math.min(S.i, S.pages.length - 1); drawBook();
+  toast('삭제한 사진 보관함으로 옮겼어요', () => { S.pages.splice(at, 0, rm); S.i = at; drawBook(); });
+};
+$('#bAdd').onclick = () => openSheet([h('<h4>사진 추가</h4>'), h('<button class="it" data-a="album">🖼 앨범에서 고르기</button>'), h('<button class="it" data-a="cam">📷 찍기</button>'), h('<p class="sub">시안에서는 어느 쪽을 눌러도 샘플 사진이 추가돼요.</p>')]);
+$('#sheet').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-a]'); if (!a) return;
+  const k = a.dataset.a;
+  if (k === 'album' || k === 'cam') {
+    S.pages.push({ kind: 'photo', label: '추가한 사진', c: drawPaper(PAGE_LINES, 3) }); S.i = S.pages.length - 1; drawBook();
+    openSheet([h('<h4>사진을 추가했어요 <span class="new">제안</span></h4>'), h('<p class="sub">바로 이어서 할 일을 고르세요. 나중에 ✎ 편집으로도 할 수 있어요.</p>'),
+      h('<button class="it" data-a="keep">✓ 그대로 두기<small>책에 보관만 해요</small></button>'), h('<button class="it" data-a="e-hl">🖍 자르기·형광펜<small>사진 편집 화면이 열려요</small></button>'), h('<button class="it" data-a="e-ext">🔤 문장 추출<small>사진 편집 화면의 문장 추출이 열려요</small></button>')]);
+  } else if (k === 'keep') { closeSheet(); toast('책에 보관했어요'); }
+  else if (k === 'e-hl') { closeSheet(); openPhotoEd('hl'); }
+  else if (k === 'e-ext') { closeSheet(); openPhotoEd('ext'); }
+});
+$('#bEdit').onclick = () => {
+  const p = S.pages[S.i];
+  if (p.kind === 'photo') return openPhotoEd('hl');
+  if (p.kind === 'card') return openCard({ mode: 'edit', text: p.text, from: 'book' });
+  if (p.kind === 'cover') return toast('표지는 위 ⋯ → 표지 색상에서 바꿔요');
+  toast('분석 이미지는 ⋯ → 분석 자료 입력에서 고쳐요');
+};
+
+// ── ② 사진 편집 ──
+function openPhotoEd(tool) {
+  const p = S.pages[S.i]; const c = $('#edImg');
+  c.width = p.c.width; c.height = p.c.height; c.getContext('2d').drawImage(p.c, 0, 0);
+  const hc = $('#hlc'); hc.width = c.width; hc.height = c.height;
+  Object.assign(S, { strokes: [], read: false, pick: -1, tool: tool || 'hl' });
+  $('#edImg').style.transform = ''; setScreen('photoEd'); buildTool();
+}
+function redrawStrokes() {
+  const hc = $('#hlc'), g = hc.getContext('2d'); g.clearRect(0, 0, hc.width, hc.height);
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.globalAlpha = .55;
+  for (const s of S.strokes) { g.strokeStyle = s.color; g.lineWidth = s.w; g.beginPath(); s.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
+  g.globalAlpha = 1;
+}
+let drawing = null;
+$('#hlc').addEventListener('pointerdown', (e) => {
+  if (S.tool !== 'hl') return;
+  const r = e.target.getBoundingClientRect(), k = e.target.width / r.width;
+  drawing = { color: S.color, w: { 가늘게: 18, 보통: 34, 굵게: 56 }[S.thick], pts: [[(e.clientX - r.left) * k, (e.clientY - r.top) * k]] };
+  S.strokes.push(drawing); e.target.setPointerCapture(e.pointerId); redrawStrokes();
+});
+$('#hlc').addEventListener('pointermove', (e) => { if (!drawing) return; const r = e.target.getBoundingClientRect(), k = e.target.width / r.width; drawing.pts.push([(e.clientX - r.left) * k, (e.clientY - r.top) * k]); redrawStrokes(); });
+['pointerup', 'pointercancel'].forEach((ev) => $('#hlc').addEventListener(ev, () => { drawing = null; }));
+function setCrop() {
+  const box = $('#crop'), img = $('#edImg'), W = img.clientWidth, H = img.clientHeight;
+  const ar = { 자유: 0, '1:1': 1, '4:5': .8, '9:16': .5625 }[S.ratio];
+  let w = W * .86, hh = H * .86; if (ar) { if (w / hh > ar) w = hh * ar; else hh = w / ar; }
+  Object.assign(box.style, { width: w + 'px', height: hh + 'px', left: (W - w) / 2 + 'px', top: (H - hh) / 2 + 'px' });
+}
+function seg(items, cur, fn) {
+  const d = h(`<div class="sg">${items.map((x) => `<button class="${x === cur ? 'on' : ''}">${x}</button>`).join('')}</div>`);
+  d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) fn(b.textContent); }); return d;
+}
+function buildTool() {
+  document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === S.tool));
+  const o = $('#opts'); o.replaceChildren(); const sent = $('#sent'); sent.hidden = true; $('#crop').hidden = S.tool !== 'crop'; $('#hlc').style.pointerEvents = S.tool === 'hl' ? 'auto' : 'none';
+  if (S.tool === 'crop') {
+    $('#eHint').textContent = '네 모서리를 끌어 자를 곳을 정해요 (시안에서는 비율만 바뀌어요)';
+    o.append(seg(['자유', '1:1', '4:5', '9:16'], S.ratio, (v) => { S.ratio = v; buildTool(); }), h('<button class="ib">⟲ 회전</button>'), h('<button class="ib">↶ 되돌리기</button>'));
+    o.children[1].onclick = () => { const im = $('#edImg'); const r = ((+im.dataset.r || 0) + 90) % 360; im.dataset.r = r; im.style.transform = `rotate(${r}deg)`; };
+    requestAnimationFrame(setCrop);
+  } else if (S.tool === 'hl') {
+    $('#eHint').textContent = '글줄 위를 손가락으로 칠하세요. 색·굵기·되돌리기는 모두 이 한 줄에 있어요';
+    ['#fff35e', '#9bea8e', '#ff9ad2', '#8fd2ff'].forEach((c) => { const b = h(`<button class="dot ${S.color === c ? 'on' : ''}" style="background:${c}" aria-label="색"></button>`); b.onclick = () => { S.color = c; buildTool(); }; o.append(b); });
+    o.append(seg(['가늘게', '보통', '굵게'], S.thick, (v) => { S.thick = v; buildTool(); }));
+    const u = h('<button class="ib">↶ 되돌리기</button>'); u.onclick = () => { S.strokes.pop(); redrawStrokes(); };
+    const a = h('<button class="ib">모두 지우기</button>'); a.onclick = () => { S.strokes = []; redrawStrokes(); };
+    o.append(u, a);
+  } else {
+    $('#eHint').textContent = S.read ? '카드로 만들 문장을 눌러 고르세요' : '사진 속 글자를 읽어서 문장을 골라요';
+    const r = h('<button class="ib">🔤 글자 읽기</button>'); r.onclick = () => { S.read = true; buildTool(); };
+    const r2 = h('<button class="ib">🟨 형광 읽기 (1곳)</button>'); r2.onclick = () => { S.read = true; S.pick = 1; buildTool(); };
+    o.append(r, r2);
+    if (S.read) {
+      sent.hidden = false; sent.replaceChildren(...SENT.map((t, i) => { const b = h(`<button aria-pressed="${S.pick === i}">${t}</button>`); b.onclick = () => { S.pick = i; buildTool(); }; return b; }));
+      const go = h('<button class="ib go">🖼 카드뉴스로</button>'); go.disabled = S.pick < 0; go.onclick = () => openCard({ mode: 'new', text: SENT[S.pick], from: 'photoEd' });
+      o.append(go);
+    }
+  }
+}
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.tool = b.dataset.t; buildTool(); });
+$('#eX').onclick = () => { setScreen('book'); };
+$('#eSave').onclick = () => {
+  const p = S.pages[S.i]; const c = document.createElement('canvas'); c.width = p.c.width; c.height = p.c.height; const g = c.getContext('2d'); g.drawImage($('#edImg'), 0, 0); g.drawImage($('#hlc'), 0, 0);
+  p.c = c; setScreen('book'); drawBook(); toast(`저장했어요${S.strokes.length ? ' (형광펜 ' + S.strokes.length + '획)' : ''}`);
+};
+
+// ── ③ 카드 편집 (실제 편집 시안을 그대로 끼워 넣음) ──
+function openCard({ mode, text, from }) {
+  S.from = from; const f = $('#cardFrame');
+  f.src = `proto-card.html?embed=1&mode=${mode}&text=${encodeURIComponent(text || '')}&source=${encodeURIComponent('유발 하라리')}`;
+  setScreen('card');
+  $('#cap').innerHTML = (mode === 'edit' ? '<b>③ 카드 편집</b> 이미 만든 카드를 같은 화면으로 열었어요. 저장은 <b>이 카드 바꾸기</b> / <b>새 카드로</b> 중에서 골라요.' : CAPS.card);
+}
+window.addEventListener('message', async (e) => {
+  const d = e.data; if (!d || !d.proto) return;
+  if (d.proto === 'close') { setScreen(S.from === 'photoEd' ? 'photoEd' : 'book'); $('#cardFrame').removeAttribute('src'); return; }
+  if (d.proto === 'saved') {
+    const c = await cardCanvas(d.text, d);
+    if (d.action === 'update' && S.pages[S.i].kind === 'card') { Object.assign(S.pages[S.i], { c, text: d.text }); toast('카드를 고쳐서 저장했어요'); }
+    else { S.pages.push({ kind: 'card', label: '카드뉴스', c, text: d.text }); S.i = S.pages.length - 1; toast('카드뉴스를 페이지로 추가했어요'); }
+    $('#cardFrame').removeAttribute('src'); setScreen('book'); drawBook();
+  }
+});
+
+if (document.fonts) { try { await document.fonts.ready; } catch (e) { /* 무시 */ } }
+// 카드뉴스 페이지 하나를 처음부터 넣어 두어 ‘카드 편집’도 바로 눌러 볼 수 있게 한다
+S.pages.splice(2, 0, { kind: 'card', label: '카드뉴스', c: await cardCanvas(SENT[0]), text: SENT[0] });
+setScreen('book'); drawBook();
+window.__flow = { S, openPhotoEd, openCard };
+</script>
+</body>
+</html>

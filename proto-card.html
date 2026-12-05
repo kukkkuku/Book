@@ -103,6 +103,7 @@ import { THEMES } from './js/themes.js';
 
 const $ = (s) => document.querySelector(s);
 const book = { title: '브랜딩, 인사이트, 디자인', authors: ['터너 더크워스', '자일스 링우드'] };
+if (new URLSearchParams(location.search).get('embed') === '1') { book.title = '사피엔스'; book.authors = ['유발 하라리']; }
 const MOODS = [
   ['차분', ['forest', 'ocean', 'teal', 'moss', 'olive', 'slate', 'ink', 'mist']],
   ['따뜻', ['sunset', 'coral', 'amber', 'lemon', 'cream', 'cocoa', 'wine', 'cherry']],
@@ -118,7 +119,11 @@ const st = {
   usePhoto: false, img: null, sample: -1, ph: { ...DEFAULT_PHOTO },
   tab: 'color', cfam: '전체', sgrp: '종이', text: '직감은 그 생각에 공감해 줄 사람을 찾았을 때에야 비로소 힘을 발휘한다', source: '브루스 립',
 };
-const edit = new URLSearchParams(location.search).get('edit') === '1';
+const qs = new URLSearchParams(location.search);
+const embed = qs.get('embed') === '1';   // 흐름 시안(proto-flow.html) 안에 끼워 쓸 때
+const edit = qs.get('edit') === '1' || qs.get('mode') === 'edit';
+if (qs.get('text')) st.text = qs.get('text');
+if (qs.get('source') !== null && embed) st.source = qs.get('source');
 if (edit) { Object.assign(st, { usePhoto: true, sample: 2, theme: 'gradient' }); st.ph = { ...DEFAULT_PHOTO, mode: 'glass', pos: 'bottom', op: 0.3, blur: 12 }; $('#title').textContent = '카드 편집'; $('#editNote').hidden = false; }
 
 // ── 샘플 사진 (실제 앨범 사진 대신 써 보는 그림) ──
@@ -278,10 +283,10 @@ function buildText() {
 }
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
-$('#close').onclick = () => { if (history.length > 1) history.back(); else toast('시안이라 닫을 곳이 없어요'); };
+$('#close').onclick = () => { if (embed) parent.postMessage({ proto: 'close' }, '*'); else if (history.length > 1) history.back(); else toast('시안이라 닫을 곳이 없어요'); };
 const sv = $('#saveBtns');
 sv.innerHTML = edit ? '<button class="save ghost" id="s_new">새 카드로</button> <button class="save" id="s_upd">이 카드 바꾸기</button>' : '<button class="save" id="s_add">페이지로 추가</button>';
-sv.addEventListener('click', (e) => { if (e.target.closest('.save')) toast('시안이라 저장은 되지 않아요. 앱에서는 여기서 카드가 저장돼요'); });
+sv.addEventListener('click', (e) => { const b = e.target.closest('.save'); if (b && embed) parent.postMessage({ proto: 'saved', action: b.id === 's_upd' ? 'update' : 'new', text: st.text, source: st.source, theme: st.theme, color: st.color, color2: st.color2, accent: st.accent, tid: st.tid, ratio: st.ratio, font: st.font }, '*'); else if (b) toast('시안이라 저장은 되지 않아요. 앱에서는 여기서 카드가 저장돼요'); });
 
 window.__proto = { st, draw, setTab, useImage, SAMPLES, ready: null };
 if (document.fonts) { try { await document.fonts.ready; } catch (e) { /* 무시 */ } }
