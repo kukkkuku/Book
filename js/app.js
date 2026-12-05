@@ -1143,7 +1143,7 @@ async function editCurrent() {
     await openEditor(it, {
       toast,
       onExcerpt: (text, source) => addExcerpt(bookId, text, it.id, source),
-      onCard: async (text, source) => { await addExcerpt(bookId, text, it.id, source); await cardSheet(bookId, text, { source }); },
+      onCard: async (text, source) => { await addExcerpt(bookId, text, it.id, source); return cardSheet(bookId, text, { source }); },
       onSave: async (canvas, mode) => {
         if (mode === 'replace') {
           it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = 'image/jpeg'; it.w = canvas.width; it.h = canvas.height;
@@ -1203,6 +1203,10 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
     st = { ...st, color: bcol.c1, color2: bcol.c2 || '', accent: bcol.accent, tid: bcol.theme, ...(th ? { theme: th.bg } : {}) };
   }
   let body = text, who = source || '', seq = 0, timer = 0, truncated = false;
+  // 시트가 저장으로 끝났는지(true) 그냥 닫혔는지(false)를 호출한 쪽에 알려 준다
+  let settled = false, resolveFn = () => {};
+  const result = new Promise((r) => { resolveFn = r; });
+  const finish = (v) => { if (!settled) { settled = true; resolveFn(v); } };
   const prev = el('canvas', { class: 'card-prev', 'aria-label': '카드뉴스 미리보기' });
   const note = el('p', { class: 'hint', style: 'margin:6px 0 0' });
   const ta = el('textarea', { class: 'card-text', rows: 3, 'aria-label': '카드에 넣을 문장' }, body);
@@ -1243,6 +1247,7 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
     closeSheet(true);
     if (S.book && S.book.id === bookId) { await reloadItems(rec.id); renderStage(); }
     toast('카드뉴스를 페이지로 추가했어요');
+    finish(true);
   }
   build(); draw();
   openSheet([
@@ -1255,8 +1260,9 @@ async function cardSheet(bookId, text, { back = false, source = '' } = {}) {
     el('p', { class: 'hint', style: 'margin:10px 0 4px' }, '비율 · 글꼴'), opts,
     el('div', { class: 'row', style: 'margin-top:14px' },
       el('button', { class: 'btn accent', id: 'cardSave', text: '페이지로 추가', onclick: save }),
-      el('button', { class: 'btn', text: back ? '목록으로' : '닫기', onclick: () => (back ? excerptsSheet(bookId) : closeSheet()) })),
-  ]);
+      el('button', { class: 'btn', text: back ? '목록으로' : '닫기', onclick: () => { if (back) { finish(false); excerptsSheet(bookId); } else closeSheet(); } })),
+  ], { onClose: () => finish(false) });
+  return result;
 }
 
 // ───────────────────────── 표지 색상 ─────────────────────────

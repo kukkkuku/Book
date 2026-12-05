@@ -685,8 +685,9 @@ ok('편집 화면 위에서도 카드뉴스 시트가 맨 앞에 열린다', onT
 await page.click('#cardSave');
 await page.waitForFunction(() => window.__atlas.S.items.filter((i) => i.kind === 'card').length === 2);
 ok('편집 화면에서 만든 카드뉴스도 책에 추가된다', true);
-await page.click('#editor .ed-close');
-await page.waitForSelector('#editor', { state: 'detached' });
+await page.waitForSelector('#editor', { state: 'detached' }, { timeout: 15000 });
+const afterCard = await page.evaluate(() => { const S = window.__atlas.S; return { kind: S.items[S.idx].kind, editor: !!document.querySelector('#editor'), sheet: !document.querySelector('#sheet').hidden }; });
+ok('카드 페이지를 추가하면 편집 화면이 저절로 닫히고 새 카드 페이지가 열려 있다', afterCard.kind === 'card' && !afterCard.editor && !afterCard.sheet, JSON.stringify(afterCard));
 
 
 // ── 화자·출처 구분: 작은 글씨 줄은 화자·출처로 따로, 카드뉴스에서도 따로 보인다 ──
@@ -721,7 +722,7 @@ await page.click('#cardSave');
 await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'card' && /미노트/.test((it.meta || {}).source || ''); });
 const exs = await page.evaluate(() => (window.__atlas.S.book.excerpts || []).filter((e) => /미노트/.test(e.source || '')).length);
 ok('카드뉴스 페이지에 화자·출처가 따로 저장되고 발췌에도 화자가 함께 남는다', exs >= 1, String(exs));
-await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
+await page.waitForSelector('#editor', { state: 'detached' });
 
 // ── 색 테마: 표지·서재 카드·카드뉴스가 같은 색 묶음을 쓴다 ──
 const pxOf = (sel) => page.evaluate((q) => { const c = document.querySelector(q); const d = c.getContext('2d').getImageData(4, 4, 1, 1).data; return [d[0], d[1], d[2]]; }, sel);

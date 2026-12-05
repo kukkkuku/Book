@@ -338,7 +338,7 @@ export async function openEditor(item, ctx) {
             const v = ta.value.trim(); if (!v) return;
             try { await ctx.onExcerpt(v, src.value.trim()); ctx.toast('발췌한 문장에 저장했어요 (메뉴 → 발췌한 문장)'); panel.hidden = true; } catch (e) { ctx.toast('저장하지 못했어요: ' + (e.message || e)); }
           }, { class: 'ed-btn gold' }),
-          ctx.onCard ? btn('🖼 카드뉴스', async () => { const v = ta.value.trim(); if (!v) return; try { await ctx.onCard(v, src.value.trim()); } catch (e) { ctx.toast('카드를 열지 못했어요: ' + (e.message || e)); } }) : null,
+          ctx.onCard ? btn('🖼 카드뉴스', async () => { const v = ta.value.trim(); if (!v) return; try { const added = await ctx.onCard(v, src.value.trim()); if (added && !dirty()) done(false); /* 카드 페이지를 만들었으면 편집 화면을 닫고 그 페이지를 보여 준다 (편집한 내용이 남아 있으면 그대로 둔다) */ } catch (e) { ctx.toast('카드를 열지 못했어요: ' + (e.message || e)); } }) : null,
           btn('복사', async () => { try { await navigator.clipboard.writeText(src.value.trim() ? `${ta.value}\n— ${src.value.trim()}` : ta.value); ctx.toast('복사했어요'); } catch (e) { ta.select(); ctx.toast('길게 눌러 복사하세요'); } }),
           btn('닫기', () => { panel.hidden = true; })));
     }
