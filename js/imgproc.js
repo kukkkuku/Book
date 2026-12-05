@@ -227,19 +227,43 @@ export function lineSkew(canvas) {
 }
 
 // ── 사진 속에 이미 칠해진 형광펜(노랑·연두·분홍 등 연한 색 띠) 찾기 ──
-const hsv = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return { v: mx / 255, s: mx ? (mx - mn) / mx : 0 }; };
-// 형광으로 볼 만한 연한 색인가 (종이의 누런 기, 진한 색 표지는 걸러진다)
-const isHighlight = (r, g, b, loose = false) => { const { v, s } = hsv(r, g, b); return loose ? s >= 0.22 && s <= 0.8 && v >= 0.68 : s >= 0.28 && s <= 0.78 && v >= 0.8; };
+// 바탕(종이·화면의 가장 흔한 밝은 색)을 먼저 알아내고, 그보다 눈에 띄게 색이 도는 밝은 픽셀을 형광으로 본다.
+// 거의 흰색에 가까운 연노랑 형광도 바탕이 흰색이면 잡히고, 누르스름한 종이는 바탕으로 처리돼 걸러진다.
+function pageBackground(d) {
+  const hist = new Map();
+  for (let i = 0; i < d.length; i += 16) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    if (Math.max(r, g, b) < 178) continue; // 글자·어두운 곳은 건너뜀
+    const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+    hist.set(key, (hist.get(key) || 0) + 1);
+  }
+  let best = 0, bk = 0; for (const [k, v] of hist) if (v > best) { best = v; bk = k; }
+  return [((bk >> 10) & 31) * 8 + 4, ((bk >> 5) & 31) * 8 + 4, (bk & 31) * 8 + 4];
+}
+function makeHighlightTest(bg, loose = false) {
+  // 색의 '밝기를 뺀 색기운'이 바탕과 눈에 띄게 다를 때만 형광으로 본다.
+  // 글자 가장자리(바탕색과 어두운 글자색의 섞임)는 바탕과 색기운이 같은 방향이라 걸러진다.
+  const minDiff = loose ? 12 : 16, minV = loose ? 0.62 : 0.74;
+  const bm = (bg[0] + bg[1] + bg[2]) / 3, b0 = bg[0] - bm, b1 = bg[1] - bm, b2 = bg[2] - bm;
+  return (r, g, b) => {
+    const mx = Math.max(r, g, b);
+    if (mx / 255 < minV) return false;
+    const m = (r + g + b) / 3;
+    return Math.max(Math.abs(r - m - b0), Math.abs(g - m - b1), Math.abs(b - m - b2)) >= minDiff;
+  };
+}
 
 // 형광 표시 덩어리를 {x,y,w,h}(0~1 비율)로 돌려준다. 이어진 줄은 한 덩어리로 묶는다.
 export function highlightRegions(canvas) {
   const sc = scaleCanvas(canvas, 640);
   const w = sc.width, h = sc.height;
   const d = sc.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const bg = pageBackground(d);
+  const test = makeHighlightTest(bg);
   const mask = new Uint8Array(w * h); let n = 0;
-  for (let i = 0; i < w * h; i++) if (isHighlight(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])) { mask[i] = 1; n++; }
+  for (let i = 0; i < w * h; i++) if (test(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])) { mask[i] = 1; n++; }
   const ratio = n / (w * h);
-  if (ratio < 0.004 || ratio > 0.7) return { ratio, regions: [] };
+  if (ratio < 0.004 || ratio > 0.7) return { ratio, regions: [], bg };
   // 단어 사이 틈을 메워 한 줄로 잇는다
   const dx = Math.max(2, Math.round(w * 0.02)), dy = Math.max(1, Math.round(h * 0.004));
   const tmp = new Uint8Array(w * h), dil = new Uint8Array(w * h);
@@ -274,19 +298,63 @@ export function highlightRegions(canvas) {
   const regions = boxes.filter((b) => (b.x1 - b.x0) > w * 0.08 && (b.y1 - b.y0) > h * 0.008)
     .sort((a, b) => a.y0 - b.y0)
     .map((b) => ({ x: b.x0 / w, y: b.y0 / h, w: (b.x1 - b.x0 + 1) / w, h: (b.y1 - b.y0 + 1) / h }));
-  return { ratio, regions };
+  return { ratio, regions, bg };
 }
 
 // 형광 띠를 흰색으로 지워 글자만 남긴다 (글자와 바탕의 대비가 커져 글자 인식이 좋아진다). 형광이 거의 없으면 그대로 돌려준다.
-export function whitenHighlights(canvas) {
+export function whitenHighlights(canvas, bgIn = null) {
   const g0 = canvas.getContext('2d', { willReadFrequently: true });
   const img = g0.getImageData(0, 0, canvas.width, canvas.height), d = img.data;
+  const test = makeHighlightTest(bgIn || pageBackground(d), true);
   let n = 0;
-  for (let i = 0; i < d.length; i += 4) if (isHighlight(d[i], d[i + 1], d[i + 2], true)) n++;
+  for (let i = 0; i < d.length; i += 4) if (test(d[i], d[i + 1], d[i + 2])) n++;
   const ratio = n / (d.length / 4);
-  if (ratio < 0.03 || ratio > 0.75) return canvas;
-  for (let i = 0; i < d.length; i += 4) if (isHighlight(d[i], d[i + 1], d[i + 2], true)) { d[i] = d[i + 1] = d[i + 2] = 255; }
+  if (ratio < 0.02 || ratio > 0.75) return canvas;
+  for (let i = 0; i < d.length; i += 4) if (test(d[i], d[i + 1], d[i + 2])) { d[i] = d[i + 1] = d[i + 2] = 255; }
   const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+  c.getContext('2d').putImageData(img, 0, 0);
+  return c;
+}
+
+// 형광 친 글만 남긴다: 줄마다 형광이 칠해진 가로 범위(왼쪽 끝~오른쪽 끝) 밖은 흰색으로 지우고, 형광 띠도 지운다.
+// (줄 중간에서 시작하거나 끝나는 형광, 형광 바로 옆의 칠하지 않은 글을 따로 가려낼 수 있다)
+// bg: 전체 사진에서 알아낸 바탕색 (잘라 낸 조각에서는 형광이 대부분이라 바탕을 못 알아낸다)
+export function isolateHighlighted(canvas, bg) {
+  const w = canvas.width, h = canvas.height;
+  const g0 = canvas.getContext('2d', { willReadFrequently: true });
+  const img = g0.getImageData(0, 0, w, h), d = img.data;
+  const strict = makeHighlightTest(bg), loose = makeHighlightTest(bg, true);
+  const minCount = Math.max(6, Math.round(w * 0.015));
+  const lo = new Int32Array(h).fill(-1), hi = new Int32Array(h).fill(-1);
+  let rows = 0;
+  for (let y = 0; y < h; y++) {
+    const xs = [];
+    for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (strict(d[i], d[i + 1], d[i + 2])) xs.push(x); }
+    if (xs.length >= minCount) { lo[y] = xs[Math.floor(xs.length * 0.004)]; hi[y] = xs[Math.floor(xs.length * 0.996)]; rows++; }
+  }
+  if (rows < h * 0.02) return whitenHighlights(canvas, bg); // 형광이 거의 없으면 지우기만
+  // 줄 사이 얇은 틈에서 범위가 끊기지 않도록 위아래 이웃 행으로 메운다
+  const gap = Math.max(2, Math.round(h * 0.01));
+  for (let y = 0; y < h; y++) if (lo[y] < 0) {
+    let a = -1, b = -1;
+    for (let k = 1; k <= gap; k++) { if (a < 0 && y - k >= 0 && lo[y - k] >= 0) a = y - k; if (b < 0 && y + k < h && lo[y + k] >= 0) b = y + k; }
+    if (a >= 0 && b >= 0) { lo[y] = Math.min(lo[a], lo[b]); hi[y] = Math.max(hi[a], hi[b]); }
+  }
+  // 손으로 칠한 형광은 끝이 둥글어 위아래 몇 줄만 보면 범위가 좁아 보이므로, 이웃 행의 가장 넓은 범위를 쓴다
+  const kk = Math.max(2, Math.round(h * 0.014));
+  const lo2 = new Int32Array(h).fill(-1), hi2 = new Int32Array(h).fill(-1);
+  for (let y = 0; y < h; y++) if (lo[y] >= 0) {
+    let a = lo[y], b = hi[y];
+    for (let k = -kk; k <= kk; k++) { const yy = y + k; if (yy >= 0 && yy < h && lo[yy] >= 0) { if (lo[yy] < a) a = lo[yy]; if (hi[yy] > b) b = hi[yy]; } }
+    lo2[y] = a; hi2[y] = b;
+  }
+  const m = Math.max(4, Math.round(w * 0.012));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const inside = lo2[y] >= 0 && x >= lo2[y] - m && x <= hi2[y] + m;
+    if (!inside || loose(d[i], d[i + 1], d[i + 2])) { d[i] = d[i + 1] = d[i + 2] = 255; }
+  }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
   c.getContext('2d').putImageData(img, 0, 0);
   return c;
 }

@@ -1,7 +1,7 @@
 // 사진 편집: 자르기 · 형광펜 · 문장 추출 (모두 기기 안에서 처리)
 import { el, fileToCanvas, scaleCanvas } from './util.js';
 import { readTextBlockQ } from './ocr.js';
-import { highlightRegions, whitenHighlights } from './imgproc.js';
+import { highlightRegions, whitenHighlights, isolateHighlighted } from './imgproc.js';
 import { reflowOcr } from './textproc.js';
 
 export const HL_COLORS = [['#fff35c', '노랑'], ['#8ff08f', '연두'], ['#ff9ad5', '분홍'], ['#8fd3ff', '하늘']];
@@ -253,9 +253,10 @@ export async function openEditor(item, ctx) {
     // 사진 속에 이미 칠해진 형광 표시 (캔버스가 바뀔 때만 다시 찾는다)
     let hlCache = null;
     const hlFound = () => {
-      if (!hlCache || hlCache.base !== base) { let r = { regions: [] }; try { r = highlightRegions(base); } catch (e) { /* 무시 */ } hlCache = { base, regions: r.regions.map((g) => ({ x: Math.round(g.x * base.width), y: Math.round(g.y * base.height), w: Math.round(g.w * base.width), h: Math.round(g.h * base.height) })) }; }
+      if (!hlCache || hlCache.base !== base) { let r = { regions: [] }; try { r = highlightRegions(base); } catch (e) { /* 무시 */ } hlCache = { base, bg: r.bg, regions: (r.regions || []).map((g) => ({ x: Math.round(g.x * base.width), y: Math.round(g.y * base.height), w: Math.round(g.w * base.width), h: Math.round(g.h * base.height) })) }; }
       return hlCache.regions;
     };
+    const hlBg = () => (hlCache && hlCache.bg) || null;
     const btn = (text, onclick, attrs = {}) => el('button', { class: 'ed-btn', text, onclick, ...attrs });
     function refresh() {
       tabs.forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
@@ -278,7 +279,7 @@ export async function openEditor(item, ctx) {
           el('div', { class: 'ed-row' },
             btn(sel ? '📖 선택 영역 읽기' : '📖 사진 전체 읽기', () => extract(sel ? [{ ...sel }] : [{ x: 0, y: 0, w: base.width, h: base.height }]), { class: 'ed-btn gold' }),
             btn('🖍 내가 칠한 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height), { skipSplit: true }), { disabled: !strokes.length }),
-            (() => { const hl = hlFound(); return btn(`🟨 사진 속 형광 읽기${hl.length ? ` (${hl.length}곳)` : ''}`, () => extract(hl, { skipSplit: true }), { disabled: !hl.length }); })()));
+            (() => { const hl = hlFound(); return btn(`🟨 사진 속 형광 읽기${hl.length ? ` (${hl.length}곳)` : ''}`, () => extract(hl, { skipSplit: true, isolate: true }), { disabled: !hl.length }); })()));
       }
     }
 
@@ -293,7 +294,7 @@ export async function openEditor(item, ctx) {
       ctx.toast('잘랐어요. 저장을 눌러야 보관돼요');
     }
 
-    async function extract(regions, { skipSplit = false } = {}) {
+    async function extract(regions, { skipSplit = false, isolate = false } = {}) {
       if (busy || !regions.length) return;
       busy = true; refresh();
       let stop = false;
@@ -308,7 +309,9 @@ export async function openEditor(item, ctx) {
           // 형광펜이 입혀지지 않은 원래 화면에서 읽는다
           // 기울어진 글줄 끝이 영역 가장자리에서 잘리지 않도록 사방으로 조금 넉넉하게 잡는다
           const rg = padRegion(regions[i], plainBase(), regions.length === 1 && regions[0].w >= plainBase().width * 0.98 && regions[0].h >= plainBase().height * 0.98 ? 0 : 0.07);
-          const c = whitenHighlights(cropCanvas(plainBase(), rg, 1400)); // 사진 속 형광 띠는 지우고 글자만 읽는다
+          const crop = cropCanvas(plainBase(), rg, 1400);
+          // 사진 속 형광 읽기: 형광 친 글만 남기고(칠하지 않은 이웃 글은 지움) 띠는 지운다. 그 밖에는 띠만 지우고 읽는다
+          const c = isolate && hlBg() ? isolateHighlighted(crop, hlBg()) : whitenHighlights(crop);
           const r = await readTextBlockQ(scaleCanvas(c, MAX_SIDE), { shouldStop: () => stop, onStep: (label) => { note.textContent = `${head}${label === '기본' ? '글자를 읽는 중…' : `잘 안 읽혀서 다시 시도 중… (${label})`}`; } });
           if (r.text.trim()) out.push(r.text);
           lastLines = r.lines;

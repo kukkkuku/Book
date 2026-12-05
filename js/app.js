@@ -13,6 +13,7 @@ import { exportBookPdf, DEFAULT_COLOR } from './export.js';
 import { openEditor } from './editor.js';
 import { THEMES, THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
+import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
 import { renderCardNews, CARD_THEMES, CARD_COLORS, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD } from './cardnews.js';
 
 const S = {
@@ -746,8 +747,9 @@ async function openMenu() {
       tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
       tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
     el('h3', { class: 'menu-h', text: '내보내기 · 정리' }),
-    el('div', { class: 'tiles c2' },
+    el('div', { class: 'tiles' },
       tile('📄', 'PDF로 저장', () => exportSheet(b.id)),
+      tile('📸', '인스타 보내기', () => instaSheet(b.id)),
       tile('🗑️', '책 삭제', () => deleteBook(), { danger: true })),
   ]);
 }
@@ -765,6 +767,7 @@ async function toggleImageMenu() {
     ...(EDITABLE.includes(it.kind) ? [item('✂️', '사진 편집', '자르기 · 형광펜 · 문장 추출', () => editCurrent())] : []),
     item('⬇️', 'PNG로 저장', '파일로 내려받아요', () => downloadItem(it)),
     item('📤', '사진 앱에 저장 · 공유', 'iPhone에서는 ‘이미지 저장’을 고르세요', () => shareItem(it)),
+    item('📸', '인스타로 보내기', '이 이미지를 스토리·피드로', () => instaSheet(S.book.id, { only: [it.id] })),
     ...(trashN ? [item('♻️', `삭제한 사진 (${trashN})`, '지운 이미지를 되돌려요', () => trashSheet(S.book.id))] : []),
     el('hr'),
     item('🗑️', '이 이미지 삭제', '지워도 보관함에서 되돌릴 수 있어요', () => deleteCurrent(), true));
@@ -1186,6 +1189,106 @@ async function excerptsSheet(bookId) {
     ...rows,
     el('div', { class: 'row', style: 'margin-top:12px' },
       el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } })),
+  ]);
+}
+
+// ───────────────────────── 인스타그램으로 보내기 (스토리·릴스·피드) ─────────────────────────
+async function instaSheet(bookId, { only = null } = {}) {
+  const book = await DB.getBook(bookId);
+  if (!book) return;
+  const all = (await DB.listItems(bookId)).filter((x) => x.blob instanceof Blob && x.blob.size);
+  if (!all.length) return toast('보낼 이미지가 없어요');
+  let handle = '', fmt = 'story';
+  try { handle = (await DB.getMeta('igHandle', '')) || ''; fmt = (await DB.getMeta('igFormat', 'story')) || 'story'; } catch (e) { /* 기본값 */ }
+  if (!IG_FORMATS.some((f) => f.id === fmt)) fmt = 'story';
+  const cards = all.filter((x) => x.kind === 'card');
+  const sel = new Set(only || (cards.length ? cards : all.filter((x) => x.kind !== 'analysis')).map((x) => x.id));
+  const urls = [];
+  const grid = el('div', { class: 'ig-grid' });
+  const count = el('p', { class: 'hint', style: 'margin:8px 0' });
+  const fmtRow = el('div', { class: 'card-chips' });
+  const drawGrid = () => {
+    urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+    grid.replaceChildren(...all.map((it, i) => {
+      const u = URL.createObjectURL(it.thumb instanceof Blob && it.thumb.size ? it.thumb : it.blob); urls.push(u);
+      const on = sel.has(it.id);
+      return el('button', { class: 'ig-tile' + (on ? ' on' : ''), 'data-id': it.id, 'aria-pressed': String(on), onclick: () => { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); drawGrid(); } },
+        el('img', { src: u, alt: '' }), el('span', { class: 'ig-n', text: on ? String([...all.filter((x) => sel.has(x.id))].findIndex((x) => x.id === it.id) + 1) : '' }), el('small', { text: itemLabel(it) }));
+    }));
+    count.textContent = `${sel.size}장 선택 · 선택한 순서(책에 보관된 순서)대로 올라가요`;
+  };
+  const drawFmt = () => fmtRow.replaceChildren(...IG_FORMATS.map((f) => el('button', { class: 'chip' + (f.id === fmt ? ' on' : ''), 'data-fmt': f.id, onclick: () => { fmt = f.id; drawFmt(); } }, `${f.name} `, el('small', { text: f.sub }))));
+  drawGrid(); drawFmt();
+  const idIn = el('input', { type: 'text', class: 'card-source', value: handle, placeholder: '인스타그램 아이디 (예: reading_atlas)', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': '인스타그램 아이디' });
+  const mark = el('input', { type: 'checkbox', id: 'igMark', checked: true });
+  const status = el('p', { class: 'hint', style: 'margin:10px 0 0', 'aria-live': 'polite' });
+  let stop = false, building = false;
+  const make = async () => {
+    if (building) return;
+    const chosen = all.filter((x) => sel.has(x.id));
+    if (!chosen.length) return toast('보낼 이미지를 골라 주세요');
+    building = true; stop = false;
+    const h = cleanHandle(idIn.value);
+    try { await DB.setMeta('igHandle', h); await DB.setMeta('igFormat', fmt); } catch (e) { /* 무시 */ }
+    const f = IG_FORMATS.find((x) => x.id === fmt);
+    makeBtn.disabled = true; makeBtn.textContent = '만드는 중…';
+    const files = []; let canvases = [];
+    try {
+      for (let i = 0; i < chosen.length; i++) {
+        status.textContent = `이미지 ${i + 1} / ${chosen.length} 만드는 중…`;
+        const c = await renderSlide(chosen[i].blob, { w: f.w, h: f.h, handle: mark.checked ? h : '', mode: fmt });
+        if (fmt === 'reel') canvases.push(c);
+        else files.push(await slideFile(c, `${safeFileName(book.title || 'book')}-${f.name}-${String(i + 1).padStart(2, '0')}.jpg`));
+      }
+      if (fmt === 'reel') {
+        const per = window.__igPerSlide || 3000;
+        status.textContent = `영상을 녹화하는 중… (약 ${Math.ceil((canvases.length * per) / 1000)}초 · 이 화면을 켜 두세요)`;
+        const stopBtn = el('button', { class: 'btn sub', text: '중단', onclick: () => { stop = true; } });
+        status.append(' ', stopBtn);
+        const r = await buildReel(canvases, { perSlide: per, shouldStop: () => stop, onProgress: (p) => { status.firstChild.textContent = `영상을 녹화하는 중… ${Math.round(p * 100)}% (이 화면을 켜 두세요) `; } });
+        files.push(new File([r.blob], `${safeFileName(book.title || 'book')}-릴스.${r.ext}`, { type: r.mime }));
+      }
+      if (stop) { building = false; makeBtn.disabled = false; makeBtn.textContent = '다시 만들기'; status.textContent = '중단했어요'; return; }
+      window.__igResult = { fmt, files: files.map((x) => ({ name: x.name, type: x.type, size: x.size })), handle: h };
+      instaReady(book, files, f, h, () => instaSheet(bookId, { only }));
+    } catch (e) {
+      building = false; makeBtn.disabled = false; makeBtn.textContent = '만들기';
+      status.textContent = '만들지 못했어요: ' + (e.message || e);
+    }
+  };
+  const makeBtn = el('button', { class: 'btn accent', id: 'igMake', text: '만들기', onclick: make });
+  openSheet([
+    el('h2', { text: '인스타그램으로 보내기' }),
+    el('p', { class: 'hint', text: '묶음으로 보낼 이미지를 고르세요. 만들고 나면 공유 창에서 Instagram을 고르면 스토리·릴스·피드로 올릴 수 있어요.' }),
+    grid, count,
+    el('div', { class: 'row', style: 'margin:0 0 6px' },
+      el('button', { class: 'btn sub', text: '전체 선택', onclick: () => { all.forEach((x) => sel.add(x.id)); drawGrid(); } }),
+      el('button', { class: 'btn sub', text: '선택 해제', onclick: () => { sel.clear(); drawGrid(); } })),
+    el('h3', { class: 'menu-h', text: '올릴 곳' }), fmtRow,
+    el('h3', { class: 'menu-h', text: '내 인스타그램 아이디 (선택)' }), idIn,
+    el('label', { class: 'ig-check', for: 'igMark' }, mark, ' 이미지 아래쪽에 @아이디 넣기'),
+    el('div', { class: 'row', style: 'margin-top:14px' }, makeBtn), status,
+  ]);
+}
+// 다 만든 뒤: 공유 버튼은 사용자가 누른 직후에 공유 창을 열어야 해서(아이폰 규칙) 한 단계 더 둔다
+function instaReady(book, files, f, handle, back) {
+  const isVideo = files[0] && files[0].type.startsWith('video/');
+  const prevUrl = URL.createObjectURL(files[0]); libUrls.push(prevUrl);
+  const media = isVideo ? el('video', { src: prevUrl, class: 'ig-prev', controls: true, playsinline: true, muted: true, loop: true }) : el('img', { src: prevUrl, class: 'ig-prev', alt: '' });
+  openSheet([
+    el('h2', { text: '보낼 준비가 됐어요' }),
+    el('p', { class: 'hint', text: isVideo ? `릴스 영상 1개 (${(files[0].size / 1048576).toFixed(1)}MB)` : `${f.name} 이미지 ${files.length}장 (${f.w}×${f.h})` }),
+    el('div', { class: 'ig-prev-wrap' }, media),
+    el('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' },
+      el('button', { class: 'btn accent', id: 'igShare', text: '📤 공유 창 열기 (Instagram 선택)', onclick: async () => {
+        try {
+          const r = await shareFiles(files, { title: book.title || '' });
+          toast(r === 'shared' ? '공유 창을 닫았어요' : '파일로 내려받았어요. 인스타그램에서 사진·영상을 골라 올려 주세요');
+        } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
+      } }),
+      el('a', { class: 'btn', id: 'igOpen', href: handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/', target: '_blank', rel: 'noopener', text: '📸 인스타그램 열기' }),
+      el('button', { class: 'btn sub', text: '다시 고르기', onclick: back })),
+    el('p', { class: 'hint', style: 'margin-top:10px', text: '공유 창에서 Instagram → 스토리 / 릴스 / 피드를 고르면 돼요. 인스타그램 앱이 공유 창에 안 보이면 ‘더 보기’에서 켜 주세요.' }),
   ]);
 }
 

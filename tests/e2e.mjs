@@ -750,6 +750,53 @@ ok('형광 친 부분만 읽고(첫 줄 등 칠하지 않은 줄은 빼고) 화�
 await shot('38-highlight-read');
 await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
 
+// ── 인스타그램으로 보내기: 카드뉴스 묶음 → 스토리 이미지 / 릴스 영상 / 피드 이미지 ──
+await page.click('#btnMenu'); await page.click('#sheet >> text=인스타 보내기');
+await page.waitForSelector('#sheet .ig-tile');
+const igInfo = await page.evaluate(() => ({ tiles: document.querySelectorAll('#sheet .ig-tile').length, on: document.querySelectorAll('#sheet .ig-tile.on').length, cards: window.__atlas.S.items.filter((i) => i.kind === 'card').length, fmts: [...document.querySelectorAll('#sheet [data-fmt]')].map((b) => b.dataset.fmt) }));
+ok('인스타 보내기: 이미지 묶음을 고르는 화면(카드뉴스가 먼저 골라져 있다)', igInfo.tiles >= igInfo.cards && igInfo.on === igInfo.cards && igInfo.cards >= 2 && igInfo.fmts.join() === 'story,reel,feed', JSON.stringify(igInfo));
+await page.fill('#sheet input.card-source', '@reading_atlas');
+await page.click('#sheet [data-fmt="story"]'); await page.click('#igMake');
+await page.waitForSelector('#igShare', { timeout: 120000 });
+const igStory = await page.evaluate(async () => { const r = window.__igResult; const out = []; return { r }; });
+ok('스토리: 선택한 카드마다 이미지 한 장씩, 아이디가 저장된다', igStory.r.fmt === 'story' && igStory.r.files.length >= 2 && igStory.r.files.every((f) => f.type === 'image/jpeg' && f.size > 20000 && /스토리-\d\d\.jpg$/.test(f.name)) && igStory.r.handle === 'reading_atlas', JSON.stringify(igStory.r).slice(0, 200));
+const [igDl] = await Promise.all([page.waitForEvent('download'), page.click('#igShare')]);
+const igDlSize = fs.statSync(await igDl.path()).size;
+ok('공유 창을 쓸 수 없는 환경에서는 이미지 파일로 내려받는다', igDlSize > 20000, `${igDl.suggestedFilename()} ${igDlSize}B`);
+// 만든 스토리 이미지는 9:16(1080×1920)이다
+const igDims = await page.evaluate(async () => { const img = document.querySelector('#sheet img.ig-prev'); return { w: img.naturalWidth, h: img.naturalHeight }; });
+ok('스토리 이미지는 1080×1920 (9:16)', igDims.w === 1080 && igDims.h === 1920, JSON.stringify(igDims));
+await shot('39-insta-ready');
+await page.click('#sheet >> text=다시 고르기'); await page.waitForSelector('#sheet .ig-tile');
+// 릴스(영상): 시험에서는 장당 0.6초로 짧게 녹화
+await page.evaluate(() => { window.__igPerSlide = 600; });
+await page.click('#sheet [data-fmt="reel"]'); await page.click('#igMake');
+await page.waitForSelector('#igShare', { timeout: 120000 });
+const igReel = await page.evaluate(() => window.__igResult);
+ok('릴스: 선택한 카드로 영상 파일 1개를 만든다', igReel.fmt === 'reel' && igReel.files.length === 1 && /^video\//.test(igReel.files[0].type) && igReel.files[0].size > 3000, JSON.stringify(igReel.files));
+await page.click('#sheetClose'); await page.waitForFunction(() => document.querySelector('#sheet').hidden);
+// 이미지 한 장 메뉴에서도 바로 보낼 수 있다(그 이미지만 골라진 채로)
+await page.click('#dlBtn'); await page.click('#imageMenu >> text=인스타로 보내기');
+await page.waitForSelector('#sheet .ig-tile');
+const igOne = await page.evaluate(() => ({ on: document.querySelectorAll('#sheet .ig-tile.on').length, saved: null }));
+ok('이미지 위 ⋯ 메뉴의 ‘인스타로 보내기’는 그 이미지 한 장만 골라서 연다', igOne.on === 1, JSON.stringify(igOne));
+await page.click('#sheetClose'); await page.waitForFunction(() => document.querySelector('#sheet').hidden);
+
+// ── 아주 연한 형광(흰 바탕의 연노랑): 칠한 줄만 읽고, 줄 중간에서 시작·끝나는 형광도 그 범위만 읽는다 ──
+await page.setInputFiles('#inAdd', fx('ebookPale.jpg'));
+await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'photo' && it.meta && it.meta.name === 'ebookPale.jpg'; }, null, { timeout: 30000 });
+await page.waitForSelector('#editBtn:not([hidden])');
+await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
+await page.click('#editor .ed-tab[data-tool="text"]');
+await page.waitForFunction(() => [...document.querySelectorAll('#editor .ed-btn')].some((b) => /사진 속 형광 읽기 \(1곳\)/.test(b.textContent) && !b.disabled), null, { timeout: 15000 });
+ok('연한 연노랑 형광도 찾아서 ‘사진 속 형광 읽기’ 버튼이 켜진다', true);
+await page.click('#editor .ed-btn >> text=사진 속 형광 읽기');
+await page.waitForSelector('#editor textarea.ed-text', { timeout: 120000 });
+const paleText = await page.inputValue('#editor textarea.ed-text');
+ok('형광 친 글만 읽는다: 칠하지 않은 앞뒤 줄과 줄 앞 ‘만,’·줄 뒤 ‘그것은 당’은 빠진다', /왼쪽/.test(paleText) && /따뜻하고/.test(paleText) && /알게/.test(paleText) && !/상황을|동석한|그것은|하게 된다면/.test(paleText), paleText.replace(/\n/g, ' / ').slice(0, 120));
+await shot('40-pale-highlight');
+await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
+
 // ── 색 테마: 표지·서재 카드·카드뉴스가 같은 색 묶음을 쓴다 ──
 const pxOf = (sel) => page.evaluate((q) => { const c = document.querySelector(q); const d = c.getContext('2d').getImageData(4, 4, 1, 1).data; return [d[0], d[1], d[2]]; }, sel);
 await page.click('#btnMenu'); await page.click('#sheet >> text=표지 색상');
@@ -823,7 +870,7 @@ await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { s
 // ── 메뉴 정리: 책 메뉴는 묶음별 타일, 이미지 한 장의 일은 이미지 위 ⋯ ──
 await page.click('#btnMenu'); await page.waitForSelector('#sheet .tile');
 const menuInfo = await page.evaluate(() => { const sh = document.querySelector('#sheet'); return { tiles: sh.querySelectorAll('.tile').length, heads: [...sh.querySelectorAll('.menu-h')].map((h) => h.textContent), scroll: sh.scrollHeight - sh.clientHeight, text: sh.innerText }; });
-ok('책 메뉴는 3묶음 타일로 한 화면에 들어온다', menuInfo.tiles === 9 && menuInfo.heads.length === 3 && menuInfo.scroll <= 2, JSON.stringify({ t: menuInfo.tiles, h: menuInfo.heads, s: menuInfo.scroll }));
+ok('책 메뉴는 3묶음 타일(10개)로 한 화면에 들어온다', menuInfo.tiles === 10 && menuInfo.heads.length === 3 && menuInfo.scroll <= 2, JSON.stringify({ t: menuInfo.tiles, h: menuInfo.heads, s: menuInfo.scroll }));
 ok('책 메뉴에 이미지 한 장에 대한 항목(삭제·PNG·편집)이 없다', !/이미지 삭제|PNG|사진 편집|공유/.test(menuInfo.text));
 await page.waitForTimeout(400);
 await shot('30-book-menu');
