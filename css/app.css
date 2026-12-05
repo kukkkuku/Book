@@ -179,7 +179,6 @@ body.busy .act, body.busy .fab-btn, body.busy .btn-main { pointer-events: none; 
 #zoomImg { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; will-change: transform; }
 #zoomBar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 6px; }
 #zoomBar button { min-width: 52px; height: 46px; border-radius: 23px; background: rgba(255,255,255,.14); color: #fff; font-size: 22px; font-weight: 700; padding: 0 12px; }
-#zoomBar #zReset { font-size: 14px; }
 
 #toast { position: fixed; left: 50%; bottom: calc(150px + var(--sab)); transform: translateX(-50%); z-index: 80; background: rgba(32,28,22,.92); color: #fff; padding: 11px 16px; border-radius: 16px; font-size: 14px; max-width: 86vw; text-align: center; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
@@ -276,11 +275,6 @@ body.busy .act, body.busy .fab-btn, body.busy .btn-main { pointer-events: none; 
 
 /* ───────── 확대 보기와 책 화면을 한 화면으로: 이미지는 transform 으로 확대·이동 ───────── */
 #bookView #stageImg { position: absolute; left: 0; top: 0; width: auto; height: auto; max-width: none; object-fit: fill; transform-origin: 0 0; will-change: transform; user-select: none; -webkit-user-drag: none; }
-#zoomCtl { position: absolute; right: 10px; top: 10px; z-index: 3; display: flex; gap: 6px; }
-#zoomCtl[hidden] { display: none; }
-#zoomCtl button { min-width: 44px; height: 40px; padding: 0 12px; border-radius: 20px; background: rgba(20,20,18,.78); color: #ebe7da; box-shadow: inset 0 0 0 1.5px #4a4b44; font-size: 18px; font-weight: 800; }
-#zoomCtl button#zReset { font-size: 13px; }
-#zoomCtl button:active { background: rgba(60,60,52,.9); }
 
 /* 비어 있는 영역도 책 추가 버튼 */
 button.empty-card { display: block; width: 100%; font: inherit; color: var(--ink2); }

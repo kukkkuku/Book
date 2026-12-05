@@ -146,14 +146,14 @@ function renderStage() {
   broken.hidden = true;
   img.onerror = null;
   if (S.preview) {
-    img.hidden = false; empty.hidden = true; pager.hidden = true; $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
+    img.hidden = false; empty.hidden = true; pager.hidden = true; $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
     img.onload = zFit; img.src = S.preview.url; $('#rowNew').hidden = !!S.book;
     return updateFab();
   }
   const it = currentItem();
   if (!S.book || !it) {
     img.hidden = true; img.removeAttribute('src'); empty.hidden = !!S.book; pager.hidden = true; $('#rowNew').hidden = !!S.book;
-    $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
+    $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
     return updateFab();
   }
   empty.hidden = true;
@@ -167,7 +167,7 @@ function renderStage() {
       el('button', { onclick: () => $('#inReplace').click(), text: '원본 사진 다시 넣기' }),
       ...(it.kind === 'analysis' ? [el('button', { class: 'btn sub', onclick: () => regenerateAnalysis(it), text: '분석 다시 만들기' })] : []),
     );
-    $('#zoomCtl').hidden = true; $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
+    $('#dlBtn').hidden = true; $('#editBtn').hidden = true;
   };
   if (!url) { showBroken(); } else {
     img.hidden = false;
@@ -175,7 +175,7 @@ function renderStage() {
     img.onload = () => { broken.hidden = true; img.hidden = false; zFit(); };
     img.src = url;
     img.alt = `${S.book.title} ${itemLabel(it)}`;
-    $('#zoomCtl').hidden = false; $('#dlBtn').hidden = false; $('#editBtn').hidden = !EDITABLE.includes(it.kind);
+    $('#dlBtn').hidden = false; $('#editBtn').hidden = !EDITABLE.includes(it.kind);
   }
   pager.hidden = S.items.length <= 0;
   $('#pagerText').textContent = `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}`;
@@ -1537,10 +1537,6 @@ function bindStage() {
   };
   st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
   st.addEventListener('wheel', (e) => { if ($('#stageImg').hidden) return; e.preventDefault(); const r = st.getBoundingClientRect(); zZoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-  const mid = () => { const { cw, ch } = zArea(); return [cw / 2, ch / 2]; };
-  $('#zIn').onclick = () => zZoomAt(1.5, ...mid());
-  $('#zOut').onclick = () => zZoomAt(1 / 1.5, ...mid());
-  $('#zReset').onclick = zFit;
   $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
   $('#dlBtn').onclick = () => toggleImageMenu();
   $('#editBtn').onclick = () => editCurrent();

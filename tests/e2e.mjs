@@ -394,12 +394,15 @@ await page.waitForFunction(() => document.querySelector('#stageImg').naturalWidt
 const s0 = await tr();
 const fit0 = await page.evaluate(() => { const i = document.querySelector('#stageImg').getBoundingClientRect(), f = document.querySelector('#stageFrame').getBoundingClientRect(); return { w: Math.round(i.width), fw: Math.round(f.width), inside: i.left >= f.left - 1 && i.right <= f.right + 1 && i.bottom <= f.bottom + 1 }; });
 ok('책 화면에서 이미지가 카드 폭에 맞춰 잘리지 않고 크게 보인다', fit0.inside && fit0.w >= fit0.fw * 0.9, JSON.stringify(fit0));
-await page.click('#zIn'); await page.click('#zIn');
+const zb = await page.locator('#stageFrame').boundingBox();
+await page.mouse.move(zb.x + zb.width / 2, zb.y + zb.height / 2); await page.mouse.wheel(0, -300); await page.mouse.wheel(0, -300);
+await page.waitForTimeout(150);
 const s1 = await tr();
-ok('책 화면에서 바로 확대할 수 있다(＋ 버튼)', s0 !== s1 && /scale\(/.test(s1), `${s0} → ${s1}`);
+ok('책 화면에서 바로 확대할 수 있다(손가락 벌리기·마우스 휠)', s0 !== s1 && /scale\(/.test(s1), `${s0} → ${s1}`);
 await shot('16-zoom-inline');
-await page.click('#zReset');
-ok('맞춤 버튼으로 원래 크기로 돌아온다', (await tr()) === s0, await tr());
+await page.mouse.dblclick(zb.x + zb.width / 2, zb.y + zb.height / 2);
+ok('확대한 상태에서 두 번 탭하면 원래 크기로 돌아온다', (await tr()) === s0, await tr());
+ok('확대·축소 버튼(＋ − 맞춤)은 없다(손으로 확대)', (await page.locator('#zoomCtl, #zIn, #zOut, #zReset').count()) === 0);
 // 두 번 탭으로 확대, 확대한 상태에서 끌면 이동, 맞춤 상태에서 밀면 다음 장
 const box = await page.locator('#stageFrame').boundingBox();
 await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
@@ -407,7 +410,7 @@ const sz = await tr();
 await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.45, { steps: 5 }); await page.mouse.up();
 const sp = await tr();
 ok('두 번 탭으로 확대되고, 확대한 상태에서 끌면 이동한다(장이 넘어가지 않음)', sz !== s0 && sp !== sz && (await page.evaluate(() => window.__atlas.S.idx)) === afterReload.order.length - 1, `${sz} → ${sp}`);
-await page.click('#zReset');
+await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
 // 책 화면에서 사진 추가하면 방금 추가한 사진이 바로 그 자리에 보인다
 const nBefore = await page.evaluate(() => window.__atlas.S.items.length);
 await page.setInputFiles('#inAdd', fx('barTilt.jpg'));
