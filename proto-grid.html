@@ -116,6 +116,7 @@ body { display: flex; flex-direction: column; }
     <div class="cnt" id="aCnt"></div>
     <div class="row">
       <button data-a="insta"><span>📸</span>인스타</button>
+      <button data-a="share"><span>💬</span>공유</button>
       <button data-a="pdf"><span>📄</span>PDF</button>
       <button data-a="save"><span>⤓</span>사진 앱</button>
       <button data-a="del" class="danger"><span>🗑</span>삭제</button>
@@ -325,6 +326,16 @@ document.querySelectorAll('.abar [data-a]').forEach((b) => b.addEventListener('c
     sheet(el('h2', {}, 'PDF로 저장'), stripOf(arr),
       radio([['info', '책 정보 정리 + 선택한 이미지', '책 소개·목차·내 메모·발췌 정리 쪽이 앞에 붙어요'], ['only', '선택한 이미지만', '고른 장만 한 파일로 묶어요']], mode, (k) => { mode = k; upd(); }), sum,
       el('button', { class: 'go', onclick: () => { close(); toast(`(시안) PDF ${mode === 'info' ? arr.length + 2 : arr.length}쪽을 만들고 있어요`); } }, 'PDF 만들기'));
+    upd();
+  }
+  if (a === 'share') {
+    let kind = 'img';
+    const sum = el('p', { class: 'hint' }, '');
+    const upd = () => { sum.textContent = kind === 'img' ? `이미지 ${arr.length}장을 한 번에 보내요` : `PDF 한 파일(이미지 ${arr.length}장)을 보내요`; };
+    sheet(el('h2', {}, '다른 앱으로 공유'), stripOf(arr),
+      radio([['img', '이미지 그대로', '카카오톡·메시지·메일 등에 사진으로 보내요'], ['pdf', 'PDF 한 파일로', '여러 장을 파일 하나로 묶어 보내요']], kind, (k) => { kind = k; upd(); }), sum,
+      el('p', { class: 'hint' }, '공유 창이 열리면 카카오톡, 메시지, 에어드롭, 메일 등 원하는 앱을 고르세요.'),
+      el('button', { class: 'go', onclick: () => { close(); toast(`(시안) ${kind === 'img' ? '이미지 ' + arr.length + '장' : 'PDF 한 파일'}로 공유 창을 열어요`); } }, '공유 창 열기'));
     upd();
   }
   if (a === 'save') {
