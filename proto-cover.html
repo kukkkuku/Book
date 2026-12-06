@@ -42,7 +42,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 .tabs { display: flex; justify-content: center; gap: 6px; }
 .tab { width: 64px; height: 44px; border: 0; border-radius: 14px; background: none; display: grid; place-items: center; color: var(--ed-mut); cursor: pointer; }
 .tab[aria-selected=true] { background: var(--ed-sel); color: #fff; }
-.pn { margin: 0 -8px; padding: 0 8px; min-height: 0; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; }
+.pn { margin: -6px -8px 0; padding: 6px 8px 0; min-height: 0; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; }
 
 /* 공통 조각 */
 .pn > * { flex-shrink: 0; }
@@ -83,9 +83,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 /* 컬러 탭 */
 .pill { display: flex; align-items: center; gap: 12px; background: var(--ed-tile); border-radius: 999px; padding: 8px 14px; flex: none; align-self: center; }
 .pill .dot { width: 26px; height: 26px; }
-.swgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 40px); grid-auto-columns: 40px; gap: 10px 12px; overflow-x: auto; scrollbar-width: none; padding: 9px; margin: -9px; }
-.swgrid::-webkit-scrollbar { display: none; }
-.sw { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 2px solid rgba(0,0,0,.1); padding: 0; cursor: pointer; }
+.swgrid { display: flex; justify-content: space-between; gap: 4px; padding: 9px; margin: -9px; }
+.sw { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(0,0,0,.1); padding: 0; cursor: pointer; }
 .sw[aria-pressed=true] { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px var(--ed-sel); }
 .shape { flex: none; width: 64px; height: 84px; border: 2px solid transparent; border-radius: 12px; padding: 0; overflow: hidden; background: var(--ed-tile); cursor: pointer; }
 .shape[aria-pressed=true] { border-color: var(--ed-sel); }
@@ -320,11 +319,11 @@ function buildText() {
   pn.append(r1, r2, fonts, r3, ink);
 }
 
-/* 컬러·배경: 색은 한 번에 다 보이게(계열 단계 없음), 배경은 한 줄 */
-const ALL_IDS = FAMS.flatMap(([, ids]) => ids);
+/* 컬러·배경: 추천 색 7가지 + 직접 고르기, 배경은 한 줄 */
+const ALL_IDS = ['forest', 'ocean', 'slate', 'wine', 'amber', 'plum', 'mono']; // 추천 색은 7가지만, 나머지는 직접 고르기
 function buildColor() {
   const s = S();
-  const sws = h(`<div class="swgrid" role="group" aria-label="색">${ALL_IDS.map((id) => { const t = T[id]; return `<button class="sw" type="button" data-tid="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}" style="background:linear-gradient(135deg,${t.c1},${t.c2})"></button>`; }).join('')}<label class="sw dot pick" aria-label="직접 고르기"><input type="color" value="${hex(s.color) ? s.color : '#2d4a5b'}"></label></div>`);
+  const sws = h(`<div class="swgrid" role="group" aria-label="색">${ALL_IDS.map((id) => { const t = T[id]; return `<button class="sw" type="button" data-tid="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}" style="background:linear-gradient(135deg,${t.c1},${t.c2})"></button>`; }).join('')}<label class="sw dot pick" style="width:38px;height:38px" aria-label="직접 고르기"><input type="color" value="${hex(s.color) ? s.color : '#2d4a5b'}"></label></div>`);
   sws.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tid]'); if (!b) return;
     const t = T[b.dataset.tid]; Object.assign(s, { color: t.c1, color2: t.c2, accent: t.accent, tid: t.id }); st.usePhoto = false;
@@ -334,8 +333,7 @@ function buildColor() {
   const shapes = h(`<div class="sc" id="shapes" role="group" aria-label="배경">${SHAPES.map((id) => `<button class="shape" type="button" data-theme="${id}" aria-label="${NAME[id]}" aria-pressed="${!st.usePhoto && s.theme === id}"><canvas width="128" height="168"></canvas></button>`).join('')}</div>`);
   shapes.addEventListener('click', (e) => { const b = e.target.closest('[data-theme]'); if (!b) return; s.theme = b.dataset.theme; st.usePhoto = false; shapes.querySelectorAll('.shape').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
   pn.append(sws, shapes);
-  requestAnimationFrame(() => { const on = sws.querySelector('[aria-pressed=true]'); if (on) sws.scrollLeft = Math.max(0, on.offsetLeft - 60); });
-  paintShapes();
+    paintShapes();
 }
 async function paintShapes() {
   const my = ++shapeSeq, s = S();
