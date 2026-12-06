@@ -14,7 +14,7 @@ const h = (html) => { const d = document.createElement('div'); d.innerHTML = htm
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => Math.round(v * 100) + '%';
 
-// opts: { book, text, source, style, bgBlob, bookPhotos:[{id, blob, thumb}], editing, toast, hint, onExcerpt(text, source) }
+// opts: { book, text, source, style, bgBlob, bookPhotos:[{id, blob, thumb}], editing, toast, onExcerpt(text, source) }
 // 돌려주는 값: null(그냥 닫음) | { action:'new'|'update', canvas, text, source, style, bgBlob }
 export function openCardEditor(opts) {
   const { book, bookPhotos = [], editing = false, toast = () => {} } = opts;
@@ -37,7 +37,6 @@ export function openCardEditor(opts) {
     const root = h(`<div id="cardEditor" role="dialog" aria-label="카드뉴스 ${editing ? '편집' : '만들기'}">
       <div class="ce-top"><button class="ce-x" type="button" aria-label="닫기">✕</button><b>${editing ? '카드 편집' : '카드뉴스 만들기'}</b><span class="ce-save"></span></div>
       ${editing ? '<p class="ce-edit-note">저장된 카드를 불러왔어요. 고친 뒤 ‘이 카드 바꾸기’ 또는 ‘새 카드로’ 중에서 저장해요.</p>' : ''}
-      ${opts.hint ? `<p class="ce-edit-note ce-hintnote" role="status">${esc(opts.hint)} <button type="button" class="ce-hx" aria-label="안내 닫기">✕</button></p>` : ''}
       <main class="ce-stage"></main>
       <section class="ce-dock">
         <div class="ce-tabs" role="tablist">
@@ -321,7 +320,6 @@ export function openCardEditor(opts) {
         try { st.img = await fileToCanvas(st.bgBlob, BG_MAX); } catch (e) { st.usePhoto = false; }
       }
       setTab('text'); draw();
-      if (opts.hint) { const hn = root.querySelector('.ce-hintnote'); if (hn) hn.addEventListener('click', () => { hn.hidden = true; }); }
     })();
     window.__cardEditor = { st, draw, setTab }; // 시험용
   });

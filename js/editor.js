@@ -336,10 +336,8 @@ export async function openEditor(item, ctx) {
     // 읽은 문장은 중간 화면 없이 바로 카드 편집기(미리보기 + 글 고치기)로 보낸다
     async function openCard(text, { low = false, source = '', auto = false } = {}) {
       panel.hidden = true;
-      const hint = low ? '글자가 잘 안 읽혔어요. 아래 ‘글’ 칸에서 고쳐 주세요. 글줄이 있는 부분만 영역으로 골라 다시 읽으면 더 정확해요.'
-        : auto ? '작은 글씨 줄을 화자·출처로 나눴어요. 잘못 나뉘었으면 ⇅ 버튼으로 바꾸거나 직접 고쳐 주세요.' : '';
       try {
-        const added = await ctx.onCard(text, source, { hint });
+        const added = await ctx.onCard(text, source);
         if (added && !dirty()) done(false); // 카드 페이지를 만들었으면 편집 화면을 닫고 그 페이지를 보여 준다 (편집한 내용이 남아 있으면 그대로 둔다)
       } catch (err) { ctx.toast('카드를 열지 못했어요: ' + (err.message || err)); }
     }
