@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>모아보기 시안</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+/* 시안 전용 스타일 (색은 앱과 같은 변수 사용) */
+body { display: flex; flex-direction: column; }
+.scr { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); padding: var(--sat) 0 0; }
+.scr[hidden] { display: none !important; }
+.bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 8px; min-height: 48px; }
+.bar b { flex: 1; text-align: center; font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib { border: 0; background: none; font-size: 22px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; }
+.tx { border: 0; background: none; font-size: 15px; font-weight: 800; color: var(--forest); padding: 8px 10px; }
+
+/* 책 화면(축소 모형) */
+.stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 6px 14px; }
+.stage canvas { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 8px 24px rgba(30,43,52,.25); background: #ddd; }
+.pager { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 10px 8px; }
+.pager button { border: 0; background: #ebe7dc; border-radius: 999px; height: 36px; min-width: 40px; font-size: 18px; }
+.pager .cnt { font-size: 13px; color: var(--ink2); min-width: 120px; text-align: center; }
+.pager .grid-btn { display: flex; align-items: center; gap: 5px; padding: 0 13px; background: var(--forest); color: #fff; font-size: 13.5px; font-weight: 800; box-shadow: 0 0 0 0 rgba(45,74,91,.5); animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(45,74,91,0); } 100% { box-shadow: 0 0 0 0 rgba(45,74,91,0); } }
+.dockmock { flex: none; display: flex; gap: 8px; padding: 8px 12px calc(10px + var(--sab)); border-top: 1px solid var(--line); background: var(--paper); color: var(--ink2); font-size: 12px; }
+.dockmock div { flex: 1; text-align: center; padding: 6px 0; border-radius: 10px; background: #f1eee4; }
+
+/* 모아보기 */
+.tabs { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 4px 12px 8px; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { flex: none; border: 0; background: none; font-size: 15px; font-weight: 700; color: var(--ink2); padding: 6px 12px; border-radius: 999px; }
+.tabs button em { font-style: normal; font-size: 11.5px; margin-left: 3px; opacity: .7; }
+.tabs button[aria-pressed=true] { background: var(--forest); color: #fff; }
+.gbody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 2px 120px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.t { position: relative; padding: 0; border: 0; background: #d9d4c4; aspect-ratio: 3 / 4; overflow: hidden; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.t canvas { width: 100%; height: 100%; display: block; }
+.t .kind { position: absolute; left: 5px; bottom: 5px; font-size: 11px; color: #fff; background: rgba(0,0,0,.42); border-radius: 999px; padding: 2px 7px; }
+.t .no { position: absolute; left: 6px; top: 6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.18); color: #fff; font-size: 12.5px; font-weight: 800; display: none; place-items: center; box-shadow: 0 0 4px rgba(0,0,0,.35); }
+.sel .t .no { display: grid; }
+.t.on .no { background: var(--forest); border-color: #fff; }
+.t.on::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--forest); pointer-events: none; }
+.sel .t:not(.on) canvas { opacity: .6; }
+.empty { padding: 40px 16px; text-align: center; color: var(--ink2); }
+
+.abar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(30,43,52,.1); padding: 6px 8px calc(8px + var(--sab)); transform: translateY(110%); transition: transform .18s; }
+.abar.on { transform: none; }
+.abar .cnt { text-align: center; font-size: 12.5px; color: var(--ink2); padding: 2px 0 4px; }
+.abar .row { display: flex; gap: 4px; }
+.abar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 12px; border-radius: 12px; color: var(--ink); }
+.abar button span { font-size: 21px; line-height: 1.1; }
+.abar button.danger { color: var(--danger); }
+.abar button:active { background: #ebe7dc; }
+
+.shbk { position: fixed; inset: 0; z-index: 60; background: rgba(20,28,34,.4); display: flex; align-items: flex-end; }
+.shc { width: 100%; max-height: 82vh; overflow-y: auto; background: var(--paper); border-radius: 18px 18px 0 0; padding: 12px 16px calc(16px + var(--sab)); display: flex; flex-direction: column; gap: 10px; }
+.shc h2 { margin: 0; font-size: 17px; }
+.shc .hint { margin: 0; font-size: 12.5px; color: var(--ink2); }
+.strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.strip canvas { flex: none; width: 54px; height: 72px; border-radius: 6px; object-fit: cover; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 7px 13px; font-size: 13.5px; }
+.chip[aria-pressed=true] { background: var(--forest); border-color: var(--forest); color: #fff; font-weight: 800; }
+.opt { text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: 11px 13px; display: flex; gap: 10px; align-items: flex-start; }
+.opt i { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #b9b3a2; margin-top: 1px; }
+.opt[aria-pressed=true] { border-color: var(--forest); }
+.opt[aria-pressed=true] i { border-color: var(--forest); background: radial-gradient(var(--forest) 45%, transparent 50%); }
+.opt b { display: block; font-size: 14.5px; }
+.opt small { color: var(--ink2); font-size: 12px; }
+.go { border: 0; background: var(--forest); color: #fff; font-weight: 800; font-size: 15px; border-radius: 14px; padding: 13px; }
+.go.danger { background: var(--danger); }
+.go.sub { background: #ebe7dc; color: var(--ink); }
+.pt { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 90; background: #1e2b34; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; max-width: 92vw; display: flex; gap: 12px; align-items: center; }
+.pt button { border: 0; background: none; color: #ffd98a; font-weight: 800; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<!-- 1) 책 화면 (지금 화면 + ▦ 모아보기 버튼만 추가) -->
+<section class="scr" id="scrBook">
+  <div class="bar"><button class="ib" aria-label="서재로">‹</button><b>사피엔스</b><button class="ib" aria-label="메뉴">≡</button></div>
+  <div class="stage"><canvas id="bookStage"></canvas></div>
+  <div class="pager">
+    <button id="bPrev" aria-label="이전">‹</button>
+    <button class="grid-btn" id="openGrid" aria-label="모아보기"><span>▦</span>모아보기</button>
+    <span class="cnt" id="bCnt"></span>
+    <button id="bNext" aria-label="다음">›</button>
+  </div>
+  <div class="dockmock"><div>책에 더하기</div><div>이 페이지 · 편집</div><div>저장·공유</div></div>
+</section>
+
+<!-- 2) 모아보기 -->
+<section class="scr" id="scrGrid" hidden>
+  <div class="bar"><button class="ib" id="gBack" aria-label="책 화면으로">‹</button><b id="gTitle">사피엔스</b><button class="tx" id="gSel">선택</button></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="gbody" id="gbody"><div class="grid" id="grid"></div></div>
+  <div class="abar" id="abar">
+    <div class="cnt" id="aCnt"></div>
+    <div class="row">
+      <button data-a="insta"><span>📸</span>인스타</button>
+      <button data-a="pdf"><span>📄</span>PDF</button>
+      <button data-a="save"><span>⤓</span>사진 앱</button>
+      <button data-a="del" class="danger"><span>🗑</span>삭제</button>
+    </div>
+  </div>
+</section>
+<div id="host"></div>
+
+<script type="module">
+import { renderCardNews } from './js/cardnews.js';
+
+const BOOK = { title: '사피엔스', authors: ['유발 하라리'] };
+const KIND = { cover: ['표지', '📕'], page: ['사진', '📄'], analysis: ['분석', '✦'], card: ['카드', '🖼'] };
+const $ = (s) => document.querySelector(s);
+const el = (t, a = {}, ...k) => { const n = document.createElement(t); for (const [x, v] of Object.entries(a)) { if (x === 'class') n.className = v; else if (x.startsWith('on')) n.addEventListener(x.slice(2), v); else if (v != null && v !== false) n.setAttribute(x, v === true ? '' : v); } for (const c of k.flat()) if (c != null) n.append(c.nodeType ? c : document.createTextNode(c)); return n; };
+
+// ── 시안용 샘플 이미지 ──
+const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const fontKR = '"Apple SD Gothic Neo","Noto Sans KR",sans-serif';
+function samplePage(seed) {
+  const c = cv(900, 1200), g = c.getContext('2d');
+  g.fillStyle = ['#efe9da', '#f3efe4', '#e8e1cf', '#f1ebdd', '#ece4d2'][seed % 5]; g.fillRect(0, 0, 900, 1200);
+  let s = seed * 9301 + 49297; const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  g.fillStyle = '#6c6759'; g.font = `700 34px ${fontKR}`; g.fillText(`${12 + seed * 7}   제${seed + 1}장`, 90, 100);
+  for (let y = 170; y < 1090; y += 52) { const w = 560 + r() * 160, x = 90; g.fillStyle = '#4d493e'; g.globalAlpha = 0.55; g.fillRect(x, y, w, 14); g.globalAlpha = 1; if (r() < 0.14) { g.fillStyle = 'rgba(255,226,90,.55)'; g.fillRect(x - 6, y - 10, w + 12, 34); } }
+  const gr = g.createRadialGradient(450, 600, 300, 450, 600, 900); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.22)'); g.fillStyle = gr; g.fillRect(0, 0, 900, 1200);
+  return c;
+}
+function sampleAnalysis(type) {
+  const c = cv(900, 1200), g = c.getContext('2d');
+  const pal = { themes: ['#fbf5e6', '#2d4a5b', '#e08a1e'], chapters: ['#f2f6f4', '#1f5c46', '#8a5a1f'], note: ['#fff8ef', '#6b2f3a', '#3b3a73'], mind: ['#f4f2fb', '#3b3a73', '#2f6f73'] }[type];
+  g.fillStyle = pal[0]; g.fillRect(0, 0, 900, 1200);
+  g.fillStyle = pal[1]; g.font = `800 56px ${fontKR}`; g.textAlign = 'center';
+  g.fillText({ themes: '핵심 주제', chapters: '장별 지도', note: '비주얼 노트', mind: '마인드맵' }[type], 450, 130);
+  g.textAlign = 'left';
+  if (type === 'themes') for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? pal[2] : pal[1]; g.globalAlpha = 0.92; g.beginPath(); g.roundRect(80, 210 + i * 220, 740, 180, 26); g.fill(); g.globalAlpha = 1; g.fillStyle = '#fff'; g.font = `700 40px ${fontKR}`; g.fillText(['인지 혁명', '농업 혁명', '인류의 통합', '과학 혁명'][i], 130, 290 + i * 220); g.globalAlpha = .7; g.fillRect(130, 320 + i * 220, 520, 12); g.globalAlpha = 1; }
+  if (type === 'chapters') for (let i = 0; i < 6; i++) { g.fillStyle = i % 2 ? pal[2] : pal[1]; g.beginPath(); g.roundRect(90, 210 + i * 150, 220 + (i * 97) % 480, 100, 18); g.fill(); g.fillStyle = pal[1]; g.font = `700 32px ${fontKR}`; g.fillText(`${i + 1}장`, 340 + (i * 97) % 480, 275 + i * 150); }
+  if (type === 'note') { g.lineWidth = 8; for (let i = 0; i < 5; i++) { g.strokeStyle = i % 2 ? pal[1] : pal[2]; g.beginPath(); g.arc(200 + (i % 3) * 250, 330 + Math.floor(i / 3) * 360, 110, 0, 7); g.stroke(); g.beginPath(); g.moveTo(200 + (i % 3) * 250, 440 + Math.floor(i / 3) * 360); g.lineTo(260 + (i % 3) * 230, 560 + Math.floor(i / 3) * 360); g.stroke(); } }
+  if (type === 'mind') { const pts = [[450, 560], [200, 300], [700, 300], [170, 820], [730, 820], [450, 1040]]; g.strokeStyle = pal[2]; g.lineWidth = 6; pts.slice(1).forEach((p) => { g.beginPath(); g.moveTo(450, 560); g.lineTo(p[0], p[1]); g.stroke(); }); pts.forEach((p, i) => { g.fillStyle = i ? pal[2] : pal[1]; g.beginPath(); g.arc(p[0], p[1], i ? 80 : 120, 0, 7); g.fill(); }); }
+  return c;
+}
+function sampleCover() {
+  const c = cv(900, 1200), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 900, 1200); gr.addColorStop(0, '#2f6f73'); gr.addColorStop(1, '#10282b'); g.fillStyle = gr; g.fillRect(0, 0, 900, 1200);
+  g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 3; g.strokeRect(40, 40, 820, 1120);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `800 110px ${fontKR}`; g.fillText('사피엔스', 450, 520); g.font = `500 40px ${fontKR}`; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText('유발 하라리', 450, 600);
+  return c;
+}
+const CARDS = [
+  ['직감은 그 생각에 공감해줄 사람을 찾았을 때에야 비로소 힘을 발휘한다', { theme: 'paper', color: '#8a5a1f', accent: '#8a5a1f' }],
+  ['허구를 믿는 능력이 낯선 사람들과의 협력을 가능하게 했다', { theme: 'night', color: '#2d4a5b' }],
+  ['농업 혁명은 역사상 최대의 사기였을까', { theme: 'gradient', color: '#6b2f3a', color2: '#c4512b' }],
+  ['우리는 이야기를 통해 세계를 만든다', { theme: 'marker', color: '#e0b43c', accent: '#e0b43c' }],
+];
+
+// 책 순서(찍거나 만든 순서)대로
+const items = [];
+const add = (kind, name, canvas, extra = {}) => items.push({ id: items.length + 1, kind, name, canvas, ...extra });
+add('cover', '표지', sampleCover());
+for (const [i, k] of ['page', 'page', 'analysis', 'page', 'card', 'page', 'analysis', 'card', 'page', 'analysis', 'card', 'analysis', 'card'].entries()) {
+  if (k === 'page') add('page', `p.${12 + i * 7}`, samplePage(i));
+  else if (k === 'analysis') add('analysis', ['핵심 주제', '장별 지도', '비주얼 노트', '마인드맵'][items.filter((x) => x.kind === 'analysis').length % 4], sampleAnalysis(['themes', 'chapters', 'note', 'mind'][items.filter((x) => x.kind === 'analysis').length % 4]));
+  else { const n = items.filter((x) => x.kind === 'card').length % 4; add('card', '카드뉴스', null, { card: CARDS[n] }); }
+}
+for (const it of items.filter((x) => x.card)) it.canvas = await renderCardNews(BOOK, it.card[0], { ratio: '4:5', ...it.card[1] });
+
+// ── 상태 ──
+const S = { cur: 0, filter: 'all', select: false, picked: new Set(), live: items.slice() };
+const liveItems = () => items.filter((x) => !x.gone);
+const FILTERS = [['all', '전체'], ['page', '사진'], ['analysis', '분석'], ['card', '카드뉴스'], ['cover', '표지']];
+const list = () => liveItems().filter((x) => S.filter === 'all' || x.kind === S.filter);
+
+// ── 책 화면 ──
+function drawBook() {
+  const live = liveItems(); if (S.cur >= live.length) S.cur = live.length - 1; if (S.cur < 0) S.cur = 0;
+  const it = live[S.cur]; const c = $('#bookStage'); if (!it) return;
+  c.width = it.canvas.width; c.height = it.canvas.height; c.getContext('2d').drawImage(it.canvas, 0, 0);
+  c.style.aspectRatio = `${it.canvas.width} / ${it.canvas.height}`;
+  $('#bCnt').textContent = `${S.cur + 1} / ${live.length} · ${KIND[it.kind][0]}`;
+}
+$('#bPrev').onclick = () => { S.cur = Math.max(0, S.cur - 1); drawBook(); };
+$('#bNext').onclick = () => { S.cur = Math.min(liveItems().length - 1, S.cur + 1); drawBook(); };
+$('#openGrid').onclick = () => { $('#scrBook').hidden = true; $('#scrGrid').hidden = false; renderGrid(); };
+$('#gBack').onclick = () => { if (S.select) return setSelect(false); $('#scrGrid').hidden = true; $('#scrBook').hidden = false; drawBook(); };
+
+// ── 모아보기 ──
+function renderTabs() {
+  $('#tabs').replaceChildren(...FILTERS.map(([k, n]) => {
+    const cnt = k === 'all' ? liveItems().length : liveItems().filter((x) => x.kind === k).length;
+    return el('button', { 'aria-pressed': String(S.filter === k), 'data-f': k, onclick: () => { S.filter = k; renderGrid(); } }, n, el('em', {}, cnt));
+  }));
+}
+function tile(it) {
+  const t = el('button', { class: 't' + (S.picked.has(it.id) ? ' on' : ''), 'data-id': it.id, 'aria-label': `${KIND[it.kind][0]} ${it.name}` });
+  const c = cv(270, 360), g = c.getContext('2d'), k = Math.max(270 / it.canvas.width, 360 / it.canvas.height);
+  g.imageSmoothingQuality = 'high'; g.drawImage(it.canvas, (270 - it.canvas.width * k) / 2, (360 - it.canvas.height * k) / 2, it.canvas.width * k, it.canvas.height * k);
+  t.append(c, el('span', { class: 'kind' }, KIND[it.kind][1] + ' ' + (it.kind === 'page' ? it.name : KIND[it.kind][0])), el('span', { class: 'no' }));
+  let timer = 0, long = false;
+  t.addEventListener('pointerdown', () => { long = false; timer = setTimeout(() => { long = true; if (!S.select) { S.picked.add(it.id); setSelect(true); } }, 450); });
+  const stop = () => clearTimeout(timer);
+  t.addEventListener('pointerup', stop); t.addEventListener('pointerleave', stop); t.addEventListener('pointercancel', stop);
+  t.addEventListener('click', () => {
+    if (long) { long = false; return; }
+    if (S.select) { S.picked.has(it.id) ? S.picked.delete(it.id) : S.picked.add(it.id); renumber(); }
+    else { S.cur = liveItems().findIndex((x) => x.id === it.id); $('#scrGrid').hidden = true; $('#scrBook').hidden = false; drawBook(); }
+  });
+  return t;
+}
+function renumber() {
+  const order = liveItems().filter((x) => S.picked.has(x.id)).map((x) => x.id);
+  document.querySelectorAll('.t').forEach((t) => { const id = +t.dataset.id, i = order.indexOf(id); t.classList.toggle('on', i >= 0); t.querySelector('.no').textContent = i >= 0 ? i + 1 : ''; });
+  $('#aCnt').textContent = order.length ? `${order.length}장 선택 · 책에 있는 순서대로 담겨요` : '';
+  $('#abar').classList.toggle('on', S.select && order.length > 0);
+  $('#gTitle').textContent = S.select ? (order.length ? `${order.length}장 선택` : '항목을 눌러 고르세요') : BOOK.title;
+  $('#gSel').textContent = S.select ? (list().every((x) => S.picked.has(x.id)) && list().length ? '선택 해제' : '전체 선택') : '선택';
+}
+function renderGrid() {
+  renderTabs();
+  const l = list();
+  $('#scrGrid').classList.toggle('sel', S.select);
+  $('#grid').classList.toggle('sel', S.select);
+  $('#grid').replaceChildren(...l.map(tile));
+  if (!l.length) $('#grid').replaceChildren(el('div', { class: 'empty', style: 'grid-column:1/-1' }, '이 종류는 아직 없어요'));
+  renumber();
+}
+function setSelect(on) { S.select = on; if (!on) S.picked.clear(); $('#gBack').textContent = on ? '✕' : '‹'; renderGrid(); }
+$('#gSel').onclick = () => {
+  if (!S.select) return setSelect(true);
+  const l = list(), all = l.length && l.every((x) => S.picked.has(x.id));
+  l.forEach((x) => (all ? S.picked.delete(x.id) : S.picked.add(x.id))); renumber();
+};
+
+// ── 동작 시트 ──
+const chosen = () => liveItems().filter((x) => S.picked.has(x.id));
+const stripOf = (arr) => el('div', { class: 'strip' }, ...arr.map((it) => { const c = cv(108, 144); const k = Math.max(108 / it.canvas.width, 144 / it.canvas.height); c.getContext('2d').drawImage(it.canvas, (108 - it.canvas.width * k) / 2, (144 - it.canvas.height * k) / 2, it.canvas.width * k, it.canvas.height * k); return c; }));
+function sheet(...kids) {
+  const bk = el('div', { class: 'shbk', onclick: (e) => { if (e.target === bk) bk.remove(); } }, el('div', { class: 'shc' }, ...kids));
+  $('#host').replaceChildren(bk); return bk;
+}
+const close = () => $('#host').replaceChildren();
+let tt = 0;
+function toast(msg, act) {
+  document.querySelectorAll('.pt').forEach((x) => x.remove());
+  const t = el('div', { class: 'pt' }, msg, act ? el('button', { onclick: () => { act[1](); t.remove(); } }, act[0]) : null); document.body.append(t);
+  clearTimeout(tt); tt = setTimeout(() => t.remove(), 4200);
+}
+const radio = (opts, cur, on) => { const wrap = el('div', { style: 'display:flex;flex-direction:column;gap:8px' }); const draw = (v) => { wrap.replaceChildren(...opts.map(([k, t, s]) => el('button', { class: 'opt', 'aria-pressed': String(k === v), onclick: () => { on(k); draw(k); } }, el('i'), el('span', {}, el('b', {}, t), el('small', {}, s))))); }; draw(cur); return wrap; };
+
+document.querySelectorAll('.abar [data-a]').forEach((b) => b.addEventListener('click', () => {
+  const arr = chosen(); if (!arr.length) return; const a = b.dataset.a;
+  if (a === 'insta') {
+    let fmt = '스토리';
+    const hint = el('p', { class: 'hint' }, '');
+    const chips = el('div', { class: 'chips' });
+    const note = { 스토리: '1080×1920 세로 · 한 장씩 올라가요', 릴스: '선택한 이미지를 영상 한 편으로 이어요 (장당 3초)', 피드: '1080×1350 · 최대 10장까지 한 번에 올려요' };
+    const drawChips = () => { chips.replaceChildren(...['스토리', '릴스', '피드'].map((f) => el('button', { class: 'chip', 'aria-pressed': String(f === fmt), onclick: () => { fmt = f; drawChips(); } }, f))); hint.textContent = note[fmt]; };
+    drawChips();
+    sheet(el('h2', {}, '인스타그램으로 보내기'), stripOf(arr), el('p', { class: 'hint' }, `${arr.length}장`), el('div', { class: 'hint' }, '올릴 곳'), chips, hint,
+      el('button', { class: 'go', onclick: () => { close(); toast(`(시안) ${fmt} 이미지 ${arr.length}장을 만들고 공유 창을 열어요`); } }, '만들기'));
+  }
+  if (a === 'pdf') {
+    let mode = 'info';
+    const sum = el('p', { class: 'hint' }, '');
+    const upd = () => { sum.textContent = mode === 'info' ? `정리 2쪽 + 이미지 ${arr.length}장 = ${arr.length + 2}쪽` : `이미지 ${arr.length}장 = ${arr.length}쪽`; };
+    sheet(el('h2', {}, 'PDF로 저장'), stripOf(arr),
+      radio([['info', '책 정보 정리 + 선택한 이미지', '책 소개·목차·내 메모·발췌 정리 쪽이 앞에 붙어요'], ['only', '선택한 이미지만', '고른 장만 한 파일로 묶어요']], mode, (k) => { mode = k; upd(); }), sum,
+      el('button', { class: 'go', onclick: () => { close(); toast(`(시안) PDF ${mode === 'info' ? arr.length + 2 : arr.length}쪽을 만들고 있어요`); } }, 'PDF 만들기'));
+    upd();
+  }
+  if (a === 'save') {
+    sheet(el('h2', {}, '사진 앱에 저장'), stripOf(arr), el('p', { class: 'hint' }, `${arr.length}장을 PNG 이미지로 내보내요. 공유 창에서 ‘이미지 저장’을 고르면 사진 앱에 들어가요.`),
+      el('button', { class: 'go', onclick: () => { close(); toast(`(시안) ${arr.length}장을 공유 창으로 보내요`); } }, '저장 / 공유 창 열기'));
+  }
+  if (a === 'del') {
+    sheet(el('h2', {}, `${arr.length}장을 지울까요?`), stripOf(arr), el('p', { class: 'hint' }, '지운 사진은 메뉴의 ‘삭제한 사진’에 남아 있어서 되돌릴 수 있어요.'),
+      el('button', { class: 'go danger', onclick: () => { close(); const ids = arr.map((x) => x.id); arr.forEach((x) => { x.gone = true; }); S.picked.clear(); setSelect(false); toast(`${ids.length}장을 지웠어요`, ['되돌리기', () => { arr.forEach((x) => { x.gone = false; }); renderGrid(); }]); } }, '지우기'),
+      el('button', { class: 'go sub', onclick: close }, '취소'));
+  }
+}));
+
+drawBook();
+</script>
+</body>
+</html>
