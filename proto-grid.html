@@ -21,8 +21,9 @@ body { display: flex; flex-direction: column; }
 .stage canvas { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 8px 24px rgba(30,43,52,.25); background: #ddd; }
 .pager { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 10px 8px; }
 .pager button { border: 0; background: #ebe7dc; border-radius: 999px; height: 36px; min-width: 40px; font-size: 18px; }
-.pager { gap: 18px; }
-.pager .cnt { font-size: 13px; color: var(--ink2); min-width: 120px; text-align: center; }
+.pager { justify-content: space-between; padding: 4px 14px 8px; }
+.pager .nav { display: flex; align-items: center; gap: 8px; }
+.pager .cnt { font-size: 13px; color: var(--ink2); min-width: 92px; text-align: center; }
 .pager .grid-btn { display: flex; align-items: center; gap: 5px; padding: 0 13px; background: var(--forest); color: #fff; font-size: 13.5px; font-weight: 800; box-shadow: 0 0 0 0 rgba(45,74,91,.5); animation: pulse 2s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(45,74,91,0); } 100% { box-shadow: 0 0 0 0 rgba(45,74,91,0); } }
 .dockmock { flex: none; display: flex; gap: 8px; padding: 8px 12px calc(10px + var(--sab)); border-top: 1px solid var(--line); background: var(--paper); color: var(--ink2); font-size: 12px; }
@@ -43,6 +44,8 @@ body { display: flex; flex-direction: column; }
 .vt { flex: none; display: flex; background: #ebe7dc; border-radius: 999px; padding: 3px; gap: 2px; }
 .vt button { width: 38px; height: 32px; border-radius: 999px; display: grid; place-items: center; color: var(--ink2); }
 .vt button[aria-pressed=true] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.vt.float { position: fixed; left: 12px; bottom: 16px; z-index: 25; background: rgba(255,252,244,.94); box-shadow: 0 2px 12px rgba(0,0,0,.2); transition: bottom .18s; }
+.hasbar .vt.float { bottom: 186px; }
 .zpill { position: fixed; right: 12px; bottom: 16px; z-index: 25; display: flex; gap: 2px; background: rgba(255,252,244,.94); border-radius: 999px; padding: 3px; box-shadow: 0 2px 12px rgba(0,0,0,.2); transition: bottom .18s; }
 .zpill .zb { background: transparent; width: 40px; height: 36px; border-radius: 999px; }
 .hasbar .zpill { bottom: 186px; }
@@ -139,12 +142,11 @@ body { display: flex; flex-direction: column; }
 
 <!-- 1) 책 화면 -->
 <section class="scr" id="scrBook" hidden>
-  <div class="bar"><button class="ib" id="bBack" aria-label="서재로">‹</button><b id="bookTitle">사피엔스</b><div class="vt" role="group" aria-label="보기 방식"><button type="button" data-v="grid" aria-label="모아보기" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-v="one" aria-label="한 장 보기" aria-pressed="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="3.5" width="12" height="17" rx="2.4"/></svg></button></div><button class="ib" id="bMenu" aria-label="메뉴">≡</button></div>
+  <div class="bar"><button class="ib" id="bBack" aria-label="서재로">‹</button><b id="bookTitle">사피엔스</b><button class="ib" id="bMenu" aria-label="메뉴">≡</button></div>
   <div class="stage"><canvas id="bookStage"></canvas></div>
   <div class="pager">
-    <button id="bPrev" aria-label="이전">‹</button>
-    <span class="cnt" id="bCnt"></span>
-    <button id="bNext" aria-label="다음">›</button>
+    <div class="vt" role="group" aria-label="보기 방식"><button type="button" data-v="grid" aria-label="모아보기" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-v="one" aria-label="한 장 보기" aria-pressed="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="3.5" width="12" height="17" rx="2.4"/></svg></button></div>
+    <div class="nav"><button id="bPrev" aria-label="이전">‹</button><span class="cnt" id="bCnt"></span><button id="bNext" aria-label="다음">›</button></div>
   </div>
   <div class="dock2">
     <div class="g"><small>책에 더하기</small><div class="r"><button data-m="add"><span>＋</span>사진 추가</button><button data-m="an"><span>✦</span>분석하기</button></div></div>
@@ -155,8 +157,9 @@ body { display: flex; flex-direction: column; }
 
 <!-- 2) 모아보기 -->
 <section class="scr" id="scrGrid" hidden>
-  <div class="bar"><button class="ib" id="gBack" aria-label="책 화면으로">‹</button><b id="gTitle">사피엔스</b><div class="vt" role="group" aria-label="보기 방식"><button type="button" data-v="grid" aria-label="모아보기" aria-pressed="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-v="one" aria-label="한 장 보기" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="3.5" width="12" height="17" rx="2.4"/></svg></button></div><button class="tx" id="gSel">선택</button></div>
+  <div class="bar"><button class="ib" id="gBack" aria-label="책 화면으로">‹</button><b id="gTitle">사피엔스</b><button class="tx" id="gSel">선택</button></div>
   <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="vt float" role="group" aria-label="보기 방식"><button type="button" data-v="grid" aria-label="모아보기" aria-pressed="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-v="one" aria-label="한 장 보기" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="3.5" width="12" height="17" rx="2.4"/></svg></button></div>
   <div class="zpill" role="group" aria-label="썸네일 크기"><button class="zb" id="zOut" aria-label="작게 보기">－</button><button class="zb" id="zIn" aria-label="크게 보기">＋</button></div>
   <div class="gbody" id="gbody"><div class="grid" id="grid"></div></div>
   <div class="abar" id="abar">

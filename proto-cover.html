@@ -47,6 +47,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 /* 공통 조각 */
 .pn > * { flex-shrink: 0; }
 .pn > .sc, .pn > .dots { flex: none; }
+.pn > .swgrid { flex: none; }
 .row { display: flex; align-items: center; gap: 10px; }
 .sc { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 5px; margin: -5px; flex: 1; min-width: 0; }
 .sc::-webkit-scrollbar { display: none; }
@@ -82,7 +83,9 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 /* 컬러 탭 */
 .pill { display: flex; align-items: center; gap: 12px; background: var(--ed-tile); border-radius: 999px; padding: 8px 14px; flex: none; align-self: center; }
 .pill .dot { width: 26px; height: 26px; }
-.sw { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 2px solid rgba(0,0,0,.1); padding: 0; cursor: pointer; }
+.swgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 40px); grid-auto-columns: 40px; gap: 10px 12px; overflow-x: auto; scrollbar-width: none; padding: 9px; margin: -9px; }
+.swgrid::-webkit-scrollbar { display: none; }
+.sw { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 2px solid rgba(0,0,0,.1); padding: 0; cursor: pointer; }
 .sw[aria-pressed=true] { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px var(--ed-sel); }
 .shape { flex: none; width: 64px; height: 84px; border: 2px solid transparent; border-radius: 12px; padding: 0; overflow: hidden; background: var(--ed-tile); cursor: pointer; }
 .shape[aria-pressed=true] { border-color: var(--ed-sel); }
@@ -128,7 +131,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 <div id="ed">
   <div class="tb">
     <button class="ib" id="bx" type="button" aria-label="닫기"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <div class="mode" role="group" aria-label="시안 전환 (시안에서만 보여요)"><button type="button" data-mode="card" aria-pressed="true">카드뉴스</button><button type="button" data-mode="cover" aria-pressed="false">표지</button></div>
+    <span></span>
     <button class="ib ok" id="bok" type="button" aria-label="완료"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
   </div>
   <main class="stage"><canvas id="prev" aria-label="미리보기"></canvas></main>
@@ -199,7 +202,7 @@ const hex = (v) => /^#[0-9a-f]{6}$/i.test(v);
 const f0 = T.forest;
 const base = { theme: f0.bg, color: f0.c1, color2: f0.c2, accent: f0.accent, tid: f0.id, font: 'gothic', fontPct: 100, inkColor: '', align: 'left' };
 const st = {
-  mode: 'card', tab: 'text',
+  mode: new URLSearchParams(location.search).get('m') === 'cover' ? 'cover' : 'card', tab: 'text',
   text: SAMPLE, source: '사피엔스 · 유발 하라리', exSaved: false,
   title: BOOK.title, authors: BOOK.authors, isbn: false, showBook: true, ratio: '4:5',
   card: { ...base }, cover: { ...base, align: 'center' },
@@ -268,11 +271,6 @@ function setTab(t) {
   ({ text: buildText, color: buildColor, photo: buildPhoto, ratio: buildRatio })[t]();
 }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
-document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
-  st.mode = b.dataset.mode; st.usePhoto = false;
-  document.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', x === b));
-  setTab(st.tab); draw();
-}));
 
 /* 글 */
 function buildText() {
@@ -322,13 +320,11 @@ function buildText() {
   pn.append(r1, r2, fonts, r3, ink);
 }
 
-/* 컬러·배경 */
+/* 컬러·배경: 색은 한 번에 다 보이게(계열 단계 없음), 배경은 한 줄 */
+const ALL_IDS = FAMS.flatMap(([, ids]) => ids);
 function buildColor() {
   const s = S();
-  const fam = FAMS.find((m) => m[0] === st.fam) || FAMS.find((m) => m[1].includes(s.tid)) || FAMS[0];
-  const pill = h(`<div class="pill" role="group" aria-label="색 계열">${FAMS.map(([m, ids]) => { const t = T[ids[0]]; return `<button class="dot" type="button" data-fam="${m}" aria-label="${m}" aria-pressed="${m === fam[0]}" style="background:linear-gradient(135deg,${t.c1},${t.c2})"></button>`; }).join('')}</div>`);
-  pill.addEventListener('click', (e) => { const b = e.target.closest('[data-fam]'); if (!b) return; st.fam = b.dataset.fam; setTab('color'); });
-  const sws = h(`<div class="sc" role="group" aria-label="색">${fam[1].map((id) => { const t = T[id]; return `<button class="sw" type="button" data-tid="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}" style="background:linear-gradient(135deg,${t.c1},${t.c2})"></button>`; }).join('')}<label class="sw dot pick" style="width:46px;height:46px" aria-label="직접 고르기"><input type="color" value="${hex(s.color) ? s.color : '#2d4a5b'}"></label></div>`);
+  const sws = h(`<div class="swgrid" role="group" aria-label="색">${ALL_IDS.map((id) => { const t = T[id]; return `<button class="sw" type="button" data-tid="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}" style="background:linear-gradient(135deg,${t.c1},${t.c2})"></button>`; }).join('')}<label class="sw dot pick" aria-label="직접 고르기"><input type="color" value="${hex(s.color) ? s.color : '#2d4a5b'}"></label></div>`);
   sws.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tid]'); if (!b) return;
     const t = T[b.dataset.tid]; Object.assign(s, { color: t.c1, color2: t.c2, accent: t.accent, tid: t.id }); st.usePhoto = false;
@@ -337,7 +333,8 @@ function buildColor() {
   sws.querySelector('input').addEventListener('input', (e) => { Object.assign(s, { color: e.target.value, color2: '', accent: '', tid: '' }); st.usePhoto = false; sws.querySelectorAll('[data-tid]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(150); clearTimeout(buildColor.t); buildColor.t = setTimeout(paintShapes, 400); });
   const shapes = h(`<div class="sc" id="shapes" role="group" aria-label="배경">${SHAPES.map((id) => `<button class="shape" type="button" data-theme="${id}" aria-label="${NAME[id]}" aria-pressed="${!st.usePhoto && s.theme === id}"><canvas width="128" height="168"></canvas></button>`).join('')}</div>`);
   shapes.addEventListener('click', (e) => { const b = e.target.closest('[data-theme]'); if (!b) return; s.theme = b.dataset.theme; st.usePhoto = false; shapes.querySelectorAll('.shape').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
-  pn.append(pill, sws, shapes);
+  pn.append(sws, shapes);
+  requestAnimationFrame(() => { const on = sws.querySelector('[aria-pressed=true]'); if (on) sws.scrollLeft = Math.max(0, on.offsetLeft - 60); });
   paintShapes();
 }
 async function paintShapes() {
