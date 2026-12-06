@@ -34,10 +34,21 @@ body { display: flex; flex-direction: column; }
 .tabs button em { font-style: normal; font-size: 11.5px; margin-left: 3px; opacity: .7; }
 .tabs button[aria-pressed=true] { background: var(--forest); color: #fff; }
 .gbody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 2px 120px; }
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.grid { display: grid; grid-template-columns: repeat(var(--cols, 3), 1fr); gap: 2px; will-change: transform; }
+.gbody { touch-action: pan-y; }
+.zb { border: 0; background: #ebe7dc; width: 34px; height: 34px; border-radius: 50%; font-size: 19px; font-weight: 800; line-height: 1; color: var(--ink); }
+.zb:disabled { opacity: .35; }
+.zg { display: flex; gap: 6px; }
 .t { position: relative; padding: 0; border: 0; background: #d9d4c4; aspect-ratio: 3 / 4; overflow: hidden; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .t canvas { width: 100%; height: 100%; display: block; }
-.t .kind { position: absolute; left: 5px; bottom: 5px; font-size: 11px; color: #fff; background: rgba(0,0,0,.42); border-radius: 999px; padding: 2px 7px; }
+.t .kind { position: absolute; left: 5px; bottom: 5px; font-size: 11px; color: #fff; background: rgba(0,0,0,.42); border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
+.c1 .t .kind { font-size: 14px; padding: 4px 11px; left: 10px; bottom: 10px; }
+.c4 .t .kind i, .c5 .t .kind i, .c7 .t .kind i { display: none; }
+.c4 .t .kind, .c5 .t .kind, .c7 .t .kind { padding: 1px 5px; left: 3px; bottom: 3px; font-size: 10px; }
+.c7 .t .kind { display: none; }
+.c5 .t .no, .c7 .t .no { width: 19px; height: 19px; font-size: 10.5px; left: 4px; top: 4px; border-width: 1.5px; }
+.c7 .t .no { width: 15px; height: 15px; font-size: 9px; }
+.c1 .t .no { width: 30px; height: 30px; font-size: 15px; left: 10px; top: 10px; }
 .t .no { position: absolute; left: 6px; top: 6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.18); color: #fff; font-size: 12.5px; font-weight: 800; display: none; place-items: center; box-shadow: 0 0 4px rgba(0,0,0,.35); }
 .sel .t .no { display: grid; }
 .t.on .no { background: var(--forest); border-color: #fff; }
@@ -48,6 +59,10 @@ body { display: flex; flex-direction: column; }
 .abar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(30,43,52,.1); padding: 6px 8px calc(8px + var(--sab)); transform: translateY(110%); transition: transform .18s; }
 .abar.on { transform: none; }
 .abar .cnt { text-align: center; font-size: 12.5px; color: var(--ink2); padding: 2px 0 4px; }
+.ord { display: flex; align-items: center; gap: 8px; padding: 2px 4px 6px; font-size: 12.5px; color: var(--ink2); }
+.ord .seg { flex: 1; display: flex; background: #ebe7dc; border-radius: 10px; padding: 3px; gap: 3px; }
+.ord .seg button { flex: 1; flex-direction: row; justify-content: center; padding: 6px 4px; border-radius: 8px; font-size: 13px; color: var(--ink2); }
+.ord .seg button[aria-pressed=true] { background: #fff; color: var(--ink); font-weight: 800; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .abar .row { display: flex; gap: 4px; }
 .abar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 12px; border-radius: 12px; color: var(--ink); }
 .abar button span { font-size: 21px; line-height: 1.1; }
@@ -93,10 +108,11 @@ body { display: flex; flex-direction: column; }
 
 <!-- 2) 모아보기 -->
 <section class="scr" id="scrGrid" hidden>
-  <div class="bar"><button class="ib" id="gBack" aria-label="책 화면으로">‹</button><b id="gTitle">사피엔스</b><button class="tx" id="gSel">선택</button></div>
+  <div class="bar"><button class="ib" id="gBack" aria-label="책 화면으로">‹</button><b id="gTitle">사피엔스</b><div class="zg"><button class="zb" id="zOut" aria-label="작게 보기">－</button><button class="zb" id="zIn" aria-label="크게 보기">＋</button></div><button class="tx" id="gSel">선택</button></div>
   <div class="tabs" id="tabs" role="tablist"></div>
   <div class="gbody" id="gbody"><div class="grid" id="grid"></div></div>
   <div class="abar" id="abar">
+    <div class="ord"><span>담는 순서</span><div class="seg" id="ordSeg"><button type="button" data-o="book" aria-pressed="true">책 순서</button><button type="button" data-o="pick" aria-pressed="false">고른 순서</button></div></div>
     <div class="cnt" id="aCnt"></div>
     <div class="row">
       <button data-a="insta"><span>📸</span>인스타</button>
@@ -166,7 +182,10 @@ for (const [i, k] of ['page', 'page', 'analysis', 'page', 'card', 'page', 'analy
 for (const it of items.filter((x) => x.card)) it.canvas = await renderCardNews(BOOK, it.card[0], { ratio: '4:5', ...it.card[1] });
 
 // ── 상태 ──
-const S = { cur: 0, filter: 'all', select: false, picked: new Set(), live: items.slice() };
+const pressTimers = new Set(); // 길게 누르기 대기 중인 타이머 (두 손가락이 닿으면 모두 취소)
+const STEPS = [1, 2, 3, 4, 5, 7];
+let savedCols = 3; try { savedCols = +localStorage.getItem('pg-cols') || 3; } catch (e) { /* 무시 */ }
+const S = { order: 'book', cols: STEPS.includes(savedCols) ? savedCols : 3, cur: 0, filter: 'all', select: false, picked: new Set(), live: items.slice() };
 const liveItems = () => items.filter((x) => !x.gone);
 const FILTERS = [['all', '전체'], ['page', '사진'], ['analysis', '분석'], ['card', '카드뉴스'], ['cover', '표지']];
 const list = () => liveItems().filter((x) => S.filter === 'all' || x.kind === S.filter);
@@ -193,11 +212,12 @@ function renderTabs() {
 }
 function tile(it) {
   const t = el('button', { class: 't' + (S.picked.has(it.id) ? ' on' : ''), 'data-id': it.id, 'aria-label': `${KIND[it.kind][0]} ${it.name}` });
-  const c = cv(270, 360), g = c.getContext('2d'), k = Math.max(270 / it.canvas.width, 360 / it.canvas.height);
-  g.imageSmoothingQuality = 'high'; g.drawImage(it.canvas, (270 - it.canvas.width * k) / 2, (360 - it.canvas.height * k) / 2, it.canvas.width * k, it.canvas.height * k);
-  t.append(c, el('span', { class: 'kind' }, KIND[it.kind][1] + ' ' + (it.kind === 'page' ? it.name : KIND[it.kind][0])), el('span', { class: 'no' }));
+  const TW = S.cols <= 1 ? 780 : S.cols <= 2 ? 420 : 270, TH = TW * 4 / 3;
+  const c = cv(TW, TH), g = c.getContext('2d'), k = Math.max(TW / it.canvas.width, TH / it.canvas.height);
+  g.imageSmoothingQuality = 'high'; g.drawImage(it.canvas, (TW - it.canvas.width * k) / 2, (TH - it.canvas.height * k) / 2, it.canvas.width * k, it.canvas.height * k);
+  t.append(c, el('span', { class: 'kind' }, KIND[it.kind][1], el('i', { style: 'font-style:normal' }, ' ' + (it.kind === 'page' ? it.name : KIND[it.kind][0]))), el('span', { class: 'no' }));
   let timer = 0, long = false;
-  t.addEventListener('pointerdown', () => { long = false; timer = setTimeout(() => { long = true; if (!S.select) { S.picked.add(it.id); setSelect(true); } }, 450); });
+  t.addEventListener('pointerdown', () => { long = false; clearTimeout(timer); pressTimers.add(timer = setTimeout(() => { if (pin) return; long = true; if (!S.select) { S.picked.add(it.id); setSelect(true); } }, 450)); });
   const stop = () => clearTimeout(timer);
   t.addEventListener('pointerup', stop); t.addEventListener('pointerleave', stop); t.addEventListener('pointercancel', stop);
   t.addEventListener('click', () => {
@@ -207,10 +227,11 @@ function tile(it) {
   });
   return t;
 }
+const orderedIds = () => (S.order === 'pick' ? [...S.picked].filter((id) => liveItems().some((x) => x.id === id)) : liveItems().filter((x) => S.picked.has(x.id)).map((x) => x.id));
 function renumber() {
-  const order = liveItems().filter((x) => S.picked.has(x.id)).map((x) => x.id);
+  const order = orderedIds();
   document.querySelectorAll('.t').forEach((t) => { const id = +t.dataset.id, i = order.indexOf(id); t.classList.toggle('on', i >= 0); t.querySelector('.no').textContent = i >= 0 ? i + 1 : ''; });
-  $('#aCnt').textContent = order.length ? `${order.length}장 선택 · 책에 있는 순서대로 담겨요` : '';
+  $('#aCnt').textContent = order.length ? `${order.length}장 선택 · ${S.order === 'pick' ? '누른 순서대로' : '책에 있는 순서대로'} 담겨요` : '';
   $('#abar').classList.toggle('on', S.select && order.length > 0);
   $('#gTitle').textContent = S.select ? (order.length ? `${order.length}장 선택` : '항목을 눌러 고르세요') : BOOK.title;
   $('#gSel').textContent = S.select ? (list().every((x) => S.picked.has(x.id)) && list().length ? '선택 해제' : '전체 선택') : '선택';
@@ -220,6 +241,8 @@ function renderGrid() {
   const l = list();
   $('#scrGrid').classList.toggle('sel', S.select);
   $('#grid').classList.toggle('sel', S.select);
+  $('#grid').className = 'grid c' + S.cols + (S.select ? ' sel' : ''); $('#grid').style.setProperty('--cols', S.cols);
+  $('#zOut').disabled = S.cols >= STEPS[STEPS.length - 1]; $('#zIn').disabled = S.cols <= STEPS[0];
   $('#grid').replaceChildren(...l.map(tile));
   if (!l.length) $('#grid').replaceChildren(el('div', { class: 'empty', style: 'grid-column:1/-1' }, '이 종류는 아직 없어요'));
   renumber();
@@ -231,8 +254,44 @@ $('#gSel').onclick = () => {
   l.forEach((x) => (all ? S.picked.delete(x.id) : S.picked.add(x.id))); renumber();
 };
 
+// ── 크기 조절: 두 손가락 모으기/벌리기, − ＋ 버튼, (PC) Ctrl+휠 ──
+const gb = $('#gbody'), gridEl = $('#grid');
+let pin = null, lastPinch = 0;
+const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+const nearest = (v) => STEPS.reduce((a, b) => (Math.abs(Math.log(b / v)) < Math.abs(Math.log(a / v)) ? b : a));
+function setCols(n, cx, cy) {
+  if (n === S.cols) { gridEl.style.transform = ''; return; }
+  const ax = cx == null ? innerWidth / 2 : cx, ay = cy == null ? gb.getBoundingClientRect().top + 160 : cy;
+  const under = document.elementFromPoint(ax, ay), id = under && under.closest && under.closest('.t') ? under.closest('.t').dataset.id : null;
+  S.cols = n; try { localStorage.setItem('pg-cols', String(n)); } catch (e) { /* 무시 */ }
+  gridEl.style.transform = ''; renderGrid();
+  const nt = id && gridEl.querySelector('.t[data-id="' + id + '"]');
+  if (nt) { const r = nt.getBoundingClientRect(); gb.scrollTop += r.top + r.height / 2 - ay; }
+  gridEl.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180 });
+}
+gb.addEventListener('touchstart', (e) => { if (e.touches.length >= 2) { pressTimers.forEach(clearTimeout); pressTimers.clear(); }
+  if (e.touches.length === 2) { const t = e.touches; pin = { d: dist(t), cols: S.cols, cx: (t[0].clientX + t[1].clientX) / 2, cy: (t[0].clientY + t[1].clientY) / 2, s: 1 }; lastPinch = Date.now(); } }, { passive: true });
+gb.addEventListener('touchmove', (e) => {
+  if (!pin || e.touches.length !== 2) return;
+  e.preventDefault(); lastPinch = Date.now();
+  pin.s = Math.max(0.45, Math.min(2.6, dist(e.touches) / pin.d));
+  gridEl.style.transform = ''; const r = gridEl.getBoundingClientRect(); // 원래 자리 기준으로 두 손가락 가운데를 중심 삼는다
+  gridEl.style.transformOrigin = (pin.cx - r.left) + 'px ' + (pin.cy - r.top) + 'px';
+  gridEl.style.transform = 'scale(' + pin.s + ')';
+}, { passive: false });
+const endPinch = (e) => { if (!pin || e.touches.length >= 2) return; const p = pin; pin = null; lastPinch = Date.now(); setCols(nearest(p.cols / p.s), p.cx, p.cy); };
+gb.addEventListener('touchend', endPinch); gb.addEventListener('touchcancel', endPinch);
+for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, (e) => e.preventDefault());
+gb.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault(); const i = STEPS.indexOf(S.cols); setCols(STEPS[Math.max(0, Math.min(STEPS.length - 1, i + (e.deltaY > 0 ? 1 : -1)))], e.clientX, e.clientY); }, { passive: false });
+$('#zOut').onclick = () => setCols(STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(S.cols) + 1)]);
+$('#zIn').onclick = () => setCols(STEPS[Math.max(0, STEPS.indexOf(S.cols) - 1)]);
+// 핀치 직후에 눌림으로 오인되는 것 막기
+gb.addEventListener('click', (e) => { if (Date.now() - lastPinch < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+document.querySelectorAll('#ordSeg [data-o]').forEach((b) => b.addEventListener('click', () => { S.order = b.dataset.o; document.querySelectorAll('#ordSeg [data-o]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); renumber(); }));
+
 // ── 동작 시트 ──
-const chosen = () => liveItems().filter((x) => S.picked.has(x.id));
+const chosen = () => orderedIds().map((id) => liveItems().find((x) => x.id === id));
 const stripOf = (arr) => el('div', { class: 'strip' }, ...arr.map((it) => { const c = cv(108, 144); const k = Math.max(108 / it.canvas.width, 144 / it.canvas.height); c.getContext('2d').drawImage(it.canvas, (108 - it.canvas.width * k) / 2, (144 - it.canvas.height * k) / 2, it.canvas.width * k, it.canvas.height * k); return c; }));
 function sheet(...kids) {
   const bk = el('div', { class: 'shbk', onclick: (e) => { if (e.target === bk) bk.remove(); } }, el('div', { class: 'shc' }, ...kids));
@@ -256,7 +315,7 @@ document.querySelectorAll('.abar [data-a]').forEach((b) => b.addEventListener('c
     const note = { 스토리: '1080×1920 세로 · 한 장씩 올라가요', 릴스: '선택한 이미지를 영상 한 편으로 이어요 (장당 3초)', 피드: '1080×1350 · 최대 10장까지 한 번에 올려요' };
     const drawChips = () => { chips.replaceChildren(...['스토리', '릴스', '피드'].map((f) => el('button', { class: 'chip', 'aria-pressed': String(f === fmt), onclick: () => { fmt = f; drawChips(); } }, f))); hint.textContent = note[fmt]; };
     drawChips();
-    sheet(el('h2', {}, '인스타그램으로 보내기'), stripOf(arr), el('p', { class: 'hint' }, `${arr.length}장`), el('div', { class: 'hint' }, '올릴 곳'), chips, hint,
+    sheet(el('h2', {}, '인스타그램으로 보내기'), stripOf(arr), el('p', { class: 'hint' }, `${arr.length}장 · ${S.order === 'pick' ? '누른 순서' : '책 순서'}대로 올라가요`), el('div', { class: 'hint' }, '올릴 곳'), chips, hint,
       el('button', { class: 'go', onclick: () => { close(); toast(`(시안) ${fmt} 이미지 ${arr.length}장을 만들고 공유 창을 열어요`); } }, '만들기'));
   }
   if (a === 'pdf') {
