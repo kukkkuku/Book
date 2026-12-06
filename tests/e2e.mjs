@@ -753,7 +753,7 @@ const cardsBefore = await countItems();
 const revBefore = await page.evaluate(() => { const S = window.__atlas.S; return S.items[S.idx].rev || 0; });
 await page.click('#editBtn'); await page.waitForSelector('#cardEditor');
 await page.waitForFunction(() => { const c = document.querySelector('#cardEditor canvas.ce-prev'); return c && c.width === 1080; });
-ok('카드 편집기가 저장된 카드의 글·비율 그대로 열리고 ‘이 카드 바꾸기’가 있다', /저장된 카드를 불러왔어요/.test(await page.locator('#cardEditor').innerText()) && (await page.locator('#cardEditor [data-do="update"]').count()) === 1 && await page.evaluate(() => document.querySelector('#cardEditor canvas.ce-prev').height === 1080));
+ok('카드 편집기가 저장된 카드의 글·비율 그대로 열리고 ‘이 카드 바꾸기’가 있다', !/저장된 카드를 불러왔어요/.test(await page.locator('#cardEditor').innerText()) && (await page.locator('#cardEditor [data-do="update"]').count()) === 1 && await page.evaluate(() => document.querySelector('#cardEditor canvas.ce-prev').height === 1080));
 await page.click('#cardEditor [data-tab="text"]');
 ok('저장해 둔 문장이 입력칸에 그대로 들어 있다', /예시용/.test(await page.inputValue('#ceText')));
 await page.click('#cardEditor [data-font="batang"]');

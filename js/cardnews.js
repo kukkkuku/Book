@@ -47,7 +47,7 @@ export async function renderCardNews(book, text, opts = {}) {
   await ensureFonts();
   const o = { ...DEFAULT_CARD, ...opts };
   await loadCardFont(o.font);
-  const [, W, H] = CARD_RATIOS.find((r) => r[0] === o.ratio) || CARD_RATIOS[0];
+  const [, W, H] = o.size ? [0, o.size[0], o.size[1]] : (CARD_RATIOS.find((r) => r[0] === o.ratio) || CARD_RATIOS[0]); // size: 비율표 밖의 크기(표지 등)
   const c = newCanvas(W, H), g = c.getContext('2d');
   const okc = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
   const col = okc(o.color) ? o.color : DEFAULT_CARD.color;
@@ -264,6 +264,9 @@ export async function renderCardNews(book, text, opts = {}) {
     }
     default: g.fillStyle = col; g.fillRect(0, 0, W, H);
   }
+
+  // 배경만 필요할 때(표지 등): 어떤 글자색이 어울리는지 함께 돌려준다
+  if (o.bgOnly) { c.__ink = ink; c.__sub = sub; c.__onPhoto = onPhoto; return c; }
 
   // ── 큰 따옴표 ──
   const qy = o.theme === 'split' && !ph ? bandH - 150 : M - 10;

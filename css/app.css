@@ -472,7 +472,6 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-btn { border: 0; background: var(--forest, #2d4a5b); color: #fff; font-weight: 800; border-radius: 999px; padding: 9px 14px; font-size: 13.5px; white-space: nowrap; }
 #cardEditor .ce-btn.ghost { background: none; color: var(--forest, #2d4a5b); border: 1.5px solid var(--forest, #2d4a5b); }
 #cardEditor .ce-btn:disabled { opacity: .5; }
-#cardEditor .ce-edit-note { flex: none; margin: 0 12px 4px; font-size: 12px; color: var(--forest, #2d4a5b); background: #e3ece8; border-radius: 8px; padding: 5px 10px; }
 #cardEditor .ce-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 10px 8px; }
 #cardEditor .ce-prev { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 10px; box-shadow: 0 8px 28px rgba(30,43,52,.28); touch-action: none; background: #ddd; }
 #cardEditor .ce-prev.photo { cursor: grab; }
@@ -567,5 +566,4 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-rt[aria-pressed=true] { border-color: var(--forest, #2d4a5b); outline: 2px solid var(--forest, #2d4a5b); }
 #cardEditor .ce-rt[aria-pressed=true] i { background: var(--forest, #2d4a5b); }
 #cardEditor.kb .ce-dock { max-height: none; }
-#cardEditor.kb .ce-edit-note { display: none; }
 #cardEditor textarea, #cardEditor input[type=text] { font-family: inherit; }

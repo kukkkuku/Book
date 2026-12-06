@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>표지 편집 시안</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+/* 시안 전용: 적용 시트·알림 (편집기 자체는 앱의 카드 편집기와 같은 스타일을 그대로 씀) */
+#cardEditor { z-index: 1; }
+.pc-sheet { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; background: rgba(20,28,34,.4); }
+.pc-card { width: 100%; background: var(--paper); border-radius: 18px 18px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -8px 30px rgba(0,0,0,.2); }
+.pc-card h2 { margin: 0; font-size: 16px; }
+.pc-opt { text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: 11px 13px; display: flex; flex-direction: column; gap: 2px; }
+.pc-opt b { font-size: 14.5px; }
+.pc-opt small { color: var(--ink2); font-size: 12px; }
+.pc-opt.main { background: var(--forest); border-color: var(--forest); color: #fff; }
+.pc-opt.main small { color: rgba(255,255,255,.8); }
+.pc-sw { display: flex; align-items: center; gap: 10px; padding: 4px 2px; font-size: 13.5px; }
+.pc-sw small { display: block; color: var(--ink2); font-size: 11.5px; }
+.pc-tg { flex: none; width: 46px; height: 28px; border-radius: 999px; background: #cfcabb; position: relative; transition: background .15s; }
+.pc-tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+.pc-tg[aria-pressed=true] { background: var(--forest); }
+.pc-tg[aria-pressed=true]::after { left: 21px; }
+.pc-x { align-self: flex-end; border: 0; background: none; font-size: 14px; color: var(--ink2); }
+.pc-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 90; background: #1e2b34; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; max-width: 90vw; text-align: center; }
+#cardEditor .ce-reset { flex: none; width: 46px; display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; padding: 0; font-size: 11px; color: var(--muted, #6d7780); }
+#cardEditor .ce-reset i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1.5px dashed #b9b3a2; font-style: normal; font-size: 17px; background: #fff; }
+#cardEditor .ce-prev { box-shadow: 0 8px 28px rgba(30,43,52,.3); }
+</style>
+</head>
+<body>
+<div id="cardEditor" role="dialog" aria-label="표지 꾸미기">
+  <div class="ce-top"><button class="ce-x" type="button" aria-label="닫기">✕</button><b>표지 꾸미기</b><span class="ce-save"><button class="ce-btn" id="apply" type="button">적용</button></span></div>
+  <main class="ce-stage"><canvas class="ce-prev" aria-label="표지 미리보기"></canvas></main>
+  <section class="ce-dock">
+    <div class="ce-tabs" role="tablist">
+      <button class="ce-tab" role="tab" data-tab="text"><span>✏️</span>글</button>
+      <button class="ce-tab" role="tab" data-tab="color"><span>🎨</span>컬러·배경</button>
+      <button class="ce-tab" role="tab" data-tab="photo"><span>🖼️</span>사진 표지</button>
+    </div>
+    <div class="ce-panel"></div>
+  </section>
+</div>
+<div class="pc-sheet" id="applySheet" hidden>
+  <div class="pc-card" role="dialog" aria-label="표지 적용">
+    <button class="pc-x" type="button" id="sheetX" aria-label="닫기">✕</button>
+    <h2>이 표지를 어떻게 쓸까요?</h2>
+    <button class="pc-opt main" type="button" data-do="replace"><b>이 표지로 바꾸기</b><small>앱이 만든 표지 카드를 이 모양으로 바꿔요</small></button>
+    <button class="pc-opt" type="button" data-do="add"><b>새 표지 페이지로 추가</b><small>지금 표지는 그대로 두고, 이 표지를 한 장 더 보관해요</small></button>
+    <div class="pc-sw"><button class="pc-tg" type="button" id="shareColor" aria-pressed="true" aria-label="책 색으로도 쓰기"></button><div>책 색으로도 쓰기<small>서재 카드 · PDF 표지 · 카드뉴스에 같은 색이 이어져요</small></div></div>
+  </div>
+</div>
+<div class="pc-toast" id="toast" hidden></div>
+
+<script type="module">
+import { renderCardNews, CARD_THEMES, CARD_FONTS, fontSpec, loadCardFont } from './js/cardnews.js';
+import { fitText, drawLines, fontOf } from './js/draw.js';
+import { THEMES } from './js/themes.js';
+import { fileToCanvas } from './js/util.js';
+
+const T = Object.fromEntries(THEMES.map((t) => [t.id, t]));
+const NAME = Object.fromEntries(CARD_THEMES);
+const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ocean', 'sky', 'slate', 'dawn', 'ink']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist']], ['검정', ['gold', 'mono']]];
+const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']]];
+const INK_COLORS = [['#ffffff', '흰색'], ['#1f1d1a', '검정'], ['#f6d860', '노랑'], ['#ff6b5b', '빨강'], ['#7ec8f2', '하늘'], ['#a6e07a', '연두']];
+const ALIGN_ICON = {
+  left: '<svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 5h14M3 9h9M3 13h14M3 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+  center: '<svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 5h14M5.5 9h9M3 13h14M5.5 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+  right: '<svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 5h14M8 9h9M3 13h14M8 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+};
+const ALIGN_NAME = { left: '왼쪽 정렬', center: '가운데 정렬', right: '오른쪽 정렬' };
+const CW = 900, CH = 1200;
+const BOOK = { title: '사피엔스', authors: '유발 하라리', isbn: '9788934972464' };
+
+const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
+const $ = (s) => document.querySelector(s);
+const pct = (v) => Math.round(v * 100) + '%';
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2800); };
+
+const f0 = T.forest;
+const st = {
+  title: BOOK.title, authors: BOOK.authors, isbn: false,
+  style: { theme: f0.bg, color: f0.c1, color2: f0.c2, accent: f0.accent, tid: f0.id, font: 'gothic', fontPct: 100, inkColor: '', align: 'center' },
+  usePhoto: false, img: null, ph: { mode: 'orig', dark: 0.3, zoom: 1, x: 0.5, y: 0.5, dir: 'bottom', tone: 'black', str: 0.7 },
+  tab: 'text', cfam: '', sgrp: '종이', sgrpPicked: false, shapePicked: false,
+};
+const prev = $('.ce-prev'), panel = $('.ce-panel');
+let seq = 0, timer = 0, shapeSeq = 0;
+
+// ── 표지 그리기: 배경은 카드뉴스와 같은 그림(20가지), 글은 가운데 제목 + 저자 ──
+async function renderCover(s, W = CW, H = CH) {
+  const o = s.style;
+  const c = await renderCardNews({ title: s.title }, '', { theme: o.theme, color: o.color, color2: o.color2, accent: o.accent, tid: o.tid, size: [W, H], bgOnly: true, ...(s.usePhoto && s.img ? { photo: { ...s.ph, img: s.img } } : {}) });
+  const g = c.getContext('2d');
+  await loadCardFont(o.font);
+  const fs = fontSpec(o.font), fp = (+o.fontPct || 100) / 100;
+  const ink = /^#[0-9a-f]{6}$/i.test(o.inkColor) ? o.inkColor : c.__ink;
+  const sub = /^#[0-9a-f]{6}$/i.test(o.inkColor) ? o.inkColor : c.__sub;
+  const align = o.align, ax = align === 'left' ? 100 : align === 'right' ? W - 100 : W / 2;
+  if (c.__onPhoto) { g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 18; g.shadowOffsetY = 2; }
+  const k = W / 900;
+  const t = fitText(g, (s.title || '').trim() || '제목 없음', { maxW: W - 200 * k, maxH: 560 * k, size: Math.round(100 * fp * k), min: Math.round(44 * Math.min(1, fp) * k), weight: fs.w, lh: 1.25, family: fs.fam, maxLines: 6 });
+  const au = s.authors.trim();
+  const auSize = Math.round(40 * Math.max(0.8, Math.min(1.2, fp)) * k);
+  const blockH = t.h + (au ? auSize * 1.4 + 26 * k : 0);
+  const y0 = Math.max(110 * k, H * 0.4 - blockH / 2);
+  drawLines(g, t, ax, y0, { align, color: ink, weight: fs.w, family: fs.fam });
+  if (au) { g.font = fontOf(auSize, 400, fs.fam); g.fillStyle = sub; g.textAlign = align; g.textBaseline = 'top'; g.fillText(au.slice(0, 40), ax, y0 + t.h + 26 * k); }
+  if (s.isbn) { g.shadowColor = 'transparent'; g.font = fontOf(Math.round(26 * k), 500); g.fillStyle = sub; g.globalAlpha = 0.75; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText('ISBN ' + BOOK.isbn, W / 2, H - 90 * k); g.globalAlpha = 1; }
+  return c;
+}
+function draw(delay = 0) {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const my = ++seq;
+    const c = await renderCover(st);
+    if (my !== seq) return;
+    prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0);
+    prev.style.aspectRatio = `${CW} / ${CH}`;
+    prev.classList.toggle('photo', st.usePhoto && !!st.img);
+  }, delay);
+}
+// 사진 표지: 손가락으로 끌어 위치 옮기기
+let drag = null;
+prev.addEventListener('pointerdown', (e) => { if (!(st.usePhoto && st.img)) return; drag = { x: e.clientX, y: e.clientY, px: st.ph.x, py: st.ph.y }; prev.setPointerCapture(e.pointerId); });
+prev.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const r = prev.getBoundingClientRect(), sc = CW / r.width, iw = st.img.width, ih = st.img.height, k = Math.max(CW / iw, CH / ih) * Math.max(1, st.ph.zoom);
+  const ox = iw * k - CW, oy = ih * k - CH;
+  if (ox > 1) st.ph.x = Math.max(0, Math.min(1, drag.px - (e.clientX - drag.x) * sc / ox));
+  if (oy > 1) st.ph.y = Math.max(0, Math.min(1, drag.py - (e.clientY - drag.y) * sc / oy));
+  draw(0);
+});
+prev.addEventListener('pointerup', () => { drag = null; });
+prev.addEventListener('pointercancel', () => { drag = null; });
+
+// ── 탭 ──
+function setTab(t) {
+  st.tab = t;
+  document.querySelectorAll('.ce-tab').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t));
+  panel.replaceChildren();
+  ({ text: buildText, color: buildColor, photo: buildPhoto })[t]();
+}
+document.querySelectorAll('.ce-tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+function buildText() {
+  const s = st.style;
+  const ta = h('<textarea rows="2" id="ceTitle" aria-label="표지 제목"></textarea>'); ta.value = st.title;
+  ta.addEventListener('input', () => { st.title = ta.value; draw(200); });
+  const reset = h('<button class="ce-side" type="button" aria-label="제목·저자를 책 정보대로 되돌리기"><span>↺</span>원래대로</button>');
+  reset.addEventListener('click', () => { st.title = BOOK.title; st.authors = BOOK.authors; setTab('text'); draw(); toast('제목·저자를 책 정보대로 되돌렸어요'); });
+  const row = h('<div class="ce-textrow"></div>'); const side = h('<div class="ce-sidecol"></div>'); side.append(reset); row.append(ta, side);
+  const src = h('<input class="ce-inp" type="text" id="ceAuthors" placeholder="저자" aria-label="저자">'); src.value = st.authors;
+  src.addEventListener('input', () => { st.authors = src.value; draw(200); });
+  const isbn = h(`<button class="ce-mini" type="button" style="width:auto;padding:0 12px;font-size:12.5px" aria-pressed="${st.isbn}">ISBN</button>`);
+  isbn.style.cssText += st.isbn ? ';background:var(--forest);color:#fff' : '';
+  isbn.addEventListener('click', () => { st.isbn = !st.isbn; isbn.style.background = st.isbn ? 'var(--forest)' : '#fff'; isbn.style.color = st.isbn ? '#fff' : ''; draw(); });
+  const srow = h('<div class="ce-srcrow"></div>'); srow.append(src, isbn);
+  const fonts = h(`<div class="ce-scroll" id="ceFonts">${CARD_FONTS.map(([k, n]) => `<button class="ce-chip" type="button" data-font="${k}" aria-pressed="${k === s.font}" style="font-family:${fontSpec(k).fam};font-weight:${fontSpec(k).w};font-size:15px">${n}</button>`).join('')}</div>`);
+  fonts.addEventListener('click', (e) => { const b = e.target.closest('[data-font]'); if (!b) return; s.font = b.dataset.font; fonts.querySelectorAll('.ce-chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+  const pv = Math.round(+s.fontPct || 100);
+  const sz = h(`<div class="ce-sz"><span>크기</span><input type="range" min="60" max="150" step="5" value="${pv}" aria-label="글씨 크기"><output>${pv}%</output></div>`);
+  const szIn = sz.querySelector('input'), szOut = sz.querySelector('output');
+  szIn.addEventListener('input', () => { s.fontPct = +szIn.value; szOut.textContent = szIn.value + '%'; draw(0); });
+  const al = h(`<div class="ce-al" role="group" aria-label="정렬">${['left', 'center', 'right'].map((k) => `<button type="button" data-align="${k}" aria-label="${ALIGN_NAME[k]}" aria-pressed="${s.align === k}">${ALIGN_ICON[k]}</button>`).join('')}</div>`);
+  al.addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (!b) return; s.align = b.dataset.align; al.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+  const szRow = h('<div class="ce-szrow"></div>'); szRow.append(sz, al);
+  const cur = /^#[0-9a-f]{6}$/i.test(s.inkColor) ? s.inkColor.toLowerCase() : '';
+  const ink = h(`<div class="ce-inkrow"><span>색</span><div class="ce-scroll"><button class="ce-ink auto" type="button" data-ink="" aria-label="자동" aria-pressed="${!cur}">A</button>${INK_COLORS.map(([c, n]) => `<button class="ce-ink" type="button" data-ink="${c}" aria-label="${n}" aria-pressed="${cur === c}" style="background:${c}"></button>`).join('')}<label class="ce-ink ce-inkcust" aria-label="직접 고르기"><input type="color" value="${cur || '#ffffff'}"></label></div></div>`);
+  ink.addEventListener('click', (e) => { const b = e.target.closest('[data-ink]'); if (!b) return; s.inkColor = b.dataset.ink; ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+  ink.querySelector('input').addEventListener('input', (e) => { s.inkColor = e.target.value; ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(120); });
+  panel.append(row, srow, fonts, szRow, ink);
+}
+
+function buildColor() {
+  const s = st.style;
+  const fam = FAMS.find((m) => m[0] === st.cfam) || FAMS.find((m) => m[1].includes(s.tid)) || FAMS[0];
+  const gi = SHAPE_GROUPS.findIndex((g) => (st.sgrpPicked ? g[0] === st.sgrp : g[1].includes(s.theme)));
+  const grp = SHAPE_GROUPS[gi < 0 ? 0 : gi];
+  const top = h(`<div class="ce-blk"><div class="ce-hd"><b>컬러</b><div class="ce-scroll ce-fil">${FAMS.map(([m]) => `<button class="ce-chip" type="button" data-cf="${m}" aria-pressed="${m === fam[0]}">${m}</button>`).join('')}</div></div>
+    <div class="ce-scroll" id="ceSw">${fam[1].map((id) => { const t = T[id]; return `<button class="ce-sw theme-sw" type="button" data-theme-id="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}"><i style="background:linear-gradient(135deg,${t.c1},${t.c2})"></i></button>`; }).join('')}
+      <label class="ce-sw ce-cust"><input type="color" id="ceCustom" value="${/^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#2d4a5b'}" aria-label="직접 고르기"></label></div></div>`);
+  const shapes = h(`<div class="ce-blk" style="min-height:0"><div class="ce-hd"><b>배경</b><div class="ce-scroll ce-fil">${SHAPE_GROUPS.map(([g]) => `<button class="ce-chip" type="button" data-gf="${g}" aria-pressed="${g === grp[0]}">${g}</button>`).join('')}</div></div><div class="ce-scroll" id="ceShapes"></div></div>`);
+  panel.append(top, shapes);
+  const box = shapes.querySelector('#ceShapes');
+  grp[1].forEach((id) => box.append(h(`<button class="ce-shape" type="button" data-theme="${id}" aria-label="${NAME[id]}" aria-pressed="${!st.usePhoto && s.theme === id}"><canvas width="128" height="170"></canvas></button>`)));
+  paintShapes();
+  top.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-cf]'); if (m) { st.cfam = m.dataset.cf; return setTab('color'); }
+    const b = e.target.closest('[data-theme-id]'); if (!b) return;
+    const t = T[b.dataset.themeId];
+    Object.assign(s, { color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, ...(st.shapePicked ? {} : { theme: t.bg }) });
+    st.usePhoto = false; setTab('color'); draw();
+  });
+  top.querySelector('#ceCustom').addEventListener('input', (e) => { Object.assign(s, { color: e.target.value, color2: '', accent: '', tid: '' }); st.usePhoto = false; draw(200); clearTimeout(buildColor.t); buildColor.t = setTimeout(paintShapes, 400); });
+  shapes.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-gf]'); if (g) { st.sgrp = g.dataset.gf; st.sgrpPicked = true; return setTab('color'); }
+    const b = e.target.closest('[data-theme]'); if (!b) return;
+    s.theme = b.dataset.theme; st.shapePicked = true; st.usePhoto = false;
+    box.querySelectorAll('.ce-shape').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw();
+  });
+}
+async function paintShapes() {
+  const my = ++shapeSeq;
+  for (const b of panel.querySelectorAll('.ce-shape')) {
+    if (my !== shapeSeq) return;
+    const id = b.dataset.theme, s = st.style;
+    const c = await renderCardNews({ title: '' }, '', { theme: id, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, size: [CW, CH], bgOnly: true });
+    if (my !== shapeSeq) return;
+    const g = b.querySelector('canvas').getContext('2d'); g.drawImage(c, 0, 0, 128, 170);
+    g.font = '700 17px -apple-system,"Apple SD Gothic Neo",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c.__ink; g.fillText(NAME[id], 64, 85);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+
+// 샘플 사진 (시안용: 실제 앱에서는 앨범·카메라·이 책 사진)
+function samplePhoto() {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 1200; const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 760); sky.addColorStop(0, '#f6b98b'); sky.addColorStop(1, '#fbe3b8'); g.fillStyle = sky; g.fillRect(0, 0, 900, 1200);
+  g.fillStyle = '#fff3d6'; g.beginPath(); g.arc(620, 520, 120, 0, 7); g.fill();
+  g.fillStyle = '#7f6a8f'; g.beginPath(); g.moveTo(0, 760); g.lineTo(230, 520); g.lineTo(430, 700); g.lineTo(640, 470); g.lineTo(900, 720); g.lineTo(900, 1200); g.lineTo(0, 1200); g.fill();
+  g.fillStyle = '#3d3a55'; g.fillRect(0, 860, 900, 340);
+  return c;
+}
+async function usePhoto(canvas) { st.img = canvas; st.usePhoto = true; st.ph.x = 0.5; st.ph.y = 0.5; st.ph.zoom = 1; setTab('photo'); draw(); }
+function buildPhoto() {
+  const file = h('<input type="file" accept="image/*" hidden id="ceFile">');
+  file.addEventListener('change', async () => { if (file.files[0]) { try { await usePhoto(await fileToCanvas(file.files[0], 1600)); } catch (e) { toast('사진을 열지 못했어요'); } } });
+  const src = h(`<div class="ce-src"><button class="ce-pbtn" type="button" id="ceAlbum"><span>🖼️</span>앨범</button><button class="ce-pbtn" type="button" id="ceCamBtn"><span>📷</span>찍기</button><button class="ce-pbtn" type="button" id="ceBookPh"><span>📖</span>이 책 사진</button>${st.usePhoto && st.img ? '<button class="ce-pbtn ce-off" type="button" id="ceOff" aria-label="사진 빼기">✕</button>' : ''}</div>`);
+  src.querySelector('#ceAlbum').onclick = () => file.click();
+  src.querySelector('#ceCamBtn').onclick = () => file.click();
+  src.querySelector('#ceBookPh').onclick = () => usePhoto(samplePhoto());
+  const off = src.querySelector('#ceOff'); if (off) off.onclick = () => { st.usePhoto = false; setTab('photo'); draw(); };
+  panel.append(file, src);
+  if (!(st.usePhoto && st.img)) { panel.append(h('<p class="ce-hint">사진을 고르면 위 표지의 배경이 돼요. 사진 위에서 손가락으로 끌면 위치를 옮겨요. (시안에서는 ‘이 책 사진’이 샘플 사진이에요)</p>')); return; }
+  const seg = h(`<div class="ce-seg">${[['orig', '원본 그대로'], ['grad', '아래만 어둡게']].map(([k, n]) => `<button type="button" data-k="${k}" aria-pressed="${k === st.ph.mode}">${n}</button>`).join('')}</div>`);
+  seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.ph.mode = b.dataset.k; setTab('photo'); draw(); });
+  const sl = (key, label, min, max, step, fmt) => { const d = h(`<div class="ce-sl"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${st.ph[key]}" aria-label="${label}"><output>${fmt(st.ph[key])}</output></div>`); const i = d.querySelector('input'), o = d.querySelector('output'); i.addEventListener('input', () => { st.ph[key] = +i.value; o.textContent = fmt(+i.value); draw(0); }); return d; };
+  panel.append(seg, st.ph.mode === 'orig' ? sl('dark', '어둡게', 0, 0.6, 0.02, pct) : sl('str', '진하기', 0.1, 1, 0.02, pct), sl('zoom', '사진 확대', 1, 2.2, 0.05, (v) => Math.round(v * 100) + '%'));
+}
+
+// ── 적용 / 닫기 ──
+const sheet = $('#applySheet');
+$('#apply').addEventListener('click', () => { sheet.hidden = false; });
+$('#sheetX').addEventListener('click', () => { sheet.hidden = true; });
+sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
+$('#shareColor').addEventListener('click', (e) => { const b = e.currentTarget; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
+sheet.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => {
+  const share = $('#shareColor').getAttribute('aria-pressed') === 'true';
+  sheet.hidden = true;
+  toast((b.dataset.do === 'replace' ? '표지를 이 모양으로 바꿨어요' : '새 표지 페이지로 추가했어요') + (share ? ' · 서재·PDF·카드뉴스 색도 함께 바뀌어요' : '') + ' (시안이라 실제로 저장되진 않아요)');
+}));
+$('.ce-x').addEventListener('click', () => toast('시안: 실제 앱에서는 책 화면으로 돌아가요'));
+
+setTab('text'); draw();
+</script>
+</body>
+</html>
