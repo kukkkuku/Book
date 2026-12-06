@@ -4,131 +4,255 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex">
-<title>표지 편집 시안</title>
-<link rel="stylesheet" href="css/app.css">
+<title>편집 화면 시안</title>
 <style>
-/* 시안 전용: 적용 시트·알림 (편집기 자체는 앱의 카드 편집기와 같은 스타일을 그대로 씀) */
-#cardEditor { z-index: 1; }
-.pc-sheet { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; background: rgba(20,28,34,.4); }
-.pc-card { width: 100%; background: var(--paper); border-radius: 18px 18px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -8px 30px rgba(0,0,0,.2); }
-.pc-card h2 { margin: 0; font-size: 16px; }
-.pc-opt { text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: 11px 13px; display: flex; flex-direction: column; gap: 2px; }
-.pc-opt b { font-size: 14.5px; }
-.pc-opt small { color: var(--ink2); font-size: 12px; }
-.pc-opt.main { background: var(--forest); border-color: var(--forest); color: #fff; }
-.pc-opt.main small { color: rgba(255,255,255,.8); }
-.pc-sw { display: flex; align-items: center; gap: 10px; padding: 4px 2px; font-size: 13.5px; }
-.pc-sw small { display: block; color: var(--ink2); font-size: 11.5px; }
-.pc-tg { flex: none; width: 46px; height: 28px; border-radius: 999px; background: #cfcabb; position: relative; transition: background .15s; }
-.pc-tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
-.pc-tg[aria-pressed=true] { background: var(--forest); }
-.pc-tg[aria-pressed=true]::after { left: 21px; }
-.pc-x { align-self: flex-end; border: 0; background: none; font-size: 14px; color: var(--ink2); }
-.pc-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 90; background: #1e2b34; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; max-width: 90vw; text-align: center; }
-#cardEditor .ce-reset { flex: none; width: 46px; display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; padding: 0; font-size: 11px; color: var(--muted, #6d7780); }
-#cardEditor .ce-reset i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1.5px dashed #b9b3a2; font-style: normal; font-size: 17px; background: #fff; }
-#cardEditor .ce-prev { box-shadow: 0 8px 28px rgba(30,43,52,.3); }
+@font-face { font-family: "Single Day"; src: url("fonts/SingleDay.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Gowun Batang"; src: url("fonts/GowunBatang-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Gowun Dodum"; src: url("fonts/GowunDodum-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Yeon Sung"; src: url("fonts/YeonSung-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gamja Flower"; src: url("fonts/GamjaFlower-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #f5f3ee; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+button { font: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; padding: 0; }
+/* 편집 화면 시안 — 아이콘 중심, 글자 최소. (iOS 리더 설정 시트 스타일) */
+:root { --ed-bg: #f5f3ee; --ed-sheet: #fff; --ed-tile: #f1efe9; --ed-sel: #1e2b34; --ed-ink: #1e2b34; --ed-mut: #8a8f93; }
+html, body { overflow: hidden; }
+#ed { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; background: var(--ed-bg); color: var(--ed-ink); padding-top: env(safe-area-inset-top, 0px); }
+#ed button { -webkit-tap-highlight-color: transparent; }
+button { color: inherit; }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 위 막대 */
+.tb { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; height: 52px; padding: 0 6px; }
+.ib { width: 44px; height: 44px; border: 0; background: none; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.ib:active { background: rgba(0,0,0,.07); }
+.ib.ok { background: var(--ed-sel); color: #fff; width: 40px; height: 40px; justify-self: center; }
+.ib.ok:active { background: #000; }
+.mode { justify-self: center; display: inline-flex; background: #e6e3da; border-radius: 999px; padding: 3px; }
+.mode button { border: 0; background: none; border-radius: 999px; padding: 6px 16px; font-size: 13.5px; font-weight: 600; color: var(--ed-mut); cursor: pointer; }
+.mode button[aria-pressed=true] { background: #fff; color: var(--ed-ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+
+/* 미리보기 */
+.stage { display: flex; align-items: center; justify-content: center; padding: 4px 18px 12px; min-height: 0; min-width: 0; overflow: hidden; }
+.stage canvas { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 10px 30px rgba(30,43,52,.28); touch-action: none; }
+
+/* 아래 시트 */
+.sheet { background: var(--ed-sheet); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.1); padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 9px; max-height: min(58vh, 430px); }
+.sheet.kb { max-height: none; }
+.tabs { display: flex; justify-content: center; gap: 6px; }
+.tab { width: 64px; height: 44px; border: 0; border-radius: 14px; background: none; display: grid; place-items: center; color: var(--ed-mut); cursor: pointer; }
+.tab[aria-selected=true] { background: var(--ed-sel); color: #fff; }
+.pn { margin: 0 -8px; padding: 0 8px; min-height: 0; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 2px; }
+
+/* 공통 조각 */
+.pn > * { flex-shrink: 0; }
+.pn > .sc, .pn > .dots { flex: none; }
+.row { display: flex; align-items: center; gap: 10px; }
+.sc { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 5px; margin: -5px; flex: 1; min-width: 0; }
+.sc::-webkit-scrollbar { display: none; }
+.tile { flex: none; min-width: 58px; height: 46px; border: 2px solid transparent; border-radius: 14px; background: var(--ed-tile); display: grid; place-items: center; cursor: pointer; padding: 0 10px; }
+.tile[aria-pressed=true] { border-color: var(--ed-sel); background: #fff; }
+.tile.on { background: var(--ed-sel); color: #fff; }
+.grp { display: flex; background: var(--ed-tile); border-radius: 14px; padding: 3px; flex: none; }
+.grp button { width: 46px; height: 40px; border: 0; background: none; border-radius: 11px; display: grid; place-items: center; cursor: pointer; }
+.grp button[aria-pressed=true] { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+
+/* 글 탭 */
+.ta { flex: 1; min-width: 0; border: 0; background: var(--ed-tile); border-radius: 14px; padding: 12px 14px; font-size: 16px; font-family: inherit; color: inherit; resize: none; line-height: 1.4; height: 58px; }
+.ta:focus, .inp:focus { outline: 2px solid var(--ed-sel); }
+.col2 { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.col2 .ib { background: var(--ed-tile); border-radius: 12px; width: 44px; height: 25px; }
+.inp { flex: 1; min-width: 0; border: 0; background: var(--ed-tile); border-radius: 12px; padding: 0 12px; height: 38px; font-size: 14.5px; font-family: inherit; color: inherit; }
+.fonts .tile { flex-direction: column; gap: 1px; min-width: 62px; align-content: center; }
+.fonts .tile b { font-size: 19px; line-height: 1; font-weight: 600; }
+.fonts .tile small { font-size: 10px; color: var(--ed-mut); }
+.fonts .tile[aria-pressed=true] small { color: var(--ed-ink); }
+.sz { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; background: var(--ed-tile); border-radius: 14px; height: 42px; padding: 0 12px; }
+.sz span { font-weight: 700; color: var(--ed-mut); flex: none; }
+.sz .sm { font-size: 13px; } .sz .lg { font-size: 22px; }
+.dots { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; align-items: center; flex: 1; min-width: 0; padding: 6px; margin: -6px; }
+.dots::-webkit-scrollbar { display: none; }
+.dot { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(0,0,0,.12); padding: 0; cursor: pointer; position: relative; }
+.dot[aria-pressed=true] { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px var(--ed-sel); }
+.dot.auto { background: conic-gradient(#ff6b5b, #f6d860, #a6e07a, #7ec8f2, #b58bf0, #ff6b5b); }
+.dot.auto::after { content: "A"; position: absolute; inset: 4px; border-radius: 50%; background: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+.dot.pick { background: conic-gradient(#ff6b5b, #f6d860, #a6e07a, #7ec8f2, #b58bf0, #ff6b5b); overflow: hidden; }
+.dot.pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+
+/* 컬러 탭 */
+.pill { display: flex; align-items: center; gap: 12px; background: var(--ed-tile); border-radius: 999px; padding: 8px 14px; flex: none; align-self: center; }
+.pill .dot { width: 26px; height: 26px; }
+.sw { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 2px solid rgba(0,0,0,.1); padding: 0; cursor: pointer; }
+.sw[aria-pressed=true] { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px var(--ed-sel); }
+.shape { flex: none; width: 64px; height: 84px; border: 2px solid transparent; border-radius: 12px; padding: 0; overflow: hidden; background: var(--ed-tile); cursor: pointer; }
+.shape[aria-pressed=true] { border-color: var(--ed-sel); }
+.shape canvas { width: 100%; height: 100%; display: block; }
+
+/* 사진 탭 */
+.src .tile { height: 64px; flex: 1; flex-direction: column; gap: 4px; }
+.src .tile.off { flex: none; width: 64px; min-width: 0; color: #c0392b; }
+.sl { display: flex; align-items: center; gap: 10px; background: var(--ed-tile); border-radius: 14px; height: 46px; padding: 0 14px; color: var(--ed-mut); }
+.sl svg { flex: none; }
+.sl input, .sz input { flex: 1; min-width: 0; }
+#ed input[type=range] { -webkit-appearance: none; appearance: none; height: 28px; background: transparent; margin: 0; }
+#ed input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #cfcdc5; }
+#ed input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.35); margin-top: -11px; }
+#ed input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #cfcdc5; }
+#ed input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.35); }
+
+/* 비율 탭 */
+.rts { display: flex; gap: 10px; }
+.rt { flex: 1; height: 92px; border: 2px solid transparent; border-radius: 14px; background: var(--ed-tile); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; cursor: pointer; }
+.rt[aria-pressed=true] { border-color: var(--ed-sel); background: #fff; }
+.rt i { display: block; height: 46px; border: 2px solid currentColor; border-radius: 4px; }
+.rt b { font-size: 12px; color: var(--ed-mut); }
+.tg { display: flex; align-items: center; justify-content: space-between; background: var(--ed-tile); border-radius: 14px; height: 50px; padding: 0 14px 0 12px; }
+.tg > span { display: flex; align-items: center; gap: 10px; }
+.sw2 { width: 50px; height: 30px; border: 0; border-radius: 999px; background: #cfcdc5; position: relative; cursor: pointer; flex: none; transition: background .15s; }
+.sw2::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+.sw2[aria-pressed=true] { background: #34c759; }
+.sw2[aria-pressed=true]::after { left: 23px; }
+
+/* 적용 시트 */
+.ov { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; background: rgba(20,28,34,.4); }
+.ov[hidden] { display: none; }
+.ov .sheet { width: 100%; max-height: none; gap: 14px; }
+.ov .big { display: flex; gap: 10px; }
+.ov .big button { flex: 1; height: 92px; border: 0; border-radius: 16px; background: var(--ed-tile); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ov .big button.main { background: var(--ed-sel); color: #fff; }
+.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 90; background: #1e2b34; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; max-width: 90vw; text-align: center; }
+.toast[hidden] { display: none; }
 </style>
 </head>
 <body>
-<div id="cardEditor" role="dialog" aria-label="표지 꾸미기">
-  <div class="ce-top"><button class="ce-x" type="button" aria-label="닫기">✕</button><b>표지 꾸미기</b><span class="ce-save"><button class="ce-btn" id="apply" type="button">적용</button></span></div>
-  <main class="ce-stage"><canvas class="ce-prev" aria-label="표지 미리보기"></canvas></main>
-  <section class="ce-dock">
-    <div class="ce-tabs" role="tablist">
-      <button class="ce-tab" role="tab" data-tab="text"><span>✏️</span>글</button>
-      <button class="ce-tab" role="tab" data-tab="color"><span>🎨</span>컬러·배경</button>
-      <button class="ce-tab" role="tab" data-tab="photo"><span>🖼️</span>사진 표지</button>
-    </div>
-    <div class="ce-panel"></div>
+<div id="ed">
+  <div class="tb">
+    <button class="ib" id="bx" type="button" aria-label="닫기"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="mode" role="group" aria-label="시안 전환 (시안에서만 보여요)"><button type="button" data-mode="card" aria-pressed="true">카드뉴스</button><button type="button" data-mode="cover" aria-pressed="false">표지</button></div>
+    <button class="ib ok" id="bok" type="button" aria-label="완료"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+  </div>
+  <main class="stage"><canvas id="prev" aria-label="미리보기"></canvas></main>
+  <section class="sheet" id="sheet">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="pn" id="pn"></div>
   </section>
 </div>
-<div class="pc-sheet" id="applySheet" hidden>
-  <div class="pc-card" role="dialog" aria-label="표지 적용">
-    <button class="pc-x" type="button" id="sheetX" aria-label="닫기">✕</button>
-    <h2>이 표지를 어떻게 쓸까요?</h2>
-    <button class="pc-opt main" type="button" data-do="replace"><b>이 표지로 바꾸기</b><small>앱이 만든 표지 카드를 이 모양으로 바꿔요</small></button>
-    <button class="pc-opt" type="button" data-do="add"><b>새 표지 페이지로 추가</b><small>지금 표지는 그대로 두고, 이 표지를 한 장 더 보관해요</small></button>
-    <div class="pc-sw"><button class="pc-tg" type="button" id="shareColor" aria-pressed="true" aria-label="책 색으로도 쓰기"></button><div>책 색으로도 쓰기<small>서재 카드 · PDF 표지 · 카드뉴스에 같은 색이 이어져요</small></div></div>
-  </div>
+<div class="ov" id="ov" hidden>
+  <div class="sheet" id="ovSheet" role="dialog"></div>
 </div>
-<div class="pc-toast" id="toast" hidden></div>
+<div class="toast" id="toast" hidden></div>
 
 <script type="module">
-import { renderCardNews, CARD_THEMES, CARD_FONTS, fontSpec, loadCardFont } from './js/cardnews.js';
+import { renderCardNews, CARD_THEMES, CARD_FONTS, CARD_RATIOS, fontSpec, loadCardFont } from './js/cardnews.js';
 import { fitText, drawLines, fontOf } from './js/draw.js';
 import { THEMES } from './js/themes.js';
 import { fileToCanvas } from './js/util.js';
 
+/* ── 아이콘 ── */
+const I = {
+  text: '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>',
+  palette: '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c1.4 0 2-.9 2-1.8 0-1.2-1-1.5-1-2.6 0-.9.7-1.6 1.7-1.6H17a4 4 0 004-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r=".6"/><circle cx="10" cy="7" r=".6"/><circle cx="15" cy="7.5" r=".6"/></svg>',
+  photo: '<svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10.5" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg>',
+  ratio: '<svg width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8h6M9 12h6"/></svg>',
+  copy: '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 017.5 4H15"/></svg>',
+  mark: '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M7 4h10a1 1 0 011 1v15l-6-4-6 4V5a1 1 0 011-1z"/></svg>',
+  markOn: '<svg width="20" height="20" viewBox="0 0 24 24" style="fill:currentColor"><path d="M7 4h10a1 1 0 011 1v15l-6-4-6 4V5a1 1 0 011-1z"/></svg>',
+  swap: '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M8 4v16M8 4L4.5 7.5M8 4l3.5 3.5M16 20V4M16 20l-3.5-3.5M16 20l3.5-3.5"/></svg>',
+  reset: '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 12a8 8 0 108-8c-2.4 0-4.5 1-6 2.7M4 5v4h4"/></svg>',
+  album: '<svg width="26" height="26" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.6"/><path d="M3.5 16.5l5-4.5 4 3.5 3-2.5 5 4"/></svg>',
+  cam: '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  book: '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/></svg>',
+  trash: '<svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></svg>',
+  half: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 13h17v4.5a3 3 0 01-3 3h-11a3 3 0 01-3-3z" style="fill:currentColor;opacity:.35;stroke:none"/></svg>',
+  full: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 16l5-4.5 4 3.5 3-2.5 5 4"/></svg>',
+  sunS: '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg>',
+  sunL: '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>',
+  zoomS: '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+  zoomL: '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5"/></svg>',
+  replace: '<svg width="28" height="28" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
+  add: '<svg width="28" height="28" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
+  save: '<svg width="28" height="28" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>',
+  isbn: '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M5 5v14M8.5 5v14M12 5v14M15.5 5v14M19 5v14" style="stroke-width:1.6"/></svg>',
+  bookmark: '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 6.5C6 5.5 9 5.5 12 7c3-1.5 6-1.5 8-.5V18c-2-1-5-1-8 .5-3-1.5-6-1.5-8-.5z"/></svg>',
+};
+const ALIGN = {
+  left: '<svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 9h9M3 13h14M3 17h9"/></svg>',
+  center: '<svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M5.5 9h9M3 13h14M5.5 17h9"/></svg>',
+  right: '<svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M8 9h9M3 13h14M8 17h9"/></svg>',
+};
+const ALIGN_NAME = { left: '왼쪽', center: '가운데', right: '오른쪽' };
+
 const T = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 const NAME = Object.fromEntries(CARD_THEMES);
+const SHAPES = ['solid', 'gradient', 'split', 'aurora', 'glow', 'paper', 'notebook', 'kraft', 'tape', 'grid', 'stripe', 'wave', 'bokeh', 'spine', 'dots', 'marker', 'frame', 'night', 'chalk', 'ribbon'];
 const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ocean', 'sky', 'slate', 'dawn', 'ink']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist']], ['검정', ['gold', 'mono']]];
-const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']]];
-const INK_COLORS = [['#ffffff', '흰색'], ['#1f1d1a', '검정'], ['#f6d860', '노랑'], ['#ff6b5b', '빨강'], ['#7ec8f2', '하늘'], ['#a6e07a', '연두']];
-const ALIGN_ICON = {
-  left: '<svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 5h14M3 9h9M3 13h14M3 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
-  center: '<svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 5h14M5.5 9h9M3 13h14M5.5 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
-  right: '<svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 5h14M8 9h9M3 13h14M8 17h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
-};
-const ALIGN_NAME = { left: '왼쪽 정렬', center: '가운데 정렬', right: '오른쪽 정렬' };
-const CW = 900, CH = 1200;
+const INK = ['#ffffff', '#1f1d1a', '#f6d860', '#ff6b5b', '#7ec8f2', '#a6e07a'];
 const BOOK = { title: '사피엔스', authors: '유발 하라리', isbn: '9788934972464' };
+const SAMPLE = '직감은 그 생각에 공감해줄 사람을 찾았을 때에야 비로소 힘을 발휘한다';
+const CW = 900, CH = 1200;
 
-const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 const $ = (s) => document.querySelector(s);
-const pct = (v) => Math.round(v * 100) + '%';
-const toast = (m) => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2800); };
+const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600); };
+const hex = (v) => /^#[0-9a-f]{6}$/i.test(v);
 
 const f0 = T.forest;
+const base = { theme: f0.bg, color: f0.c1, color2: f0.c2, accent: f0.accent, tid: f0.id, font: 'gothic', fontPct: 100, inkColor: '', align: 'left' };
 const st = {
-  title: BOOK.title, authors: BOOK.authors, isbn: false,
-  style: { theme: f0.bg, color: f0.c1, color2: f0.c2, accent: f0.accent, tid: f0.id, font: 'gothic', fontPct: 100, inkColor: '', align: 'center' },
-  usePhoto: false, img: null, ph: { mode: 'orig', dark: 0.3, zoom: 1, x: 0.5, y: 0.5, dir: 'bottom', tone: 'black', str: 0.7 },
-  tab: 'text', cfam: '', sgrp: '종이', sgrpPicked: false, shapePicked: false,
+  mode: 'card', tab: 'text',
+  text: SAMPLE, source: '사피엔스 · 유발 하라리', exSaved: false,
+  title: BOOK.title, authors: BOOK.authors, isbn: false, showBook: true, ratio: '4:5',
+  card: { ...base }, cover: { ...base, align: 'center' },
+  usePhoto: false, img: null, ph: { mode: 'orig', dark: 0.3, zoom: 1, x: 0.5, y: 0.5, str: 0.7, dir: 'bottom', tone: 'black' },
+  fam: '',
 };
-const prev = $('.ce-prev'), panel = $('.ce-panel');
+const S = () => st[st.mode];
+const TABS = ['text', 'color', 'photo', 'ratio'];
+const TABICON = { text: I.text, color: I.palette, photo: I.photo, ratio: I.ratio };
+const TABNAME = { text: '글', color: '컬러와 배경', photo: '사진 배경', ratio: '비율' };
+const prev = $('#prev'), pn = $('#pn');
 let seq = 0, timer = 0, shapeSeq = 0;
 
-// ── 표지 그리기: 배경은 카드뉴스와 같은 그림(20가지), 글은 가운데 제목 + 저자 ──
-async function renderCover(s, W = CW, H = CH) {
-  const o = s.style;
-  const c = await renderCardNews({ title: s.title }, '', { theme: o.theme, color: o.color, color2: o.color2, accent: o.accent, tid: o.tid, size: [W, H], bgOnly: true, ...(s.usePhoto && s.img ? { photo: { ...s.ph, img: s.img } } : {}) });
+/* ── 그리기 ── */
+async function renderCover(o, W, H) {
+  const c = await renderCardNews({ title: st.title }, '', { theme: o.theme, color: o.color, color2: o.color2, accent: o.accent, tid: o.tid, size: [W, H], bgOnly: true, ...(st.usePhoto && st.img ? { photo: { ...st.ph, img: st.img } } : {}) });
   const g = c.getContext('2d');
   await loadCardFont(o.font);
   const fs = fontSpec(o.font), fp = (+o.fontPct || 100) / 100;
-  const ink = /^#[0-9a-f]{6}$/i.test(o.inkColor) ? o.inkColor : c.__ink;
-  const sub = /^#[0-9a-f]{6}$/i.test(o.inkColor) ? o.inkColor : c.__sub;
-  const align = o.align, ax = align === 'left' ? 100 : align === 'right' ? W - 100 : W / 2;
+  const ink = hex(o.inkColor) ? o.inkColor : c.__ink, sub = hex(o.inkColor) ? o.inkColor : c.__sub;
+  const ax = o.align === 'left' ? 100 : o.align === 'right' ? W - 100 : W / 2, k = W / 900;
   if (c.__onPhoto) { g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 18; g.shadowOffsetY = 2; }
-  const k = W / 900;
-  const t = fitText(g, (s.title || '').trim() || '제목 없음', { maxW: W - 200 * k, maxH: 560 * k, size: Math.round(100 * fp * k), min: Math.round(44 * Math.min(1, fp) * k), weight: fs.w, lh: 1.25, family: fs.fam, maxLines: 6 });
-  const au = s.authors.trim();
-  const auSize = Math.round(40 * Math.max(0.8, Math.min(1.2, fp)) * k);
-  const blockH = t.h + (au ? auSize * 1.4 + 26 * k : 0);
-  const y0 = Math.max(110 * k, H * 0.4 - blockH / 2);
-  drawLines(g, t, ax, y0, { align, color: ink, weight: fs.w, family: fs.fam });
-  if (au) { g.font = fontOf(auSize, 400, fs.fam); g.fillStyle = sub; g.textAlign = align; g.textBaseline = 'top'; g.fillText(au.slice(0, 40), ax, y0 + t.h + 26 * k); }
-  if (s.isbn) { g.shadowColor = 'transparent'; g.font = fontOf(Math.round(26 * k), 500); g.fillStyle = sub; g.globalAlpha = 0.75; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText('ISBN ' + BOOK.isbn, W / 2, H - 90 * k); g.globalAlpha = 1; }
+  const t = fitText(g, (st.title || '').trim() || '제목 없음', { maxW: W - 200 * k, maxH: 560 * k, size: Math.round(100 * fp * k), min: Math.round(44 * Math.min(1, fp) * k), weight: fs.w, lh: 1.25, family: fs.fam, maxLines: 6 });
+  const au = st.authors.trim(), auSize = Math.round(40 * Math.max(0.8, Math.min(1.2, fp)) * k);
+  const blockH = t.h + (au ? auSize * 1.4 + 26 * k : 0), y0 = Math.max(110 * k, H * 0.4 - blockH / 2);
+  drawLines(g, t, ax, y0, { align: o.align, color: ink, weight: fs.w, family: fs.fam });
+  if (au) { g.font = fontOf(auSize, 400, fs.fam); g.fillStyle = sub; g.textAlign = o.align; g.textBaseline = 'top'; g.fillText(au.slice(0, 40), ax, y0 + t.h + 26 * k); }
+  if (st.isbn) { g.shadowColor = 'transparent'; g.font = fontOf(Math.round(26 * k), 500); g.fillStyle = sub; g.globalAlpha = 0.75; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText('ISBN ' + BOOK.isbn, W / 2, H - 90 * k); g.globalAlpha = 1; }
   return c;
+}
+async function renderAny() {
+  const s = S();
+  if (st.mode === 'cover') return renderCover(s, CW, CH);
+  const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: st.ratio, font: s.font, source: st.source, showBook: st.showBook, fontPct: s.fontPct, inkColor: s.inkColor, align: s.align, ...(st.usePhoto && st.img ? { photo: { ...st.ph, img: st.img } } : {}) };
+  return renderCardNews({ title: BOOK.title, authors: [BOOK.authors] }, st.text, o);
 }
 function draw(delay = 0) {
   clearTimeout(timer);
   timer = setTimeout(async () => {
     const my = ++seq;
-    const c = await renderCover(st);
+    const c = await renderAny();
     if (my !== seq) return;
     prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0);
-    prev.style.aspectRatio = `${CW} / ${CH}`;
-    prev.classList.toggle('photo', st.usePhoto && !!st.img);
+    prev.style.aspectRatio = `${c.width} / ${c.height}`;
   }, delay);
 }
-// 사진 표지: 손가락으로 끌어 위치 옮기기
+// 사진 위에서 끌어 위치 옮기기
 let drag = null;
 prev.addEventListener('pointerdown', (e) => { if (!(st.usePhoto && st.img)) return; drag = { x: e.clientX, y: e.clientY, px: st.ph.x, py: st.ph.y }; prev.setPointerCapture(e.pointerId); });
 prev.addEventListener('pointermove', (e) => {
   if (!drag) return;
-  const r = prev.getBoundingClientRect(), sc = CW / r.width, iw = st.img.width, ih = st.img.height, k = Math.max(CW / iw, CH / ih) * Math.max(1, st.ph.zoom);
-  const ox = iw * k - CW, oy = ih * k - CH;
+  const r = prev.getBoundingClientRect(), sc = prev.width / r.width, iw = st.img.width, ih = st.img.height, k = Math.max(prev.width / iw, prev.height / ih) * Math.max(1, st.ph.zoom);
+  const ox = iw * k - prev.width, oy = ih * k - prev.height;
   if (ox > 1) st.ph.x = Math.max(0, Math.min(1, drag.px - (e.clientX - drag.x) * sc / ox));
   if (oy > 1) st.ph.y = Math.max(0, Math.min(1, drag.py - (e.clientY - drag.y) * sc / oy));
   draw(0);
@@ -136,86 +260,98 @@ prev.addEventListener('pointermove', (e) => {
 prev.addEventListener('pointerup', () => { drag = null; });
 prev.addEventListener('pointercancel', () => { drag = null; });
 
-// ── 탭 ──
+/* ── 탭 ── */
 function setTab(t) {
   st.tab = t;
-  document.querySelectorAll('.ce-tab').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t));
-  panel.replaceChildren();
-  ({ text: buildText, color: buildColor, photo: buildPhoto })[t]();
+  $('#tabs').replaceChildren(...TABS.map((k) => h(`<button class="tab" role="tab" type="button" data-tab="${k}" aria-label="${TABNAME[k]}" aria-selected="${k === t}">${TABICON[k]}</button>`)));
+  pn.replaceChildren();
+  ({ text: buildText, color: buildColor, photo: buildPhoto, ratio: buildRatio })[t]();
 }
-document.querySelectorAll('.ce-tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+  st.mode = b.dataset.mode; st.usePhoto = false;
+  document.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  setTab(st.tab); draw();
+}));
 
+/* 글 */
 function buildText() {
-  const s = st.style;
-  const ta = h('<textarea rows="2" id="ceTitle" aria-label="표지 제목"></textarea>'); ta.value = st.title;
-  ta.addEventListener('input', () => { st.title = ta.value; draw(200); });
-  const reset = h('<button class="ce-side" type="button" aria-label="제목·저자를 책 정보대로 되돌리기"><span>↺</span>원래대로</button>');
-  reset.addEventListener('click', () => { st.title = BOOK.title; st.authors = BOOK.authors; setTab('text'); draw(); toast('제목·저자를 책 정보대로 되돌렸어요'); });
-  const row = h('<div class="ce-textrow"></div>'); const side = h('<div class="ce-sidecol"></div>'); side.append(reset); row.append(ta, side);
-  const src = h('<input class="ce-inp" type="text" id="ceAuthors" placeholder="저자" aria-label="저자">'); src.value = st.authors;
-  src.addEventListener('input', () => { st.authors = src.value; draw(200); });
-  const isbn = h(`<button class="ce-mini" type="button" style="width:auto;padding:0 12px;font-size:12.5px" aria-pressed="${st.isbn}">ISBN</button>`);
-  isbn.style.cssText += st.isbn ? ';background:var(--forest);color:#fff' : '';
-  isbn.addEventListener('click', () => { st.isbn = !st.isbn; isbn.style.background = st.isbn ? 'var(--forest)' : '#fff'; isbn.style.color = st.isbn ? '#fff' : ''; draw(); });
-  const srow = h('<div class="ce-srcrow"></div>'); srow.append(src, isbn);
-  const fonts = h(`<div class="ce-scroll" id="ceFonts">${CARD_FONTS.map(([k, n]) => `<button class="ce-chip" type="button" data-font="${k}" aria-pressed="${k === s.font}" style="font-family:${fontSpec(k).fam};font-weight:${fontSpec(k).w};font-size:15px">${n}</button>`).join('')}</div>`);
-  fonts.addEventListener('click', (e) => { const b = e.target.closest('[data-font]'); if (!b) return; s.font = b.dataset.font; fonts.querySelectorAll('.ce-chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
-  const pv = Math.round(+s.fontPct || 100);
-  const sz = h(`<div class="ce-sz"><span>크기</span><input type="range" min="60" max="150" step="5" value="${pv}" aria-label="글씨 크기"><output>${pv}%</output></div>`);
-  const szIn = sz.querySelector('input'), szOut = sz.querySelector('output');
-  szIn.addEventListener('input', () => { s.fontPct = +szIn.value; szOut.textContent = szIn.value + '%'; draw(0); });
-  const al = h(`<div class="ce-al" role="group" aria-label="정렬">${['left', 'center', 'right'].map((k) => `<button type="button" data-align="${k}" aria-label="${ALIGN_NAME[k]}" aria-pressed="${s.align === k}">${ALIGN_ICON[k]}</button>`).join('')}</div>`);
+  const s = S(), cover = st.mode === 'cover';
+  const ta = h('<textarea class="ta" aria-label="글"></textarea>'); ta.value = cover ? st.title : st.text;
+  ta.addEventListener('input', () => { if (cover) st.title = ta.value; else { st.text = ta.value; st.exSaved = false; } draw(200); });
+  const side = h('<div class="col2"></div>');
+  if (cover) {
+    const rs = h(`<button class="ib" type="button" aria-label="책 정보대로 되돌리기">${I.reset}</button>`);
+    rs.onclick = () => { st.title = BOOK.title; st.authors = BOOK.authors; setTab('text'); draw(); toast('책 정보대로 되돌렸어요'); };
+    side.append(rs);
+  } else {
+    const cp = h(`<button class="ib" type="button" aria-label="복사">${I.copy}</button>`);
+    cp.onclick = async () => { try { await navigator.clipboard.writeText(st.text); toast('복사했어요'); } catch { toast('복사하지 못했어요'); } };
+    const ex = h(`<button class="ib" type="button" aria-label="발췌 저장">${st.exSaved ? I.markOn : I.mark}</button>`);
+    ex.onclick = () => { st.exSaved = true; ex.innerHTML = I.markOn; toast('발췌로 저장했어요'); };
+    side.append(cp, ex);
+  }
+  const r1 = h('<div class="row"></div>'); r1.append(ta, side);
+
+  const src = h(`<input class="inp" type="text" aria-label="${cover ? '저자' : '출처'}" placeholder="${cover ? '저자' : '출처'}">`);
+  src.value = cover ? st.authors : st.source;
+  src.addEventListener('input', () => { if (cover) st.authors = src.value; else st.source = src.value; draw(200); });
+  const r2 = h('<div class="row"></div>'); r2.append(src);
+  const sw = h(`<button class="ib" type="button" aria-label="${cover ? '제목과 저자 바꾸기' : '글과 출처 바꾸기'}" style="background:var(--ed-tile);border-radius:12px;width:46px;height:38px">${I.swap}</button>`);
+  sw.onclick = () => { if (cover) [st.title, st.authors] = [st.authors, st.title]; else [st.text, st.source] = [st.source, st.text]; setTab('text'); draw(); };
+  r2.append(sw);
+  if (cover) {
+    const isbn = h(`<button class="tile${st.isbn ? ' on' : ''}" type="button" aria-label="ISBN 넣기" aria-pressed="${st.isbn}" style="height:38px;min-width:46px;padding:0">${I.isbn}</button>`);
+    isbn.onclick = () => { st.isbn = !st.isbn; isbn.classList.toggle('on', st.isbn); isbn.setAttribute('aria-pressed', st.isbn); draw(); };
+    r2.append(isbn);
+  }
+
+  const fonts = h(`<div class="sc fonts" role="group" aria-label="글꼴">${CARD_FONTS.map(([k, n]) => `<button class="tile" type="button" data-font="${k}" aria-label="${n}" aria-pressed="${k === s.font}"><b style="font-family:${fontSpec(k).fam};font-weight:${fontSpec(k).w}">가</b><small>${n}</small></button>`).join('')}</div>`);
+  fonts.addEventListener('click', (e) => { const b = e.target.closest('[data-font]'); if (!b) return; s.font = b.dataset.font; fonts.querySelectorAll('.tile').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+
+  const sz = h(`<div class="sz"><span class="sm">A</span><input type="range" min="60" max="150" step="5" value="${Math.round(+s.fontPct || 100)}" aria-label="글씨 크기"><span class="lg">A</span></div>`);
+  sz.querySelector('input').addEventListener('input', (e) => { s.fontPct = +e.target.value; draw(0); });
+  const al = h(`<div class="grp" role="group" aria-label="정렬">${['left', 'center', 'right'].map((k) => `<button type="button" data-align="${k}" aria-label="${ALIGN_NAME[k]} 정렬" aria-pressed="${s.align === k}">${ALIGN[k]}</button>`).join('')}</div>`);
   al.addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (!b) return; s.align = b.dataset.align; al.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
-  const szRow = h('<div class="ce-szrow"></div>'); szRow.append(sz, al);
-  const cur = /^#[0-9a-f]{6}$/i.test(s.inkColor) ? s.inkColor.toLowerCase() : '';
-  const ink = h(`<div class="ce-inkrow"><span>색</span><div class="ce-scroll"><button class="ce-ink auto" type="button" data-ink="" aria-label="자동" aria-pressed="${!cur}">A</button>${INK_COLORS.map(([c, n]) => `<button class="ce-ink" type="button" data-ink="${c}" aria-label="${n}" aria-pressed="${cur === c}" style="background:${c}"></button>`).join('')}<label class="ce-ink ce-inkcust" aria-label="직접 고르기"><input type="color" value="${cur || '#ffffff'}"></label></div></div>`);
+  const r3 = h('<div class="row"></div>'); r3.append(sz, al);
+
+  const cur = hex(s.inkColor) ? s.inkColor.toLowerCase() : '';
+  const ink = h(`<div class="dots" role="group" aria-label="글자 색"><button class="dot auto" type="button" data-ink="" aria-label="자동" aria-pressed="${!cur}"></button>${INK.map((c) => `<button class="dot" type="button" data-ink="${c}" aria-label="${c}" aria-pressed="${cur === c}" style="background:${c}"></button>`).join('')}<label class="dot pick" aria-label="직접 고르기"><input type="color" value="${cur || '#ffffff'}"></label></div>`);
   ink.addEventListener('click', (e) => { const b = e.target.closest('[data-ink]'); if (!b) return; s.inkColor = b.dataset.ink; ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
   ink.querySelector('input').addEventListener('input', (e) => { s.inkColor = e.target.value; ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(120); });
-  panel.append(row, srow, fonts, szRow, ink);
+  pn.append(r1, r2, fonts, r3, ink);
 }
 
+/* 컬러·배경 */
 function buildColor() {
-  const s = st.style;
-  const fam = FAMS.find((m) => m[0] === st.cfam) || FAMS.find((m) => m[1].includes(s.tid)) || FAMS[0];
-  const gi = SHAPE_GROUPS.findIndex((g) => (st.sgrpPicked ? g[0] === st.sgrp : g[1].includes(s.theme)));
-  const grp = SHAPE_GROUPS[gi < 0 ? 0 : gi];
-  const top = h(`<div class="ce-blk"><div class="ce-hd"><b>컬러</b><div class="ce-scroll ce-fil">${FAMS.map(([m]) => `<button class="ce-chip" type="button" data-cf="${m}" aria-pressed="${m === fam[0]}">${m}</button>`).join('')}</div></div>
-    <div class="ce-scroll" id="ceSw">${fam[1].map((id) => { const t = T[id]; return `<button class="ce-sw theme-sw" type="button" data-theme-id="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}"><i style="background:linear-gradient(135deg,${t.c1},${t.c2})"></i></button>`; }).join('')}
-      <label class="ce-sw ce-cust"><input type="color" id="ceCustom" value="${/^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#2d4a5b'}" aria-label="직접 고르기"></label></div></div>`);
-  const shapes = h(`<div class="ce-blk" style="min-height:0"><div class="ce-hd"><b>배경</b><div class="ce-scroll ce-fil">${SHAPE_GROUPS.map(([g]) => `<button class="ce-chip" type="button" data-gf="${g}" aria-pressed="${g === grp[0]}">${g}</button>`).join('')}</div></div><div class="ce-scroll" id="ceShapes"></div></div>`);
-  panel.append(top, shapes);
-  const box = shapes.querySelector('#ceShapes');
-  grp[1].forEach((id) => box.append(h(`<button class="ce-shape" type="button" data-theme="${id}" aria-label="${NAME[id]}" aria-pressed="${!st.usePhoto && s.theme === id}"><canvas width="128" height="170"></canvas></button>`)));
+  const s = S();
+  const fam = FAMS.find((m) => m[0] === st.fam) || FAMS.find((m) => m[1].includes(s.tid)) || FAMS[0];
+  const pill = h(`<div class="pill" role="group" aria-label="색 계열">${FAMS.map(([m, ids]) => { const t = T[ids[0]]; return `<button class="dot" type="button" data-fam="${m}" aria-label="${m}" aria-pressed="${m === fam[0]}" style="background:linear-gradient(135deg,${t.c1},${t.c2})"></button>`; }).join('')}</div>`);
+  pill.addEventListener('click', (e) => { const b = e.target.closest('[data-fam]'); if (!b) return; st.fam = b.dataset.fam; setTab('color'); });
+  const sws = h(`<div class="sc" role="group" aria-label="색">${fam[1].map((id) => { const t = T[id]; return `<button class="sw" type="button" data-tid="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}" style="background:linear-gradient(135deg,${t.c1},${t.c2})"></button>`; }).join('')}<label class="sw dot pick" style="width:46px;height:46px" aria-label="직접 고르기"><input type="color" value="${hex(s.color) ? s.color : '#2d4a5b'}"></label></div>`);
+  sws.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tid]'); if (!b) return;
+    const t = T[b.dataset.tid]; Object.assign(s, { color: t.c1, color2: t.c2, accent: t.accent, tid: t.id }); st.usePhoto = false;
+    sws.querySelectorAll('.sw').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); clearTimeout(buildColor.t); buildColor.t = setTimeout(paintShapes, 150);
+  });
+  sws.querySelector('input').addEventListener('input', (e) => { Object.assign(s, { color: e.target.value, color2: '', accent: '', tid: '' }); st.usePhoto = false; sws.querySelectorAll('[data-tid]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(150); clearTimeout(buildColor.t); buildColor.t = setTimeout(paintShapes, 400); });
+  const shapes = h(`<div class="sc" id="shapes" role="group" aria-label="배경">${SHAPES.map((id) => `<button class="shape" type="button" data-theme="${id}" aria-label="${NAME[id]}" aria-pressed="${!st.usePhoto && s.theme === id}"><canvas width="128" height="168"></canvas></button>`).join('')}</div>`);
+  shapes.addEventListener('click', (e) => { const b = e.target.closest('[data-theme]'); if (!b) return; s.theme = b.dataset.theme; st.usePhoto = false; shapes.querySelectorAll('.shape').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+  pn.append(pill, sws, shapes);
   paintShapes();
-  top.addEventListener('click', (e) => {
-    const m = e.target.closest('[data-cf]'); if (m) { st.cfam = m.dataset.cf; return setTab('color'); }
-    const b = e.target.closest('[data-theme-id]'); if (!b) return;
-    const t = T[b.dataset.themeId];
-    Object.assign(s, { color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, ...(st.shapePicked ? {} : { theme: t.bg }) });
-    st.usePhoto = false; setTab('color'); draw();
-  });
-  top.querySelector('#ceCustom').addEventListener('input', (e) => { Object.assign(s, { color: e.target.value, color2: '', accent: '', tid: '' }); st.usePhoto = false; draw(200); clearTimeout(buildColor.t); buildColor.t = setTimeout(paintShapes, 400); });
-  shapes.addEventListener('click', (e) => {
-    const g = e.target.closest('[data-gf]'); if (g) { st.sgrp = g.dataset.gf; st.sgrpPicked = true; return setTab('color'); }
-    const b = e.target.closest('[data-theme]'); if (!b) return;
-    s.theme = b.dataset.theme; st.shapePicked = true; st.usePhoto = false;
-    box.querySelectorAll('.ce-shape').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw();
-  });
 }
 async function paintShapes() {
-  const my = ++shapeSeq;
-  for (const b of panel.querySelectorAll('.ce-shape')) {
+  const my = ++shapeSeq, s = S();
+  for (const b of pn.querySelectorAll('.shape')) {
     if (my !== shapeSeq) return;
-    const id = b.dataset.theme, s = st.style;
-    const c = await renderCardNews({ title: '' }, '', { theme: id, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, size: [CW, CH], bgOnly: true });
+    const c = await renderCardNews({ title: '' }, '', { theme: b.dataset.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, size: [CW, CH], bgOnly: true });
     if (my !== shapeSeq) return;
-    const g = b.querySelector('canvas').getContext('2d'); g.drawImage(c, 0, 0, 128, 170);
-    g.font = '700 17px -apple-system,"Apple SD Gothic Neo",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c.__ink; g.fillText(NAME[id], 64, 85);
+    b.querySelector('canvas').getContext('2d').drawImage(c, 0, 0, 128, 168);
     await new Promise((r) => setTimeout(r, 0));
   }
 }
 
-// 샘플 사진 (시안용: 실제 앱에서는 앨범·카메라·이 책 사진)
+/* 사진 */
 function samplePhoto() {
   const c = document.createElement('canvas'); c.width = 900; c.height = 1200; const g = c.getContext('2d');
   const sky = g.createLinearGradient(0, 0, 0, 760); sky.addColorStop(0, '#f6b98b'); sky.addColorStop(1, '#fbe3b8'); g.fillStyle = sky; g.fillRect(0, 0, 900, 1200);
@@ -224,37 +360,75 @@ function samplePhoto() {
   g.fillStyle = '#3d3a55'; g.fillRect(0, 860, 900, 340);
   return c;
 }
-async function usePhoto(canvas) { st.img = canvas; st.usePhoto = true; st.ph.x = 0.5; st.ph.y = 0.5; st.ph.zoom = 1; setTab('photo'); draw(); }
+function usePhoto(canvas) { st.img = canvas; st.usePhoto = true; Object.assign(st.ph, { x: 0.5, y: 0.5, zoom: 1 }); setTab('photo'); draw(); }
+function slider(icL, icR, key, min, max, step) {
+  const d = h(`<div class="sl">${icL}<input type="range" min="${min}" max="${max}" step="${step}" value="${st.ph[key]}">${icR}</div>`);
+  d.querySelector('input').addEventListener('input', (e) => { st.ph[key] = +e.target.value; draw(0); });
+  return d;
+}
 function buildPhoto() {
-  const file = h('<input type="file" accept="image/*" hidden id="ceFile">');
-  file.addEventListener('change', async () => { if (file.files[0]) { try { await usePhoto(await fileToCanvas(file.files[0], 1600)); } catch (e) { toast('사진을 열지 못했어요'); } } });
-  const src = h(`<div class="ce-src"><button class="ce-pbtn" type="button" id="ceAlbum"><span>🖼️</span>앨범</button><button class="ce-pbtn" type="button" id="ceCamBtn"><span>📷</span>찍기</button><button class="ce-pbtn" type="button" id="ceBookPh"><span>📖</span>이 책 사진</button>${st.usePhoto && st.img ? '<button class="ce-pbtn ce-off" type="button" id="ceOff" aria-label="사진 빼기">✕</button>' : ''}</div>`);
-  src.querySelector('#ceAlbum').onclick = () => file.click();
-  src.querySelector('#ceCamBtn').onclick = () => file.click();
-  src.querySelector('#ceBookPh').onclick = () => usePhoto(samplePhoto());
-  const off = src.querySelector('#ceOff'); if (off) off.onclick = () => { st.usePhoto = false; setTab('photo'); draw(); };
-  panel.append(file, src);
-  if (!(st.usePhoto && st.img)) { panel.append(h('<p class="ce-hint">사진을 고르면 위 표지의 배경이 돼요. 사진 위에서 손가락으로 끌면 위치를 옮겨요. (시안에서는 ‘이 책 사진’이 샘플 사진이에요)</p>')); return; }
-  const seg = h(`<div class="ce-seg">${[['orig', '원본 그대로'], ['grad', '아래만 어둡게']].map(([k, n]) => `<button type="button" data-k="${k}" aria-pressed="${k === st.ph.mode}">${n}</button>`).join('')}</div>`);
+  const file = h('<input type="file" accept="image/*" hidden>');
+  file.addEventListener('change', async () => { if (file.files[0]) { try { usePhoto(await fileToCanvas(file.files[0], 1600)); } catch { toast('사진을 열지 못했어요'); } } });
+  const has = st.usePhoto && st.img;
+  const src = h(`<div class="row src"><button class="tile" type="button" data-p="album" aria-label="앨범">${I.album}</button><button class="tile" type="button" data-p="cam" aria-label="찍기">${I.cam}</button><button class="tile" type="button" data-p="book" aria-label="이 책 사진">${I.book}</button>${has ? `<button class="tile off" type="button" data-p="off" aria-label="사진 빼기">${I.trash}</button>` : ''}</div>`);
+  src.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    ({ album: () => file.click(), cam: () => file.click(), book: () => usePhoto(samplePhoto()), off: () => { st.usePhoto = false; setTab('photo'); draw(); } })[b.dataset.p]();
+  });
+  pn.append(file, src);
+  if (!has) return;
+  const seg = h(`<div class="grp" style="align-self:flex-start" role="group" aria-label="사진 스타일">${[['orig', I.full, '원본'], ['grad', I.half, '아래만 어둡게']].map(([k, ic, n]) => `<button type="button" data-k="${k}" aria-label="${n}" aria-pressed="${k === st.ph.mode}">${ic}</button>`).join('')}</div>`);
   seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.ph.mode = b.dataset.k; setTab('photo'); draw(); });
-  const sl = (key, label, min, max, step, fmt) => { const d = h(`<div class="ce-sl"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${st.ph[key]}" aria-label="${label}"><output>${fmt(st.ph[key])}</output></div>`); const i = d.querySelector('input'), o = d.querySelector('output'); i.addEventListener('input', () => { st.ph[key] = +i.value; o.textContent = fmt(+i.value); draw(0); }); return d; };
-  panel.append(seg, st.ph.mode === 'orig' ? sl('dark', '어둡게', 0, 0.6, 0.02, pct) : sl('str', '진하기', 0.1, 1, 0.02, pct), sl('zoom', '사진 확대', 1, 2.2, 0.05, (v) => Math.round(v * 100) + '%'));
+  pn.append(seg, st.ph.mode === 'orig' ? slider(I.sunS, I.sunL, 'dark', 0, 0.6, 0.02) : slider(I.sunS, I.sunL, 'str', 0.1, 1, 0.02), slider(I.zoomS, I.zoomL, 'zoom', 1, 2.2, 0.05));
 }
 
-// ── 적용 / 닫기 ──
-const sheet = $('#applySheet');
-$('#apply').addEventListener('click', () => { sheet.hidden = false; });
-$('#sheetX').addEventListener('click', () => { sheet.hidden = true; });
-sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
-$('#shareColor').addEventListener('click', (e) => { const b = e.currentTarget; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
-sheet.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => {
-  const share = $('#shareColor').getAttribute('aria-pressed') === 'true';
-  sheet.hidden = true;
-  toast((b.dataset.do === 'replace' ? '표지를 이 모양으로 바꿨어요' : '새 표지 페이지로 추가했어요') + (share ? ' · 서재·PDF·카드뉴스 색도 함께 바뀌어요' : '') + ' (시안이라 실제로 저장되진 않아요)');
-}));
-$('.ce-x').addEventListener('click', () => toast('시안: 실제 앱에서는 책 화면으로 돌아가요'));
+/* 비율 (표지는 3:4 고정 → 정보 켜고 끄기만) */
+function buildRatio() {
+  const cover = st.mode === 'cover';
+  if (!cover) {
+    const tiles = h(`<div class="rts" role="group" aria-label="비율">${CARD_RATIOS.map(([r, w, hh]) => `<button class="rt" type="button" data-r="${r}" aria-pressed="${r === st.ratio}"><i style="aspect-ratio:${w} / ${hh}"></i><b>${r}</b></button>`).join('')}</div>`);
+    tiles.addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; st.ratio = b.dataset.r; tiles.querySelectorAll('.rt').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+    const tg = h(`<div class="tg"><span>${I.bookmark}</span><button class="sw2" type="button" aria-label="책 이름 보이기" aria-pressed="${st.showBook}"></button></div>`);
+    tg.querySelector('button').onclick = (e) => { st.showBook = !st.showBook; e.currentTarget.setAttribute('aria-pressed', st.showBook); draw(); };
+    pn.append(tiles, tg);
+  } else {
+    const tg = h(`<div class="tg"><span>${I.isbn}</span><button class="sw2" type="button" aria-label="ISBN 넣기" aria-pressed="${st.isbn}"></button></div>`);
+    tg.querySelector('button').onclick = (e) => { st.isbn = !st.isbn; e.currentTarget.setAttribute('aria-pressed', st.isbn); draw(); };
+    pn.append(h('<div class="rts"><button class="rt" type="button" aria-pressed="true" aria-label="표지 3:4"><i style="aspect-ratio:3 / 4"></i><b>3:4</b></button></div>'), tg);
+  }
+}
+
+/* ── 완료 / 닫기 ── */
+const ov = $('#ov'), ovs = $('#ovSheet');
+function openDone() {
+  const cover = st.mode === 'cover';
+  ovs.replaceChildren(h(cover
+    ? `<div class="big"><button type="button" class="main" data-do="replace">${I.replace}바꾸기</button><button type="button" data-do="add">${I.add}추가</button></div>`
+    : `<div class="big"><button type="button" class="main" data-do="save">${I.save}저장</button><button type="button" data-do="add">${I.add}추가</button></div>`));
+  if (cover) {
+    const tg = h(`<div class="tg"><span>${I.palette}</span><button class="sw2" type="button" id="shareColor" aria-label="책 색으로도 쓰기" aria-pressed="true"></button></div>`);
+    tg.querySelector('button').onclick = (e) => { const b = e.currentTarget; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); };
+    ovs.append(tg);
+  }
+  ov.hidden = false;
+}
+$('#bok').onclick = openDone;
+ov.addEventListener('click', (e) => {
+  if (e.target === ov) { ov.hidden = true; return; }
+  const b = e.target.closest('[data-do]'); if (!b) return;
+  const share = ovs.querySelector('#shareColor')?.getAttribute('aria-pressed') === 'true';
+  ov.hidden = true;
+  toast(({ replace: '표지를 바꿨어요', add: '한 장 더 추가했어요', save: '저장했어요' })[b.dataset.do] + (share ? ' · 책 색도 함께' : '') + ' (시안이라 실제로 저장되진 않아요)');
+});
+$('#bx').onclick = () => toast('시안: 실제 앱에서는 이전 화면으로 돌아가요');
+
+// 키보드가 올라오면 시트를 늘려 입력칸이 가려지지 않게
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', () => { $('#sheet').classList.toggle('kb', innerHeight - visualViewport.height > 120); });
+}
 
 setTab('text'); draw();
+window.__proto = { st, setTab, draw };
 </script>
 </body>
 </html>
