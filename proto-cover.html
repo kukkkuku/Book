@@ -47,6 +47,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 /* 공통 조각 */
 .pn > * { flex-shrink: 0; }
 .pn > .sc, .pn > .dots { flex: none; }
+.pn > .grp { align-self: flex-start; }
 .pn > .swgrid { flex: none; }
 .row { display: flex; align-items: center; gap: 10px; }
 .sc { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 5px; margin: -5px; flex: 1; min-width: 0; }
@@ -91,7 +92,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 .shape canvas { width: 100%; height: 100%; display: block; }
 
 /* 사진 탭 */
-.src .tile { height: 64px; flex: 1; flex-direction: column; gap: 4px; }
+.src .tile { height: 52px; flex: 1; flex-direction: column; gap: 4px; }
 .src .tile.off { flex: none; width: 64px; min-width: 0; color: #c0392b; }
 .sl { display: flex; align-items: center; gap: 10px; background: var(--ed-tile); border-radius: 14px; height: 46px; padding: 0 14px; color: var(--ed-mut); }
 .sl svg { flex: none; }
@@ -167,6 +168,18 @@ const I = {
   trash: '<svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></svg>',
   half: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 13h17v4.5a3 3 0 01-3 3h-11a3 3 0 01-3-3z" style="fill:currentColor;opacity:.35;stroke:none"/></svg>',
   full: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 16l5-4.5 4 3.5 3-2.5 5 4"/></svg>',
+  glass: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><rect x="7" y="9" width="10" height="6.5" rx="2" style="fill:currentColor;opacity:.3"/></svg>',
+  dirB: '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 14h16v3a3 3 0 01-3 3H7a3 3 0 01-3-3z" style="fill:currentColor;stroke:none"/></svg>',
+  dirT: '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16V7a3 3 0 00-3-3H7a3 3 0 00-3 3z" style="fill:currentColor;stroke:none"/></svg>',
+  dirL: '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 4H7a3 3 0 00-3 3v10a3 3 0 003 3h3z" style="fill:currentColor;stroke:none"/></svg>',
+  dirC: '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="4.5" style="fill:currentColor;stroke:none"/></svg>',
+  posT: '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="7" y="6.5" width="10" height="4.5" rx="1.5" style="fill:currentColor;stroke:none"/></svg>',
+  posC: '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="7" y="9.75" width="10" height="4.5" rx="1.5" style="fill:currentColor;stroke:none"/></svg>',
+  posB: '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="7" y="13" width="10" height="4.5" rx="1.5" style="fill:currentColor;stroke:none"/></svg>',
+  blurS: '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>',
+  blurL: '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" style="opacity:.9"/><circle cx="12" cy="12" r="7.5" style="opacity:.55"/><circle cx="12" cy="12" r="10.5" style="opacity:.3"/></svg>',
+  boxS: '<svg width="16" height="16" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/></svg>',
+  boxL: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3" style="fill:currentColor;opacity:.4"/></svg>',
   sunS: '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg>',
   sunL: '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>',
   zoomS: '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
@@ -205,7 +218,7 @@ const st = {
   text: SAMPLE, source: '사피엔스 · 유발 하라리', exSaved: false,
   title: BOOK.title, authors: BOOK.authors, isbn: false, showBook: true, ratio: '4:5',
   card: { ...base }, cover: { ...base, align: 'center' },
-  usePhoto: false, img: null, ph: { mode: 'orig', dark: 0.3, zoom: 1, x: 0.5, y: 0.5, str: 0.7, dir: 'bottom', tone: 'black' },
+  usePhoto: false, img: null, ph: { mode: 'orig', dark: 0.3, zoom: 1, x: 0.5, y: 0.5, str: 0.7, dir: 'bottom', tone: 'black', pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light' },
   fam: '',
 };
 const S = () => st[st.mode];
@@ -372,9 +385,23 @@ function buildPhoto() {
   });
   pn.append(file, src);
   if (!has) return;
-  const seg = h(`<div class="grp" style="align-self:flex-start" role="group" aria-label="사진 스타일">${[['orig', I.full, '원본'], ['grad', I.half, '아래만 어둡게']].map(([k, ic, n]) => `<button type="button" data-k="${k}" aria-label="${n}" aria-pressed="${k === st.ph.mode}">${ic}</button>`).join('')}</div>`);
-  seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.ph.mode = b.dataset.k; setTab('photo'); draw(); });
-  pn.append(seg, st.ph.mode === 'orig' ? slider(I.sunS, I.sunL, 'dark', 0, 0.6, 0.02) : slider(I.sunS, I.sunL, 'str', 0.1, 1, 0.02), slider(I.zoomS, I.zoomL, 'zoom', 1, 2.2, 0.05));
+  const modes = st.mode === 'cover' ? [['orig', I.full, '원본'], ['grad', I.half, '그라데이션']] : [['orig', I.full, '원본'], ['grad', I.half, '그라데이션'], ['glass', I.glass, '글라스 박스']];
+  if (!modes.some(([k]) => k === st.ph.mode)) st.ph.mode = 'orig';
+  const group = (key, items, label) => { // 아이콘 묶음(하나만 선택)
+    const g = h(`<div class="grp" role="group" aria-label="${label}">${items.map(([k, ic, n]) => `<button type="button" data-k="${k}" aria-label="${n}" aria-pressed="${st.ph[key] === k}">${ic}</button>`).join('')}</div>`);
+    g.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.ph[key] = b.dataset.k; g.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+    return g;
+  };
+  const circ = (c) => `<i style="display:block;width:20px;height:20px;border-radius:50%;background:${c};border:1.5px solid rgba(0,0,0,.25)"></i>`;
+  const mode = group('mode', modes, '사진 스타일');
+  mode.onclick = null;
+  mode.addEventListener('click', () => setTab('photo')); // 스타일이 바뀌면 아래 조절 줄도 바뀜 (group()의 클릭이 먼저 값을 저장)
+  pn.append(mode);
+  const row = (...kids) => { const r = h('<div class="row" style="justify-content:space-between"></div>'); r.append(...kids); return r; };
+  if (st.ph.mode === 'orig') pn.append(slider(I.sunS, I.sunL, 'dark', 0, 0.6, 0.02));
+  if (st.ph.mode === 'grad') pn.append(row(group('dir', [['bottom', I.dirB, '아래'], ['top', I.dirT, '위'], ['left', I.dirL, '왼쪽'], ['center', I.dirC, '가운데']], '번지는 방향'), group('tone', [['black', circ('#222'), '검정'], ['white', circ('#fff'), '흰색']], '색')), slider(I.boxS, I.boxL, 'str', 0.1, 1, 0.02));
+  if (st.ph.mode === 'glass') pn.append(row(group('pos', [['top', I.posT, '위'], ['center', I.posC, '가운데'], ['bottom', I.posB, '아래']], '박스 위치'), group('glassTone', [['light', circ('#fff'), '밝게'], ['dark', circ('#222'), '어둡게']], '박스 색')), slider(I.blurS, I.blurL, 'blur', 0, 30, 1), slider(I.boxS, I.boxL, 'op', 0, 0.7, 0.02));
+  pn.append(slider(I.zoomS, I.zoomL, 'zoom', 1, 2.2, 0.05));
 }
 
 /* 비율 (표지는 3:4 고정 → 정보 켜고 끄기만) */
