@@ -40,8 +40,8 @@ const mix = (h, to, t) => { const a = hex(h), b = hex(to); return rgb(a.map((v, 
 const lum = (h) => { const [r, g, b] = hex(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
 const rgba = (h, a) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},${a})`; };
 
-// 한 줄씩 끊긴 글을 흐르는 글로 만든다 (빈 줄만 문단 나눔)
-export const flowText = (t) => String(t || '').trim().split(/\n{2,}/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).join('\n');
+// 카드에 올릴 글: 적은 줄바꿈을 그대로 살리고 줄 안의 공백만 정리한다
+export const flowText = (t) => String(t || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); // 줄바꿈은 적은 그대로 카드에 나타난다 (빈 줄만 없앤다)
 
 export async function renderCardNews(book, text, opts = {}) {
   await ensureFonts();

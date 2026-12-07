@@ -682,6 +682,15 @@ const rnd = await page.evaluate(async () => {
 });
 ok('정렬: 왼쪽·가운데·오른쪽으로 글이 놓이고 글자색이 칠해진다', rnd.redSome && rnd.l[0] < rnd.c[0] && rnd.c[0] < rnd.r[0] && Math.abs((rnd.c[0] + rnd.c[1]) / 2 - rnd.W / 2) < 80 && rnd.r[1] > rnd.W - 130, JSON.stringify(rnd));
 ok('글씨 크기: 100%보다 60%가 글자 면적이 작다', rnd.smallRed < rnd.bigRed * 0.8, JSON.stringify([rnd.bigRed, rnd.smallRed]));
+const brk = await page.evaluate(async () => {
+  const m = await import('./js/cardnews.js');
+  const ext = (c) => { const g = c.getContext('2d'), W = c.width, H = c.height, d = g.getImageData(0, Math.round(H * 0.25), W, Math.round(H * 0.5)).data; let y0 = 1e9, y1 = 0; for (let y = 0; y < Math.round(H * 0.5); y++) for (let x = 0; x < W; x += 2) { const i = (y * W + x) * 4; if (d[i] < 80 && d[i + 1] < 80 && d[i + 2] < 80) { if (y < y0) y0 = y; if (y > y1) y1 = y; } } return y1 - y0; };
+  const base = { theme: 'solid', color: '#ffffff', inkColor: '#000000', showBook: false };
+  const bk = { title: '책', authors: ['저'] };
+  const one = await m.renderCardNews(bk, '첫째 줄 둘째 줄', base), two = await m.renderCardNews(bk, '첫째 줄\n둘째 줄', base);
+  return { one: ext(one), two: ext(two) };
+});
+ok('글에서 적은 줄바꿈은 카드에 그대로 줄바꿈으로 나온다', brk.two > brk.one * 1.5, JSON.stringify(brk));
 // 미리보기를 가볍게 누르면 카드 위에서 바로 글을 고친다
 {
   const pb = await page.evaluate(() => { const r = document.querySelector('#cardEditor canvas.ce-prev').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
