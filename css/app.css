@@ -478,7 +478,7 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-inline { position: absolute; z-index: 3; display: flex; flex-direction: column; }
 #cardEditor .ce-inline textarea, #cardEditor .ce-inline input { display: block; width: 100%; border: 0; background: transparent; padding: 0; margin: 0; resize: none; overflow: hidden; outline: none; border-radius: 0; font-family: inherit; box-shadow: none; -webkit-appearance: none; appearance: none; }
 #cardEditor .ce-inline textarea { min-height: 1.2em; word-break: keep-all; overflow-wrap: break-word; white-space: pre-wrap; }
-#cardEditor .ce-inline input::placeholder { opacity: .45; }
+#cardEditor .ce-inline input::placeholder, #cardEditor .ce-inline textarea::placeholder { opacity: .45; color: inherit; }
 #cardEditor .ce-inl-sep { border-radius: 2px; }
 #cardEditor.inl .ce-dock { display: none; }
 #cardEditor.inl .ce-note { display: none; }
@@ -541,6 +541,8 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-hint { margin: 0; font-size: 11.5px; color: var(--muted, #6d7780); }
 
 /* 카드 편집기: 글 탭 · 화면비율 탭 */
+#cardEditor .ce-actrow { display: flex; gap: 6px; flex-wrap: wrap; }
+#cardEditor .ce-actrow .ce-chip { padding: 6px 11px; font-size: 13.5px; }
 #cardEditor .ce-textrow { display: flex; gap: 8px; align-items: stretch; }
 #cardEditor .ce-textrow textarea { flex: 1; min-width: 0; min-height: 78px; line-height: 1.4; }
 #cardEditor .ce-sidecol { flex: none; width: 62px; display: flex; flex-direction: column; gap: 6px; }

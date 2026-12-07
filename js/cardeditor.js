@@ -30,7 +30,7 @@ export function openCardEditor(opts) {
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
     const urls = [];
     let seq = 0, timer = 0, shapeSeq = 0, dirty = false, closed = false, saving = false, truncated = false;
-    let inline = null, lastBox = null, inlineEndedAt = 0; // 미리보기에서 글 직접 고치기
+    let inline = null, lastBox = null, inlineEndedAt = 0, autoOpened = false; // 미리보기에서 글 직접 고치기
 
     const prev = h('<canvas class="ce-prev" aria-label="카드뉴스 미리보기"></canvas>');
     const note = h('<p class="ce-note" hidden></p>');
@@ -68,7 +68,7 @@ export function openCardEditor(opts) {
         const my = ++seq;
         const c = await renderCardNews(book, st.text, rOpts(inline ? { hideText: true } : {}));
         if (my !== seq || closed) return;
-        if (!inline) lastBox = c.__box || null;
+        if (!inline) { lastBox = c.__box || null; if (!st.text.trim() && !autoOpened && lastBox) { autoOpened = true; setTimeout(startInline, 0); } } // 빈 카드는 바로 글 입력칸을 연다
         prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0);
         prev.style.aspectRatio = `${c.width} / ${c.height}`;
         prev.classList.toggle('photo', st.usePhoto && !!st.img);
@@ -116,7 +116,7 @@ export function openCardEditor(opts) {
     function startInline() {
       if (inline || !lastBox || closed || saving || Date.now() - inlineEndedAt < 500) return;
       const box = h('<div class="ce-inline"></div>');
-      const ta = h('<textarea rows="1" aria-label="카드 글 고치기" spellcheck="false"></textarea>'); ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
+      const ta = h('<textarea rows="1" aria-label="카드 글 고치기" placeholder="글을 입력하세요" spellcheck="false"></textarea>'); ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
       let edited = false;
       const sep = h('<div class="ce-inl-sep"></div>');
       const src = h('<input type="text" aria-label="화자 또는 출처" placeholder="화자·출처 (선택)" spellcheck="false">'); src.value = st.source;
@@ -262,30 +262,24 @@ export function openCardEditor(opts) {
     const ALIGN_NAME = { left: '왼쪽 정렬', center: '가운데 정렬', right: '오른쪽 정렬' };
     function buildText() {
       const s = st.style;
-      const ta = h('<textarea rows="3" id="ceText" aria-label="카드에 넣을 문장"></textarea>'); ta.value = st.text;
-      const copyBtn = h('<button class="ce-side" type="button" id="ceCopy" aria-label="문장 복사"><span>📋</span>복사</button>');
-      const saveEx = opts.onExcerpt ? h('<button class="ce-side gold" type="button" id="ceExcerpt" aria-label="발췌로 저장"><span>📌</span>발췌 저장</button>') : null;
-      const setSaved = (on) => { if (!saveEx) return; saveEx.classList.toggle('done', on); saveEx.innerHTML = on ? '<span>✓</span>저장됨' : '<span>📌</span>발췌 저장'; };
+      // 글·화자는 미리보기를 눌러 카드 위에서 고친다. 여기엔 복사·발췌 저장·서로 바꾸기만 작게 둔다.
+      const copyBtn = h('<button class="ce-chip" type="button" id="ceCopy" aria-label="문장 복사">📋 복사</button>');
+      const saveEx = opts.onExcerpt ? h('<button class="ce-chip" type="button" id="ceExcerpt" aria-label="발췌로 저장">📌 발췌 저장</button>') : null;
+      const swap = h('<button class="ce-chip" type="button" id="ceSwap" aria-label="문장과 출처 서로 바꾸기">⇅ 출처와 바꾸기</button>');
+      const setSaved = (on) => { if (!saveEx) return; saveEx.classList.toggle('done', on); saveEx.setAttribute('aria-pressed', on); saveEx.innerHTML = on ? '✓ 저장됨' : '📌 발췌 저장'; };
       setSaved(st.exSaved === st.text.trim() + '\n' + st.source.trim() && !!st.text.trim());
-      ta.addEventListener('input', () => { st.text = ta.value; touch(); draw(250); setSaved(false); });
-      const row = h('<div class="ce-textrow"></div>');
-      const side = h('<div class="ce-sidecol"></div>'); side.append(copyBtn); if (saveEx) side.append(saveEx);
-      row.append(ta, side);
+      const row = h('<div class="ce-actrow"></div>'); row.append(copyBtn); if (saveEx) row.append(saveEx); row.append(swap);
       copyBtn.addEventListener('click', async () => {
         const v = st.text.trim(); if (!v) return toast('복사할 문장이 없어요');
         const full = st.source.trim() ? `${v}\n— ${st.source.trim()}` : v;
-        try { await navigator.clipboard.writeText(full); toast('문장을 복사했어요'); } catch (e) { ta.focus(); ta.select(); toast('길게 눌러 복사하세요'); }
+        try { await navigator.clipboard.writeText(full); toast('문장을 복사했어요'); } catch (e) { toast('복사하지 못했어요'); }
       });
       if (saveEx) saveEx.addEventListener('click', async () => {
         const v = st.text.trim(); if (!v) return toast('저장할 문장이 없어요');
         if (saveEx.classList.contains('done')) return toast('이미 발췌에 저장했어요');
         try { await opts.onExcerpt(v, st.source.trim()); st.exSaved = v + '\n' + st.source.trim(); setSaved(true); toast('발췌한 문장에 저장했어요 (메뉴 → 발췌한 문장)'); } catch (e) { toast('저장하지 못했어요: ' + (e.message || e)); }
       });
-      const src = h('<input class="ce-inp" type="text" id="ceSource" placeholder="화자·출처 (선택)" aria-label="화자 또는 출처">'); src.value = st.source;
-      src.addEventListener('input', () => { st.source = src.value; touch(); draw(250); setSaved(false); });
-      const swap = h('<button class="ce-mini" type="button" id="ceSwap" aria-label="문장과 출처 서로 바꾸기">⇅</button>');
-      swap.addEventListener('click', () => { const t = st.text; st.text = st.source; st.source = t; ta.value = st.text; src.value = st.source; touch(); draw(); setSaved(false); });
-      const srow = h('<div class="ce-srcrow"></div>'); srow.append(src, swap);
+      swap.addEventListener('click', () => { const t = st.text; st.text = st.source; st.source = t; touch(); draw(); setSaved(false); });
       const fonts = h(`<div class="ce-scroll" id="ceFonts">${CARD_FONTS.map(([k, n]) => `<button class="ce-chip" type="button" data-font="${k}" aria-pressed="${k === s.font}" style="font-family:${fontSpec(k).fam};font-weight:${fontSpec(k).w};font-size:15px">${n}</button>`).join('')}</div>`);
       fonts.addEventListener('click', (e) => { const b = e.target.closest('[data-font]'); if (!b) return; s.font = b.dataset.font; touch(); fonts.querySelectorAll('.ce-chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
       // 크기 + 정렬 (한 줄)
@@ -305,7 +299,7 @@ export function openCardEditor(opts) {
       const paintInk = () => ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', (x.dataset.ink || '') === (s.inkColor || '').toLowerCase()));
       ink.addEventListener('click', (e) => { const b = e.target.closest('[data-ink]'); if (!b) return; s.inkColor = b.dataset.ink; touch(); paintInk(); draw(); });
       ink.querySelector('#ceInkCustom').addEventListener('input', (e) => { s.inkColor = e.target.value; touch(); ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(150); });
-      panel.append(row, srow, fonts, szRow, ink);
+      panel.append(row, fonts, szRow, ink);
     }
 
     // 화면비율 탭: 비율 + 아래 책 정보

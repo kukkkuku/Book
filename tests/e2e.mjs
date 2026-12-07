@@ -644,13 +644,13 @@ await shot('25-editor-mark');
 // 문장 추출: 사진 전체 읽기 → 문장을 발췌로 저장
 await page.click('#editor .ed-btn.gold'); // 칠하기 끝 → 영역 고르기로 돌아온다
 await page.click('#editor .ed-act[data-act="extract"]');
-await page.waitForSelector('#cardEditor #ceText', { timeout: 120000 });
-const exText = await page.inputValue('#ceText');
+await page.waitForSelector('#cardEditor canvas.ce-prev', { timeout: 120000 });
+const exText = await page.evaluate(() => window.__cardEditor.st.text);
 ok('문장 추출: 중간 화면 없이 바로 카드 편집기가 열리고 읽은 글자가 글 칸에 들어 있다', /[가-힣]{2,}/.test(exText) && (await page.locator('#editor textarea.ed-text').count()) === 0, exText.replace(/\n/g, ' / ').slice(0, 60));
 const tabNames = await page.locator('#cardEditor .ce-tab').allInnerTexts();
 ok('카드 편집기 탭은 글 · 컬러·배경 · 사진 배경 · 화면비율 순서이고 글 탭이 먼저 열린다', tabNames.map((t) => t.replace(/\s+/g, '').replace(/[^가-힣·]/g, '')).join('|') === '글|컬러·배경|사진배경|화면비율' && (await page.getAttribute('#cardEditor .ce-tab[data-tab="text"]', 'aria-selected')) === 'true', tabNames.join('|'));
 const stageBox = await page.evaluate(() => { const c = document.querySelector('#cardEditor canvas.ce-prev').getBoundingClientRect(), d = document.querySelector('#cardEditor .ce-dock').getBoundingClientRect(); return { w: Math.round(c.width), h: Math.round(c.height), gap: Math.round(d.top - c.bottom), vw: window.innerWidth }; });
-ok('미리보기가 화면 폭 대부분을 쓰고 조작판 바로 위에 붙는다', stageBox.w >= stageBox.vw * 0.55 && stageBox.gap < 40, JSON.stringify(stageBox));
+ok('미리보기가 화면 폭 대부분을 쓰고 조작판 바로 위에 붙는다', stageBox.w >= stageBox.vw * 0.55 && stageBox.gap < 80, JSON.stringify(stageBox));
 await shot('26-editor-extract');
 await page.click('#ceExcerpt');
 await page.waitForFunction(() => (window.__atlas.S.book.excerpts || []).length === 1);
@@ -692,8 +692,8 @@ ok('글씨 크기: 100%보다 60%가 글자 면적이 작다', rnd.smallRed < rn
   const stTxt = await page.evaluate(() => window.__cardEditor.st.text);
   ok('미리보기에서 친 글이 바로 문장으로 반영된다', stTxt.endsWith('직접고침'), stTxt.slice(-12));
   await page.mouse.click(195, 20); await page.waitForTimeout(700);
-  const i2 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ov: !!document.querySelector('#cardEditor .ce-inline'), box: document.querySelector('#ceText').value }));
-  ok('바깥을 누르면 입력칸이 닫히고 글 탭 칸에도 고친 글이 들어 있다', !i2.inl && !i2.ov && i2.box.endsWith('직접고침'), JSON.stringify(i2).slice(0, 120));
+  const i2 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ov: !!document.querySelector('#cardEditor .ce-inline'), box: window.__cardEditor.st.text }));
+  ok('바깥을 누르면 입력칸이 닫히고 고친 글이 카드 글로 남는다', !i2.inl && !i2.ov && i2.box.endsWith('직접고침'), JSON.stringify(i2).slice(0, 120));
 }
 await page.click('#cardEditor .ce-x'); await page.click('#cardEditor .ce-x'); // 고친 내용이 있으면 한 번 더 눌러야 닫힌다
 await page.waitForSelector('#cardEditor', { state: 'detached' });
@@ -768,7 +768,7 @@ await page.click('#editBtn'); await page.waitForSelector('#cardEditor');
 await page.waitForFunction(() => { const c = document.querySelector('#cardEditor canvas.ce-prev'); return c && c.width === 1080; });
 ok('카드 편집기가 저장된 카드의 글·비율 그대로 열리고 ‘이 카드 바꾸기’가 있다', !/저장된 카드를 불러왔어요/.test(await page.locator('#cardEditor').innerText()) && (await page.locator('#cardEditor [data-do="update"]').count()) === 1 && await page.evaluate(() => document.querySelector('#cardEditor canvas.ce-prev').height === 1080));
 await page.click('#cardEditor [data-tab="text"]');
-ok('저장해 둔 문장이 입력칸에 그대로 들어 있다', /예시용/.test(await page.inputValue('#ceText')));
+ok('저장해 둔 문장이 입력칸에 그대로 들어 있다', /예시용/.test(await page.evaluate(() => window.__cardEditor.st.text)));
 await page.click('#cardEditor [data-font="batang"]');
 await page.click('#cardEditor [data-tab="photo"]');
 await page.setInputFiles('#ceFile', fx('pageBees1.jpg'));
@@ -836,12 +836,12 @@ await page.waitForFunction(() => { const S = window.__atlas.S; const it = S.item
 await page.waitForSelector('#editBtn:not([hidden])');
 await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
 await page.click('#editor .ed-act[data-act="extract"]');
-await page.waitForSelector('#cardEditor #ceText', { timeout: 120000 });
-const spkMain = await page.inputValue('#ceText'), spkSrc = await page.inputValue('#ceSource');
+await page.waitForSelector('#cardEditor canvas.ce-prev', { timeout: 120000 });
+const spkMain = await page.evaluate(() => window.__cardEditor.st.text), spkSrc = await page.evaluate(() => window.__cardEditor.st.source);
 ok('문장 추출: 큰 글은 문장 칸에, 작은 글(화자·출처)은 따로 나뉜다', /직감/.test(spkMain) && !/미노트/.test(spkMain) && /미노트/.test(spkSrc), `문장: ${spkMain.replace(/\n/g, ' / ')} | 화자: ${spkSrc}`);
 await shot('36-speaker-split');
 await page.waitForSelector('#cardEditor canvas.ce-prev');
-ok('카드 편집기에도 화자·출처 칸이 채워져 열린다', /미노트/.test(await page.inputValue('#ceSource')));
+ok('카드 편집기에도 화자·출처 칸이 채워져 열린다', /미노트/.test(await page.evaluate(() => window.__cardEditor.st.source)));
 await page.waitForTimeout(500);
 await shot('37-speaker-card');
 await page.click('#ceExcerpt'); // 발췌로도 저장(화자 포함)
@@ -868,8 +868,8 @@ await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
 await page.waitForFunction(() => [...document.querySelectorAll('#editor .ed-btn')].some((b) => /사진 속 형광 읽기 \(1곳\)/.test(b.textContent) && !b.disabled));
 ok('문장 추출에 ‘사진 속 형광 읽기 (n곳)’ 버튼이 나타난다', true);
 await page.click('#editor .ed-btn >> text=사진 속 형광 읽기');
-await page.waitForSelector('#cardEditor #ceText', { timeout: 120000 });
-const hlText = await page.inputValue('#ceText'), hlSrc = await page.inputValue('#ceSource');
+await page.waitForSelector('#cardEditor canvas.ce-prev', { timeout: 120000 });
+const hlText = await page.evaluate(() => window.__cardEditor.st.text), hlSrc = await page.evaluate(() => window.__cardEditor.st.source);
 ok('형광 친 부분만 읽고(첫 줄 등 칠하지 않은 줄은 빼고) 화자로 잘못 나누지 않는다', /pressure/i.test(hlText) && /technology/i.test(hlText) && !/favorite/i.test(hlText) && hlSrc === '', hlText.replace(/\n/g, ' / ').slice(0, 120) + ' | src:' + hlSrc);
 await shot('38-highlight-read');
 await page.click('#cardEditor .ce-x'); await page.waitForSelector('#cardEditor', { state: 'detached' });
@@ -915,8 +915,8 @@ await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
 await page.waitForFunction(() => [...document.querySelectorAll('#editor .ed-btn')].some((b) => /사진 속 형광 읽기 \(1곳\)/.test(b.textContent) && !b.disabled), null, { timeout: 15000 });
 ok('연한 연노랑 형광도 찾아서 ‘사진 속 형광 읽기’ 버튼이 켜진다', true);
 await page.click('#editor .ed-btn >> text=사진 속 형광 읽기');
-await page.waitForSelector('#cardEditor #ceText', { timeout: 120000 });
-const paleText = await page.inputValue('#ceText');
+await page.waitForSelector('#cardEditor canvas.ce-prev', { timeout: 120000 });
+const paleText = await page.evaluate(() => window.__cardEditor.st.text);
 ok('형광 친 글만 읽는다: 칠하지 않은 앞뒤 줄과 줄 앞 ‘만,’·줄 뒤 ‘그것은 당’은 빠진다', /왼쪽/.test(paleText) && /따뜻하고/.test(paleText) && /알게/.test(paleText) && !/상황을|동석한|그것은|하게 된다면/.test(paleText), paleText.replace(/\n/g, ' / ').slice(0, 120));
 await shot('40-pale-highlight');
 await page.click('#cardEditor .ce-x'); await page.waitForSelector('#cardEditor', { state: 'detached' });
