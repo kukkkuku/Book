@@ -691,11 +691,13 @@ ok('글씨 크기: 100%보다 60%가 글자 면적이 작다', rnd.smallRed < rn
   await page.keyboard.type(' 직접고침'); await page.waitForTimeout(300);
   const stTxt = await page.evaluate(() => window.__cardEditor.st.text);
   ok('미리보기에서 친 글이 바로 문장으로 반영된다', stTxt.endsWith('직접고침'), stTxt.slice(-12));
-  await page.mouse.click(195, 20); await page.waitForTimeout(700);
+  await page.mouse.click(60, 20); await page.waitForTimeout(700); // 제목 줄(버튼이 아닌 곳)을 눌러 입력칸을 닫는다
   const i2 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ov: !!document.querySelector('#cardEditor .ce-inline'), box: window.__cardEditor.st.text }));
   ok('바깥을 누르면 입력칸이 닫히고 고친 글이 카드 글로 남는다', !i2.inl && !i2.ov && i2.box.endsWith('직접고침'), JSON.stringify(i2).slice(0, 120));
 }
-await page.click('#cardEditor .ce-x'); await page.click('#cardEditor .ce-x'); // 고친 내용이 있으면 한 번 더 눌러야 닫힌다
+const hdr = await page.evaluate(() => [...document.querySelectorAll('#cardEditor .ce-top > b, #cardEditor .ce-top button')].map((e) => e.textContent.trim()));
+ok('카드 편집기 윗줄은 제목 · 다시 추출 · 취소 · 저장 순서다', hdr.join('|') === '카드뉴스 만들기|다시 추출|취소|저장', hdr.join('|'));
+await page.click('#ceRe'); await page.click('#ceRe'); // 고친 내용이 있으면 한 번 더 눌러야 닫힌다: 다시 추출은 사진 편집 화면으로 돌아가 영역을 다시 고르게 한다
 await page.waitForSelector('#cardEditor', { state: 'detached' });
 ok('카드 편집기를 닫으면 사진 편집 화면으로 돌아온다', (await page.locator('#editor .ed-over').count()) === 1);
 // 새 사진으로 저장 (원본 유지)
