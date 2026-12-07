@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>카드뉴스 편집기 시안 2 (필요할 때만 뜨는 방식)</title>
+<style>
+@font-face { font-family: "Single Day"; src: url("fonts/SingleDay.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Gowun Batang"; src: url("fonts/GowunBatang-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Gowun Dodum"; src: url("fonts/GowunDodum-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Yeon Sung"; src: url("fonts/YeonSung-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gamja Flower"; src: url("fonts/GamjaFlower-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+:root { --bg:#f5f3ee; --paper:#fffcf4; --ink:#1e2b34; --accent:#2d4a5b; --mut:#6d7780; --line:#e1ddd2; --tint:#e3ece8; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { height:100%; margin:0; }
+body { background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; display:flex; flex-direction:column; overflow:hidden; padding-top:env(safe-area-inset-top,0); position:relative; }
+button,input { font:inherit; color:inherit; } button { cursor:pointer; }
+header { flex:none; display:flex; align-items:center; gap:8px; padding:6px 12px; height:50px; }
+header b { flex:1; font-size:16px; padding-left:6px; }
+.link { border:0; background:none; color:var(--accent); font-weight:700; font-size:13.5px; padding:8px 6px; }
+.save { border:0; background:var(--accent); color:#fff; font-weight:800; border-radius:999px; padding:8px 14px; font-size:13.5px; }
+.x { width:38px; height:38px; border-radius:50%; border:0; background:rgba(0,0,0,.07); font-size:16px; font-weight:800; }
+
+/* 카드가 화면 중심. 아래 도구가 펼쳐지면 카드가 위로 살짝 비켜 준다 */
+main { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:4px 14px 0; transition:padding-bottom .25s ease; }
+body[data-open] main { padding-bottom: var(--tray, 180px); }
+#card { position:relative; height:100%; max-width:100%; aspect-ratio:3/4; border-radius:14px; box-shadow:0 10px 30px rgba(30,43,52,.3); overflow:hidden; display:flex; flex-direction:column; justify-content:center; padding:11% 10%; transition:aspect-ratio .2s; background:var(--c1); }
+#card .bgimg { position:absolute; inset:0; background-size:cover; background-position:center; }
+#card .shade { position:absolute; inset:0; pointer-events:none; }
+#card .glass { position:absolute; left:6%; right:6%; top:30%; bottom:22%; border-radius:16px; backdrop-filter:blur(var(--gb,14px)); -webkit-backdrop-filter:blur(var(--gb,14px)); background:rgba(255,255,255,var(--ga,.18)); display:none; }
+#card.shape-paper { background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 1px); background-size:6px 6px; }
+#card.shape-dots { background-image:radial-gradient(rgba(255,255,255,.22) 18%,transparent 19%); background-size:22px 22px; }
+#card.shape-frame { box-shadow:inset 0 0 0 10px var(--c1), inset 0 0 0 12px rgba(255,255,255,.7), 0 10px 30px rgba(30,43,52,.3); }
+#card.shape-grad { background:linear-gradient(150deg,var(--c1),var(--c2)); }
+.q { position:relative; z-index:2; font-size:clamp(16px,5.2vw,26px); line-height:1.42; font-weight:700; color:var(--ink-c,#fff); white-space:pre-wrap; outline:none; word-break:keep-all; }
+.src { position:relative; z-index:2; margin-top:5%; font-size:.62em; opacity:.85; color:var(--ink-c,#fff); }
+.src:before { content:""; display:block; width:36px; height:3px; background:currentColor; opacity:.6; margin-bottom:10px; }
+.book { position:absolute; z-index:2; left:10%; right:10%; bottom:6%; border-top:1px solid currentColor; padding-top:8px; font-size:12px; color:var(--ink-c,#fff); opacity:.85; }
+.q:focus { outline:1.5px dashed currentColor; outline-offset:6px; }
+
+/* 아래 도구 줄: 평소에는 아이콘만 */
+.strip { flex:none; display:flex; justify-content:space-around; padding:6px 6px calc(8px + env(safe-area-inset-bottom,0)); background:var(--paper); border-top:1px solid var(--line); position:relative; z-index:6; }
+.tool { flex:1; border:0; background:none; border-radius:12px; padding:5px 0 4px; display:flex; flex-direction:column; align-items:center; gap:1px; font-size:11.5px; color:var(--mut); }
+.tool span { font-size:21px; line-height:1.2; }
+.tool[aria-pressed=true] { background:var(--tint); color:var(--accent); font-weight:700; }
+
+/* 눌렀을 때만 올라오는 작은 창: 한 번에 한 가지 도구 */
+.tray { position:absolute; left:0; right:0; bottom:var(--sh,66px); z-index:5; background:var(--paper); border-radius:18px 18px 0 0; box-shadow:0 -8px 24px rgba(30,43,52,.18); transform:translateY(calc(100% + var(--sh,66px))); transition:transform .25s ease; padding:10px 14px 0; }
+body[data-open] .tray { transform:translateY(0); }
+.tray .hd { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.tray .hd b { font-size:14px; }
+.tray .hd .sp { flex:1; }
+.tray .close { border:0; background:rgba(0,0,0,.07); width:28px; height:28px; border-radius:50%; font-size:12px; font-weight:800; }
+.pane { display:none; flex-direction:column; gap:10px; }
+.pane[data-on] { display:flex; }
+.chips { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 1px; }
+.chips::-webkit-scrollbar { display:none; }
+.chip { flex:none; border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 13px; font-size:13px; }
+.chip[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+.chip.sub { background:var(--tint); border-color:transparent; color:var(--accent); font-weight:700; }
+.chip.sub[aria-pressed=true] { background:var(--accent); color:#fff; }
+.one { min-height:56px; display:flex; align-items:center; gap:10px; }
+.one[hidden] { display:none; }
+.sw { flex:none; width:40px; height:40px; border-radius:50%; border:3px solid #fff; outline:1px solid var(--line); padding:0; }
+.sw[aria-pressed=true] { outline:2.5px solid var(--accent); }
+.swrow { display:flex; gap:10px; overflow-x:auto; padding:4px 3px; scrollbar-width:none; }
+.swrow::-webkit-scrollbar { display:none; }
+.lbl { flex:none; font-size:12px; color:var(--mut); width:42px; }
+.val { flex:none; font-weight:800; min-width:38px; text-align:right; }
+input[type=range] { flex:1; accent-color:var(--accent); height:32px; }
+.big { flex:1; border:1px solid var(--line); background:#fff; border-radius:14px; padding:12px 6px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; }
+.big span { font-size:22px; }
+.seg { display:flex; background:#ebe8de; border-radius:12px; padding:3px; flex:1; gap:2px; }
+.seg button { flex:1; border:0; background:none; border-radius:10px; padding:8px 4px; font-size:13px; color:var(--mut); }
+.seg button[aria-pressed=true] { background:#fff; color:var(--ink); font-weight:800; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+.tog { margin-left:auto; }
+.note { flex:none; font-size:12px; color:var(--mut); }
+.toast { position:fixed; left:50%; top:calc(60px + env(safe-area-inset-top,0)); transform:translateX(-50%); background:rgba(30,43,52,.92); color:#fff; padding:9px 16px; border-radius:999px; font-size:13px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:20; white-space:nowrap; }
+.toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <b>카드뉴스 만들기</b>
+  <button class="link" id="re">다시 추출</button>
+  <button class="save" id="save">저장</button>
+  <button class="x" id="closeAll" aria-label="닫기">✕</button>
+</header>
+
+<main id="stage">
+  <div id="card" class="shape-grad">
+    <div class="bgimg" id="bgimg" hidden></div>
+    <div class="shade" id="shade"></div>
+    <div class="glass" id="glass"></div>
+    <div class="q" id="q" contenteditable="plaintext-only" spellcheck="false">생각하지 말고 느껴라.
+달을 가리키는 손가락처럼
+손가락에만 집중하면 하늘의
+모든 장관을 놓치고 만다.</div>
+    <div class="src" id="src">브루스 리, 〈용쟁호투〉(1973)</div>
+    <div class="book" id="book">브랜딩, 인사이트, 디자인 · 터너 더크워스</div>
+  </div>
+</main>
+
+<!-- 필요할 때만 올라오는 작은 창 -->
+<section class="tray" id="tray" aria-live="polite">
+  <div class="hd"><b id="trayTitle"></b><span class="sp"></span><button class="close" id="trayClose" aria-label="접기">✕</button></div>
+
+  <!-- 글: 꾸밀 것만 골라서 한 줄씩 -->
+  <div class="pane" data-pane="text">
+    <div class="chips" data-sub="text">
+      <button class="chip sub" data-s="font" aria-pressed="true">글꼴</button>
+      <button class="chip sub" data-s="size" aria-pressed="false">크기</button>
+      <button class="chip sub" data-s="align" aria-pressed="false">정렬</button>
+      <button class="chip sub" data-s="ink" aria-pressed="false">글자색</button>
+      <button class="chip sub" data-s="more" aria-pressed="false">더 보기</button>
+    </div>
+    <div class="one" data-one="text:font"><div class="chips" id="fonts" style="flex:1"></div></div>
+    <div class="one" data-one="text:size" hidden><span class="lbl">크기</span><input type="range" id="size" min="60" max="140" value="100"><span class="val" id="sizeV">100%</span></div>
+    <div class="one" data-one="text:align" hidden><div class="seg" id="align"><button data-v="left" aria-pressed="true">왼쪽</button><button data-v="center" aria-pressed="false">가운데</button><button data-v="right" aria-pressed="false">오른쪽</button></div></div>
+    <div class="one" data-one="text:ink" hidden><div class="swrow" id="inks"></div></div>
+    <div class="one" data-one="text:more" hidden><button class="chip" id="swapSrc">⇅ 출처와 바꾸기</button><button class="chip" id="copyTxt">📋 복사</button><button class="chip" id="bookTog" aria-pressed="false">책 정보 넣기</button></div>
+  </div>
+
+  <!-- 색: 계열 → 색, 모양은 따로 -->
+  <div class="pane" data-pane="color">
+    <div class="chips" data-sub="color">
+      <button class="chip sub" data-s="pal" aria-pressed="true">컬러</button>
+      <button class="chip sub" data-s="shape" aria-pressed="false">배경 모양</button>
+    </div>
+    <div class="one" data-one="color:pal" style="flex-direction:column;align-items:stretch;gap:6px"><div class="chips" id="fams"></div><div class="swrow" id="pal"></div></div>
+    <div class="one" data-one="color:shape" hidden><div class="chips" id="shapes" style="flex:1"></div></div>
+  </div>
+
+  <!-- 사진: 고르기 전에는 고르는 버튼만, 고른 뒤에만 세부 조정이 뜬다 -->
+  <div class="pane" data-pane="photo">
+    <div id="photoPick" class="one"><button class="big" id="album"><span>🖼️</span>앨범</button><button class="big" id="cam"><span>📷</span>찍기</button><button class="big" id="bookPh"><span>📖</span>이 책 사진</button></div>
+    <div id="photoOn" hidden style="display:none;flex-direction:column;gap:10px">
+      <div class="chips" data-sub="photo">
+        <button class="chip sub" data-s="mode" aria-pressed="true">모양</button>
+        <button class="chip sub" data-s="blur" aria-pressed="false">흐림</button>
+        <button class="chip sub" data-s="dim" aria-pressed="false">어둡게</button>
+        <button class="chip sub" data-s="zoom" aria-pressed="false">확대</button>
+        <button class="chip sub" data-s="fx" aria-pressed="false">필터</button>
+        <button class="chip" id="swap">사진 바꾸기</button>
+        <button class="chip" id="rmPhoto">사진 빼기</button>
+      </div>
+      <div class="one" data-one="photo:mode"><div class="seg" id="pmode"><button data-v="orig" aria-pressed="false">원본 그대로</button><button data-v="grad" aria-pressed="false">그라데이션</button><button data-v="glass" aria-pressed="true">글라스 박스</button></div></div>
+      <div class="one" data-one="photo:blur" hidden><span class="lbl">흐림</span><input type="range" id="blur" min="0" max="30" value="14"><span class="val" id="blurV">14</span></div>
+      <div class="one" data-one="photo:dim" hidden><span class="lbl">어둡게</span><input type="range" id="dim" min="0" max="80" value="35"><span class="val" id="dimV">35</span></div>
+      <div class="one" data-one="photo:zoom" hidden><span class="lbl">확대</span><input type="range" id="zoom" min="100" max="220" value="100"><span class="val" id="zoomV">100%</span></div>
+      <div class="one" data-one="photo:fx" hidden><div class="chips" id="fxs" style="flex:1"></div></div>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="ratio">
+    <div class="one"><div class="seg" id="ratio"><button data-v="3/4" aria-pressed="true">3:4</button><button data-v="1/1" aria-pressed="false">1:1</button><button data-v="4/5" aria-pressed="false">4:5</button><button data-v="9/16" aria-pressed="false">9:16</button></div></div>
+  </div>
+</section>
+
+<nav class="strip" id="strip" aria-label="꾸미기 도구">
+  <button class="tool" data-t="text" aria-pressed="false"><span>✏️</span>글</button>
+  <button class="tool" data-t="color" aria-pressed="false"><span>🎨</span>색</button>
+  <button class="tool" data-t="photo" aria-pressed="false"><span>🖼️</span>사진</button>
+  <button class="tool" data-t="ratio" aria-pressed="false"><span>📐</span>비율</button>
+</nav>
+<input type="file" id="file" accept="image/*" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const card = $('#card'), q = $('#q'), tray = $('#tray');
+const fitStrip = () => document.documentElement.style.setProperty('--sh', $('#strip').offsetHeight + 'px'); fitStrip(); addEventListener('resize', fitStrip);
+const TITLES = { text: '글', color: '색', photo: '사진 배경', ratio: '화면비율' };
+let cur = '', hasPhoto = false;
+const state = { photoMode: 'glass', c1: '#4a6a7c', c2: '#1b2b36', ink: '#ffffff' };
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1400); };
+
+/* ── 도구 열기·접기: 같은 도구를 다시 누르거나 카드를 누르면 접힌다 ── */
+function openTool(t) {
+  cur = t;
+  $$('.tool').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t));
+  $$('.pane').forEach((p) => p.toggleAttribute('data-on', p.dataset.pane === t));
+  $('#trayTitle').textContent = TITLES[t];
+  document.body.setAttribute('data-open', t);
+  requestAnimationFrame(() => document.documentElement.style.setProperty('--tray', (tray.offsetHeight + 8) + 'px'));
+  if (t === 'photo') syncPhoto();
+}
+function closeTool() {
+  cur = ''; document.body.removeAttribute('data-open');
+  $$('.tool').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+}
+$('#strip').addEventListener('click', (e) => { const b = e.target.closest('.tool'); if (!b) return; cur === b.dataset.t ? closeTool() : openTool(b.dataset.t); });
+$('#trayClose').onclick = closeTool;
+$('#stage').addEventListener('pointerdown', (e) => { if (cur && !e.target.closest('#q, #src')) closeTool(); });
+q.addEventListener('focus', () => closeTool());
+$('#src').onclick = () => { $('#src').contentEditable = 'plaintext-only'; $('#src').focus(); closeTool(); };
+
+/* ── 칩으로 한 가지 조절만 띄우기 ── */
+document.addEventListener('click', (e) => {
+  const c = e.target.closest('.chips[data-sub] .chip.sub'); if (!c) return;
+  const grp = c.parentElement.dataset.sub;
+  $$(`.chips[data-sub="${grp}"] .chip.sub`).forEach((x) => x.setAttribute('aria-pressed', x === c));
+  $$(`[data-one^="${grp}:"]`).forEach((o) => { o.hidden = o.dataset.one !== `${grp}:${c.dataset.s}`; });
+  requestAnimationFrame(() => document.documentElement.style.setProperty('--tray', (tray.offsetHeight + 8) + 'px'));
+});
+
+/* ── 글 ── */
+const FONTS = [['기본', '-apple-system,"Apple SD Gothic Neo",sans-serif', 700], ['고운바탕', '"Gowun Batang",serif', 700], ['고운돋움', '"Gowun Dodum",sans-serif', 400], ['연성', '"Yeon Sung",cursive', 400], ['싱글데이', '"Single Day",cursive', 400], ['감자꽃', '"Gamja Flower",cursive', 400]];
+$('#fonts').innerHTML = FONTS.map((f, i) => `<button class="chip" data-i="${i}" aria-pressed="${i === 0}" style="font-family:${f[1]}">${f[0]}</button>`).join('');
+$('#fonts').onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; const f = FONTS[b.dataset.i]; $$('#fonts .chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); q.style.fontFamily = f[1]; q.style.fontWeight = f[2]; $('#src').style.fontFamily = f[1]; };
+$('#size').oninput = (e) => { q.style.fontSize = `calc(clamp(16px,5.2vw,26px) * ${e.target.value / 100})`; $('#sizeV').textContent = e.target.value + '%'; };
+$('#align').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $$('#align button').forEach((x) => x.setAttribute('aria-pressed', x === b)); card.style.textAlign = b.dataset.v; $('#src').style.textAlign = b.dataset.v; };
+const INKS = ['#ffffff', '#1c1c1c', '#f5d96b', '#ff7a66', '#7cc4f0', '#a6e07a', '#f0a6d2'];
+$('#inks').innerHTML = INKS.map((c, i) => `<button class="sw" data-c="${c}" aria-pressed="${i === 0}" style="background:${c}"></button>`).join('');
+$('#inks').onclick = (e) => { const b = e.target.closest('.sw'); if (!b) return; $$('#inks .sw').forEach((x) => x.setAttribute('aria-pressed', x === b)); card.style.setProperty('--ink-c', b.dataset.c); };
+$('#swapSrc').onclick = () => { const a = q.innerText.trim(), b = $('#src').innerText.trim(); q.innerText = b; $('#src').innerText = a; toast('문장과 출처를 바꿨어요'); };
+$('#copyTxt').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(q.innerText); toast('복사했어요'); };
+$('#bookTog').onclick = (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); $('#book').style.display = on ? '' : 'none'; };
+$('#book').style.display = 'none';
+
+/* ── 색·모양 ── */
+const FAM = { 초록: [['#2f7d57', '#0f3d2a'], ['#6ab187', '#2e6a4b'], ['#a8c99a', '#58785c'], ['#4a7d6e', '#193d36']], 파랑: [['#4a6a7c', '#1b2b36'], ['#5b8fd0', '#1f3f7a'], ['#8cc3e6', '#3a6f99'], ['#2a4f8a', '#0e1d3e']], '빨강·노랑': [['#c8513f', '#6a1d17'], ['#e8a33d', '#8a5212'], ['#f0d56a', '#b08a1d'], ['#d9778a', '#7e2a40']], '보라·분홍': [['#8a6fc6', '#35235f'], ['#c98fc0', '#6c2f63'], ['#e6b2c9', '#a14a73'], ['#5b4a8a', '#1f1740']] };
+let fam = '파랑';
+const drawPal = () => { $('#fams').innerHTML = Object.keys(FAM).map((f) => `<button class="chip" data-f="${f}" aria-pressed="${f === fam}">${f}</button>`).join('') + '<label class="chip">＋ 내 색<input type="color" id="mine" style="display:none"></label>'; $('#pal').innerHTML = FAM[fam].map((p, i) => `<button class="sw" data-i="${i}" aria-pressed="${p[0] === state.c1}" style="background:linear-gradient(135deg,${p[0]},${p[1]})"></button>`).join(''); };
+drawPal();
+$('#fams').onclick = (e) => { const f = e.target.closest('[data-f]'); if (f) { fam = f.dataset.f; drawPal(); } };
+$('#fams').addEventListener('input', (e) => { if (e.target.id === 'mine') setColor(e.target.value, e.target.value); });
+$('#pal').onclick = (e) => { const b = e.target.closest('.sw'); if (!b) return; const p = FAM[fam][b.dataset.i]; setColor(p[0], p[1]); drawPal(); };
+function setColor(a, b) { state.c1 = a; state.c2 = b; card.style.setProperty('--c1', a); card.style.setProperty('--c2', b); if (hasPhoto) { hasPhoto = false; applyPhoto(); } }
+card.style.setProperty('--c1', state.c1); card.style.setProperty('--c2', state.c2);
+const SHAPES = [['gradient', '그라데이션', 'shape-grad'], ['solid', '민무늬', 'shape-solid'], ['paper', '종이', 'shape-paper'], ['dots', '물방울', 'shape-dots'], ['frame', '액자', 'shape-frame']];
+$('#shapes').innerHTML = SHAPES.map((s, i) => `<button class="chip" data-i="${i}" aria-pressed="${i === 0}">${s[1]}</button>`).join('');
+$('#shapes').onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; $$('#shapes .chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); card.className = SHAPES[b.dataset.i][2]; };
+
+/* ── 사진 ── */
+const FX = [['', '원본'], ['grayscale(1)', '흑백'], ['sepia(.7)', '세피아'], ['saturate(1.6) contrast(1.05)', '선명'], ['hue-rotate(-18deg) saturate(1.1)', '따뜻'], ['hue-rotate(18deg) saturate(.9)', '시원'], ['saturate(.6) brightness(1.1)', '페이드']];
+$('#fxs').innerHTML = FX.map((f, i) => `<button class="chip" data-i="${i}" aria-pressed="${i === 0}">${f[1]}</button>`).join('');
+const pv = { blur: 14, dim: 35, zoom: 100, fx: '' };
+function applyPhoto() {
+  const bg = $('#bgimg'), glass = $('#glass'), shade = $('#shade');
+  bg.hidden = !hasPhoto; glass.style.display = hasPhoto && state.photoMode === 'glass' ? 'block' : 'none';
+  if (!hasPhoto) { shade.style.background = ''; return; }
+  bg.style.filter = pv.fx; bg.style.transform = `scale(${pv.zoom / 100})`;
+  shade.style.background = state.photoMode === 'grad' ? `linear-gradient(to top, rgba(0,0,0,${pv.dim / 100 + .25}), rgba(0,0,0,0) 70%)` : `rgba(0,0,0,${state.photoMode === 'glass' ? pv.dim / 200 : 0})`;
+  glass.style.setProperty('--gb', pv.blur + 'px');
+}
+function syncPhoto() { $('#photoPick').style.display = hasPhoto ? 'none' : 'flex'; const on = $('#photoOn'); on.hidden = !hasPhoto; on.style.display = hasPhoto ? 'flex' : 'none'; $$('#pmode button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === state.photoMode)); requestAnimationFrame(() => document.documentElement.style.setProperty('--tray', (tray.offsetHeight + 8) + 'px')); }
+const SAMPLE = 'radial-gradient(circle at 30% 30%, #f6e3c2 0 18%, transparent 19%), radial-gradient(circle at 70% 75%, #c98d5a 0 22%, transparent 23%), linear-gradient(160deg,#e8d5b5,#9b6b43)';
+function usePhoto(url) { $('#bgimg').style.backgroundImage = url ? `url(${url})` : SAMPLE; hasPhoto = true; applyPhoto(); syncPhoto(); }
+$('#album').onclick = () => $('#file').click();
+$('#cam').onclick = () => { $('#file').setAttribute('capture', 'environment'); $('#file').click(); $('#file').removeAttribute('capture'); };
+$('#bookPh').onclick = () => { usePhoto(''); toast('이 책 사진을 배경으로 썼어요 (시안: 샘플)'); };
+$('#swap').onclick = () => { hasPhoto = false; syncPhoto(); };
+$('#rmPhoto').onclick = () => { hasPhoto = false; applyPhoto(); syncPhoto(); closeTool(); toast('사진을 뺐어요'); };
+$('#file').onchange = (e) => { const f = e.target.files[0]; if (f) usePhoto(URL.createObjectURL(f)); e.target.value = ''; };
+$('#pmode').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.photoMode = b.dataset.v; syncPhoto(); applyPhoto(); };
+['blur', 'dim', 'zoom'].forEach((k) => { $('#' + k).oninput = (e) => { pv[k] = +e.target.value; $('#' + k + 'V').textContent = k === 'zoom' ? e.target.value + '%' : e.target.value; applyPhoto(); }; });
+$('#fxs').onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; $$('#fxs .chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); pv.fx = FX[b.dataset.i][0]; applyPhoto(); };
+
+/* ── 비율 ── */
+$('#ratio').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $$('#ratio button').forEach((x) => x.setAttribute('aria-pressed', x === b)); card.style.aspectRatio = b.dataset.v; };
+
+$('#save').onclick = () => toast('시안이라 저장은 되지 않아요');
+$('#re').onclick = () => toast('시안: 사진 편집으로 돌아가요');
+$('#closeAll').onclick = () => toast('시안: 편집창이 닫혀요');
+</script>
+</body>
+</html>
