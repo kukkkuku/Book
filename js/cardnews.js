@@ -331,7 +331,7 @@ export async function renderCardNews(book, text, opts = {}) {
     else { ink = '#26231d'; sub = 'rgba(38,35,29,.72)'; accent = 'rgba(38,35,29,.4)'; onPhoto = false; }
   } else shade(true);
   if (okc(o.inkColor)) { ink = o.inkColor; sub = rgba(o.inkColor, 0.78); } // 직접 고른 글자색
-  if (o.theme === 'marker' && !ph) {
+  if (o.theme === 'marker' && !ph && !o.hideText) {
     g.save(); g.globalCompositeOperation = 'multiply';
     g.font = fontOf(lay.size, fs.w, family);
     lay.lines.forEach((ln, i) => {
@@ -342,13 +342,16 @@ export async function renderCardNews(book, text, opts = {}) {
     });
     g.restore();
   }
-  drawLines(g, lay, ax, y0, { align, color: ink, weight: fs.w, family });
-  if (srcLay) {
-    const sy = y0 + lay.h + 34;
-    g.fillStyle = accent; g.fillRect(align === 'left' ? M : align === 'center' ? ax - 42 : ax - 84, sy, 84, 5); // 글과 화자를 나누는 짧은 선
-    drawLines(g, srcLay, ax, sy + 30, { align, color: sub, weight: fs.w, family });
+  if (!o.hideText) { // hideText: 미리보기에서 글을 직접 고칠 때, 글은 빼고 배경만 그린다 (글 자리는 __box 로 알려 준다)
+    drawLines(g, lay, ax, y0, { align, color: ink, weight: fs.w, family });
+    if (srcLay) {
+      const sy = y0 + lay.h + 34;
+      g.fillStyle = accent; g.fillRect(align === 'left' ? M : align === 'center' ? ax - 42 : ax - 84, sy, 84, 5); // 글과 화자를 나누는 짧은 선
+      drawLines(g, srcLay, ax, sy + 30, { align, color: sub, weight: fs.w, family });
+    }
   }
   shade(false);
   c.__truncated = !!lay.truncated; c.__size = lay.size;
+  c.__box = { W, H, x: M, y: y0, w: W - M * 2, size: lay.size, lh: lay.lh, srcSize, align, ink, sub, accent, family, weight: fs.w };
   return c;
 }

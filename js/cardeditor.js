@@ -1,6 +1,6 @@
 // 카드뉴스 편집기: 한 화면(위 미리보기 + 아래 조작판)에서 색·모양·사진 배경·글을 고치고 저장한다.
 // 새로 만들 때와 이미 만든 카드를 다시 고칠 때 같은 화면을 쓴다.
-import { renderCardNews, CARD_THEMES, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, fontSpec } from './cardnews.js';
+import { renderCardNews, CARD_THEMES, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, fontSpec, flowText } from './cardnews.js';
 import { THEMES } from './themes.js';
 import { fileToCanvas, canvasToBlob } from './util.js';
 
@@ -30,6 +30,7 @@ export function openCardEditor(opts) {
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
     const urls = [];
     let seq = 0, timer = 0, shapeSeq = 0, dirty = false, closed = false, saving = false, truncated = false;
+    let inline = null, lastBox = null, inlineEndedAt = 0; // 미리보기에서 글 직접 고치기
 
     const prev = h('<canvas class="ce-prev" aria-label="카드뉴스 미리보기"></canvas>');
     const note = h('<p class="ce-note" hidden></p>');
@@ -65,8 +66,9 @@ export function openCardEditor(opts) {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const my = ++seq;
-        const c = await renderCardNews(book, st.text, rOpts());
+        const c = await renderCardNews(book, st.text, rOpts(inline ? { hideText: true } : {}));
         if (my !== seq || closed) return;
+        if (!inline) lastBox = c.__box || null;
         prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0);
         prev.style.aspectRatio = `${c.width} / ${c.height}`;
         prev.classList.toggle('photo', st.usePhoto && !!st.img);
@@ -79,7 +81,8 @@ export function openCardEditor(opts) {
 
     // 사진을 손가락으로 끌어 위치 옮기기
     let drag = null;
-    prev.addEventListener('pointerdown', (e) => { if (!(st.usePhoto && st.img)) return; drag = { x: e.clientX, y: e.clientY, px: st.ph.x, py: st.ph.y }; prev.setPointerCapture(e.pointerId); });
+    let tap = null; // 가볍게 누르면 글을 그 자리에서 고친다 (끌면 사진 위치 옮기기)
+    prev.addEventListener('pointerdown', (e) => { tap = { x: e.clientX, y: e.clientY, t: Date.now() }; if (!(st.usePhoto && st.img)) return; drag = { x: e.clientX, y: e.clientY, px: st.ph.x, py: st.ph.y }; prev.setPointerCapture(e.pointerId); });
     prev.addEventListener('pointermove', (e) => {
       if (!drag) return;
       const [, W, H] = CARD_RATIOS.find((r) => r[0] === st.style.ratio) || CARD_RATIOS[0];
@@ -90,8 +93,51 @@ export function openCardEditor(opts) {
       if (oy > 1) st.ph.y = Math.max(0, Math.min(1, drag.py - (e.clientY - drag.y) * sc / oy));
       touch(); draw(0);
     });
-    prev.addEventListener('pointerup', () => { drag = null; });
+    prev.addEventListener('pointerup', (e) => {
+      drag = null;
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && Date.now() - tap.t < 600) startInline();
+      tap = null;
+    });
     prev.addEventListener('pointercancel', () => { drag = null; });
+
+    // ── 미리보기에서 바로 글 고치기: 카드 위에 글 자리 그대로 입력칸을 겹쳐 보여 준다 ──
+    const stage = root.querySelector('.ce-stage');
+    function placeInline() {
+      if (!inline || !lastBox) return;
+      const b = lastBox, sc = prev.clientWidth / b.W, { box, ta, sep, src } = inline;
+      box.style.left = (prev.offsetLeft + b.x * sc) + 'px'; box.style.top = (prev.offsetTop + b.y * sc) + 'px'; box.style.width = (b.w * sc) + 'px';
+      const f = `${b.weight} ${b.size * sc}px ${b.family}`;
+      ta.style.font = f; ta.style.lineHeight = (b.lh * sc) + 'px'; ta.style.textAlign = b.align; ta.style.color = b.ink; ta.style.caretColor = b.ink;
+      ta.style.height = '0'; ta.style.height = Math.max(b.lh * sc, ta.scrollHeight) + 'px';
+      sep.style.margin = `${34 * sc}px 0 ${25 * sc}px ${b.align === 'left' ? 0 : b.align === 'center' ? 'auto' : 'auto'}`; sep.style.marginLeft = b.align === 'left' ? '0' : 'auto'; sep.style.marginRight = b.align === 'right' ? '0' : 'auto';
+      sep.style.width = (84 * sc) + 'px'; sep.style.height = Math.max(2, 5 * sc) + 'px'; sep.style.background = b.accent;
+      src.style.font = `${b.weight} ${b.srcSize * sc}px ${b.family}`; src.style.lineHeight = (b.srcSize * 1.4 * sc) + 'px'; src.style.height = (b.srcSize * 1.4 * sc + 4) + 'px'; src.style.textAlign = b.align; src.style.color = b.sub;
+    }
+    function startInline() {
+      if (inline || !lastBox || closed || saving || Date.now() - inlineEndedAt < 500) return;
+      const box = h('<div class="ce-inline"></div>');
+      const ta = h('<textarea rows="1" aria-label="카드 글 고치기" spellcheck="false"></textarea>'); ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
+      let edited = false;
+      const sep = h('<div class="ce-inl-sep"></div>');
+      const src = h('<input type="text" aria-label="화자 또는 출처" placeholder="화자·출처 (선택)" spellcheck="false">'); src.value = st.source;
+      box.append(ta, sep, src); stage.append(box);
+      inline = { box, ta, sep, src, wasEdited: () => edited };
+      root.classList.add('inl');
+      const sync = () => { edited = true; st.text = ta.value; st.source = src.value; touch(); st.exSaved = ''; placeInline(); };
+      ta.addEventListener('input', sync); src.addEventListener('input', sync);
+      box.addEventListener('focusout', () => setTimeout(() => { if (inline && !box.contains(document.activeElement)) endInline(); }, 0));
+      draw(0); placeInline();
+      requestAnimationFrame(() => { placeInline(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
+    }
+    function endInline() {
+      if (!inline) return;
+      const { box, ta, src, wasEdited } = inline; if (wasEdited()) { st.text = ta.value; st.source = src.value.trim(); }
+      inline = null; inlineEndedAt = Date.now(); box.remove(); root.classList.remove('inl');
+      touch(); if (st.tab === 'text') setTab('text');
+      draw(0);
+    }
+    root.addEventListener('pointerdown', (e) => { if (inline && !inline.box.contains(e.target) && document.activeElement && root.contains(document.activeElement)) document.activeElement.blur(); }, true);
+    window.addEventListener('resize', placeInline);
 
     // ── 조작판 ──
     function setTab(t) {
@@ -279,12 +325,13 @@ export function openCardEditor(opts) {
       if (!vv) return;
       if (window.innerHeight - vv.height > 120) { root.style.bottom = 'auto'; root.style.height = vv.height + 'px'; root.style.top = vv.offsetTop + 'px'; root.classList.add('kb'); }
       else { root.style.bottom = ''; root.style.height = ''; root.style.top = ''; root.classList.remove('kb'); }
+      requestAnimationFrame(placeInline);
     };
     if (vv) { vv.addEventListener('resize', fitKeyboard); vv.addEventListener('scroll', fitKeyboard); }
     function close(result) {
       if (closed) return;
       if (vv) { vv.removeEventListener('resize', fitKeyboard); vv.removeEventListener('scroll', fitKeyboard); }
-      closed = true; clearTimeout(timer);
+      closed = true; clearTimeout(timer); window.removeEventListener('resize', placeInline);
       urls.forEach((u) => URL.revokeObjectURL(u));
       root.remove(); if (!document.getElementById('editor')) document.body.classList.remove('editing');
       resolve(result);

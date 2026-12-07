@@ -682,6 +682,19 @@ const rnd = await page.evaluate(async () => {
 });
 ok('정렬: 왼쪽·가운데·오른쪽으로 글이 놓이고 글자색이 칠해진다', rnd.redSome && rnd.l[0] < rnd.c[0] && rnd.c[0] < rnd.r[0] && Math.abs((rnd.c[0] + rnd.c[1]) / 2 - rnd.W / 2) < 80 && rnd.r[1] > rnd.W - 130, JSON.stringify(rnd));
 ok('글씨 크기: 100%보다 60%가 글자 면적이 작다', rnd.smallRed < rnd.bigRed * 0.8, JSON.stringify([rnd.bigRed, rnd.smallRed]));
+// 미리보기를 가볍게 누르면 카드 위에서 바로 글을 고친다
+{
+  const pb = await page.evaluate(() => { const r = document.querySelector('#cardEditor canvas.ce-prev').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  await page.mouse.click(pb.x + pb.w / 2, pb.y + pb.h / 2); await page.waitForTimeout(500);
+  const i1 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ta: !!document.querySelector('#cardEditor .ce-inline textarea'), focus: document.activeElement && document.activeElement.closest('.ce-inline') !== null, dock: getComputedStyle(document.querySelector('#cardEditor .ce-dock')).display }));
+  ok('미리보기를 누르면 카드 위에 글 입력칸이 열리고 아래 조작판은 잠시 숨는다', i1.inl && i1.ta && i1.focus && i1.dock === 'none', JSON.stringify(i1));
+  await page.keyboard.type(' 직접고침'); await page.waitForTimeout(300);
+  const stTxt = await page.evaluate(() => window.__cardEditor.st.text);
+  ok('미리보기에서 친 글이 바로 문장으로 반영된다', stTxt.endsWith('직접고침'), stTxt.slice(-12));
+  await page.mouse.click(195, 20); await page.waitForTimeout(700);
+  const i2 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ov: !!document.querySelector('#cardEditor .ce-inline'), box: document.querySelector('#ceText').value }));
+  ok('바깥을 누르면 입력칸이 닫히고 글 탭 칸에도 고친 글이 들어 있다', !i2.inl && !i2.ov && i2.box.endsWith('직접고침'), JSON.stringify(i2).slice(0, 120));
+}
 await page.click('#cardEditor .ce-x'); await page.click('#cardEditor .ce-x'); // 고친 내용이 있으면 한 번 더 눌러야 닫힌다
 await page.waitForSelector('#cardEditor', { state: 'detached' });
 ok('카드 편집기를 닫으면 사진 편집 화면으로 돌아온다', (await page.locator('#editor .ed-over').count()) === 1);
