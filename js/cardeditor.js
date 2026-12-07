@@ -233,6 +233,20 @@ export function openCardEditor(opts) {
       d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; d.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); onPick(b.dataset.k); });
       return d;
     }
+    // 어둡게 칠하는 방향을 아이콘 버튼으로 고른다 (칠해지는 쪽이 진하게 보인다)
+    const DIR_ICON = (k) => {
+      const lin = { bottom: [0, 0, 0, 1], top: [0, 1, 0, 0], left: [1, 0, 0, 0], right: [0, 0, 1, 0] }[k];
+      const grad = lin
+        ? `<linearGradient id="dg-${k}" x1="${lin[0]}" y1="${lin[1]}" x2="${lin[2]}" y2="${lin[3]}"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor" stop-opacity=".85"/></linearGradient>`
+        : `<radialGradient id="dg-${k}" cx=".5" cy=".5" r=".72"><stop offset="${k === 'center' ? 0 : 0.25}" stop-color="currentColor" stop-opacity="${k === 'center' ? '.85' : '0'}"/><stop offset="1" stop-color="currentColor" stop-opacity="${k === 'center' ? '0' : '.85'}"/></radialGradient>`;
+      return `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs>${grad}</defs><rect x="3" y="3" width="18" height="18" rx="4" fill="url(#dg-${k})" stroke="currentColor" stroke-width="1.5"/></svg>`;
+    };
+    const DIRS = [['bottom', '아래'], ['top', '위'], ['left', '왼쪽'], ['right', '오른쪽'], ['center', '가운데'], ['edge', '주변']];
+    function dirSeg(cur, onPick) {
+      const d = h(`<div class="ce-seg ce-iseg" role="group" aria-label="어둡게 칠하는 방향">${DIRS.map(([k, n]) => `<button type="button" data-k="${k}" aria-label="${n}" aria-pressed="${k === cur}">${DIR_ICON(k)}</button>`).join('')}</div>`);
+      d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; d.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); onPick(b.dataset.k); });
+      return d;
+    }
     async function useCanvas(canvas) {
       st.img = canvas; st.usePhoto = true; st.ph.x = 0.5; st.ph.y = 0.5; st.ph.zoom = 1;
       try { st.bgBlob = await canvasToBlob(canvas, 'image/jpeg', 0.9); } catch (e) { st.bgBlob = null; }
@@ -267,7 +281,7 @@ export function openCardEditor(opts) {
       if (st.ph.mode === 'orig') ctl.append(slider('dark', '어둡게', 0, 0.6, 0.02, pct));
       if (st.ph.mode === 'grad') {
         const r = h('<div class="ce-row"></div>');
-        const a = seg([['bottom', '아래'], ['top', '위'], ['left', '왼쪽'], ['center', '가운데']], st.ph.dir, (k) => { st.ph.dir = k; touch(); draw(); });
+        const a = dirSeg(st.ph.dir, (k) => { st.ph.dir = k; touch(); draw(); });
         a.style.flex = '1';
         r.append(a, seg([['black', '검정'], ['white', '흰색']], st.ph.tone, (k) => { st.ph.tone = k; touch(); draw(); }));
         ctl.append(r, slider('str', '진하기', 0.1, 1, 0.02, pct));
@@ -280,6 +294,12 @@ export function openCardEditor(opts) {
         ctl.append(r, slider('blur', '흐림', 0, 30, 1), slider('op', '유리 농도', 0, 0.7, 0.02, pct));
       }
       ctl.append(slider('zoom', '사진 확대', 1, 2.2, 0.05, (v) => Math.round(v * 100) + '%'));
+      // 사진 보정: 흑백 · 흐려짐 · 대비 강조
+      const fx = h('<div class="ce-row ce-fx"></div>');
+      const gray = h(`<button class="ce-chip" type="button" id="ceGray" aria-pressed="${!!st.ph.gray}">◐ 흑백</button>`);
+      gray.addEventListener('click', () => { st.ph.gray = !st.ph.gray; gray.setAttribute('aria-pressed', st.ph.gray); touch(); draw(0); });
+      fx.append(gray);
+      ctl.append(fx, slider('soft', '흐려짐', 0, 1, 0.05, pct), slider('contrast', '대비 강조', 0, 1, 0.05, pct));
     }
 
     // 글 탭: 문장·출처를 고치고, 복사·발췌 저장, 글꼴·크기·색·정렬

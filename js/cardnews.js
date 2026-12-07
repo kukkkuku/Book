@@ -32,7 +32,7 @@ export async function loadCardFont(id) {
 }
 export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic', showBook: true, fontPct: 100, inkColor: '', align: 'left' };
 // 사진 배경 기본값: mode orig(원본) | grad(한쪽에서 번지는 그라데이션) | glass(글라스 박스)
-export const DEFAULT_PHOTO = { mode: 'orig', zoom: 1, x: 0.5, y: 0.5, dark: 0.18, dir: 'bottom', tone: 'black', str: 0.7, pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light' };
+export const DEFAULT_PHOTO = { mode: 'orig', zoom: 1, x: 0.5, y: 0.5, dark: 0.18, dir: 'bottom', tone: 'black', str: 0.7, pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light', gray: false, soft: 0, contrast: 0 };
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const rgb = (a) => `rgb(${a.map((v) => Math.max(0, Math.min(255, Math.round(v)))).join(',')})`;
@@ -70,10 +70,29 @@ export async function renderCardNews(book, text, opts = {}) {
     g.imageSmoothingQuality = 'high';
     g.drawImage(img, (W - dw) * ph.x, (H - dh) * ph.y, dw, dh);
     onPhoto = true;
+    // 사진 보정(흐려짐·흑백·대비): 글자와 어둡게 칠하는 층을 얹기 전에 사진에만 적용한다
+    if (ph.soft > 0) {
+      const f = 1 / (1.5 + ph.soft * 16), sm = newCanvas(Math.max(8, Math.round(W * f)), Math.max(8, Math.round(H * f)));
+      const sg = sm.getContext('2d'); sg.imageSmoothingQuality = 'high'; sg.drawImage(c, 0, 0, sm.width, sm.height);
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(sm, 0, 0, W, H);
+    }
+    if (ph.gray || ph.contrast > 0) {
+      const id = g.getImageData(0, 0, W, H), d = id.data, k = 1 + Math.max(0, ph.contrast) * 0.9;
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i], gg = d[i + 1], b = d[i + 2];
+        if (ph.gray) { r = gg = b = 0.299 * r + 0.587 * gg + 0.114 * b; }
+        if (k !== 1) { r = (r - 128) * k + 128; gg = (gg - 128) * k + 128; b = (b - 128) * k + 128; }
+        d[i] = r < 0 ? 0 : r > 255 ? 255 : r; d[i + 1] = gg < 0 ? 0 : gg > 255 ? 255 : gg; d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+      }
+      g.putImageData(id, 0, 0);
+    }
     if (ph.mode === 'grad') {
       const rgbc = ph.tone === 'white' ? '255,255,255' : '0,0,0', a = Math.max(0, Math.min(1, ph.str));
       let gr;
-      if (ph.dir === 'center') { gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75); gr.addColorStop(0, `rgba(${rgbc},${a})`); gr.addColorStop(1, `rgba(${rgbc},${a * 0.12})`); }
+      if (ph.dir === 'edge') { // 가운데는 살리고 주변을 어둡게(비네팅)
+        const rr0 = Math.hypot(W, H) / 2; gr = g.createRadialGradient(W / 2, H / 2, rr0 * 0.28, W / 2, H / 2, rr0);
+        gr.addColorStop(0, `rgba(${rgbc},0)`); gr.addColorStop(0.55, `rgba(${rgbc},${a * 0.45})`); gr.addColorStop(1, `rgba(${rgbc},${a})`);
+      } else if (ph.dir === 'center') { gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75); gr.addColorStop(0, `rgba(${rgbc},${a})`); gr.addColorStop(1, `rgba(${rgbc},${a * 0.12})`); }
       else {
         const v = { bottom: [0, H, 0, H * 0.25], top: [0, 0, 0, H * 0.75], left: [0, 0, W * 0.75, 0], right: [W, 0, W * 0.25, 0] }[ph.dir] || [0, H, 0, H * 0.25];
         gr = g.createLinearGradient(v[0], v[1], v[2], v[3]);

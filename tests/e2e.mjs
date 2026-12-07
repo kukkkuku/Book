@@ -690,6 +690,24 @@ const tq = await page.evaluate(async () => {
   return r.text;
 });
 ok('기울어진 글귀 사진: ‘달을’·‘처럼’이 읽히고 줄 끝에 닫는 따옴표 찌꺼기(괄호·물음표)가 없다', /달을/.test(tq) && /처럼/.test(tq) && !/[)?:;]$/m.test(tq.split('\n').slice(0, 4).join('\n')), tq.replace(/\n/g, ' / '));
+// 사진 보정: 흑백·주변 어둡게·흐려짐
+const fxr = await page.evaluate(async () => {
+  const m = await import('./js/cardnews.js');
+  const img = document.createElement('canvas'); img.width = 200; img.height = 250; const g = img.getContext('2d');
+  g.fillStyle = '#e04030'; g.fillRect(0, 0, 200, 250); g.fillStyle = '#2060d0'; g.fillRect(60, 80, 80, 90);
+  const px = (c, x, y) => Array.from(c.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3));
+  const bk = { title: '책', authors: ['저'] }, base = { photo: { img, mode: 'orig', dark: 0 }, showBook: false };
+  const color = await m.renderCardNews(bk, '', { ...base });
+  const gray = await m.renderCardNews(bk, '', { ...base, photo: { img, mode: 'orig', dark: 0, gray: true } });
+  const flat = { img: (() => { const f = document.createElement('canvas'); f.width = 200; f.height = 250; const fg = f.getContext('2d'); fg.fillStyle = '#c8c8c8'; fg.fillRect(0, 0, 200, 250); return f; })() };
+  const edge = await m.renderCardNews(bk, '', { photo: { ...flat, mode: 'grad', dir: 'edge', str: 0.8, tone: 'black' }, showBook: false });
+  const W = edge.width, H = edge.height;
+  const sharp = await m.renderCardNews(bk, '', { ...base });
+  const soft = await m.renderCardNews(bk, '', { ...base, photo: { img, mode: 'orig', dark: 0, soft: 0.8 } });
+  const edgeX = Math.round(W * 60 / 200); // 파란 네모의 왼쪽 경계
+  return { c: px(color, 20, 20), gr: px(gray, 20, 20), center: px(edge, W / 2, H / 2)[0], corner: px(edge, 4, 4)[0], sharpSplit: Math.abs(px(sharp, edgeX - 5, H / 2)[0] - px(sharp, edgeX + 5, H / 2)[0]), softSplit: Math.abs(px(soft, edgeX - 5, H / 2)[0] - px(soft, edgeX + 5, H / 2)[0]) };
+});
+ok('사진 보정: 흑백은 색을 없애고, 주변 어둡게는 모서리가 더 어둡고, 흐려짐은 경계를 부드럽게 한다', fxr.c[0] !== fxr.c[2] && fxr.gr[0] === fxr.gr[1] && fxr.gr[1] === fxr.gr[2] && fxr.corner < fxr.center - 40 && fxr.softSplit < fxr.sharpSplit * 0.8, JSON.stringify(fxr));
 const kl = await page.evaluate(async () => {
   const m = await import('./js/editor.js');
   const q = '생각 하지 말고 느껴라\n달을 가리키는 손가락 처럼\n손가락 에만 집중 하면 하늘의 EY\n모든 장관을 놓치고 만다)';
