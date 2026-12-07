@@ -70,7 +70,7 @@ function flattenLines(blocks) {
 }
 
 // "사 피 엔 스" 처럼 한 글자씩 떨어진 한글을 붙인다
-export function tidyText(t) {
+export function tidyText(t, keepPunct = false) {
   let s = String(t || '').replace(/[|_~`^]+/g, ' ').replace(/\s+/g, ' ').trim();
   const toks = s.split(' ');
   const single = toks.filter((x) => /^[가-힣]$/.test(x)).length;
@@ -85,7 +85,18 @@ export function tidyText(t) {
     s = out.join(' ');
   }
   // 한글 사이에 낀 불필요한 공백 한 칸(글자 하나 + 공백)은 보수적으로 유지
-  return s.replace(/^[^\w가-힣]+|[^\w가-힣!?)\]」』"']+$/g, '').trim();
+  if (!keepPunct) return s.replace(/^[^\w가-힣]+|[^\w가-힣!?)\]」』"']+$/g, '').trim();
+  // 본문 읽기: 줄 끝의 쉼표·마침표·물음표·느낌표는 살린다. 줄 끝에 남은 따옴표·짝 없는 닫는 괄호·콜론은 인쇄된 따옴표(’)를 잘못 읽은 것이라 지운다.
+  s = s.replace(/^[^\w가-힣(\[「『]+/, '').replace(/\s+([,.!?…])/g, '$1');
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(/[\s'"‘’“”`:;|]+$/, '');
+    if (/\)$/.test(s) && (s.match(/\(/g) || []).length < (s.match(/\)/g) || []).length) s = s.slice(0, -1);
+    if (/[\]」』]$/.test(s) && !/[\[「『]/.test(s)) s = s.slice(0, -1);
+    s = s.replace(/([,.!?…])[,.]+$/, '$1').replace(/(다)\?$/, '$1'); // '…만다?'는 인쇄된 닫는 따옴표를 물음표로 읽은 경우가 대부분이다
+  } while (s !== prev);
+  return s.replace(/[^\w가-힣!?.,…)\]」』"'’”]+$/, '').trim();
 }
 
 const isTextish = (s) => (s.match(/[가-힣A-Za-z]/g) || []).length >= 2;
@@ -207,6 +218,16 @@ function textQuality(lines) {
   return q;
 }
 const GOOD_Q = 70;
+// 한글 줄에 섞인 짧은 영문 조각(예: 'gg', 'EY')은 잘못 읽은 흔적이라 점수를 깎는다
+function junkFactor(lines) {
+  let f = 1;
+  for (const l of lines) {
+    const toks = tidyText(l.text).split(/\s+/);
+    if ((tidyText(l.text).match(/[가-힣]/g) || []).length < 4) continue;
+    f *= Math.pow(0.7, toks.filter((t) => /^[A-Za-z]{1,3}$/.test(t)).length);
+  }
+  return f;
+}
 // 띄어쓰기가 하나도 없이 길게 이어진 한글은 읽다 만 것일 가능성이 크다: 낱말 평균 길이가 길수록 점수를 깎는다
 function spacingFactor(lines) {
   const runs = lines.flatMap((l) => tidyText(l.text).split(/\s+/)).filter((t) => /[가-힣]/.test(t)).map((t) => (t.match(/[가-힣]/g) || []).length);
@@ -227,13 +248,14 @@ function normLine(ln) {
 // 줄 양끝에 붙은 엉뚱한 한두 글자(쪽 번호·무늬를 글자로 읽은 것)를 떼어 낸다
 function pruneEdges(l) {
   const ws = (l.words || []).slice();
-  const weak = (w) => (w.conf < 65 && w.text.length <= 2) || (w.text.length === 1 && !/[가-힣]/.test(w.text));
+  // 줄 끝의 짧은 낱말도 한글이면 진짜 낱말('처럼', '달을')일 가능성이 커서 믿음이 아주 낮을 때만 뗀다
+  const weak = (w) => /[가-힣]/.test(w.text) ? (w.conf < 30 && w.text.length <= 1) : (w.text.length <= 2 && w.conf < 85) || w.text.length === 1;
   while (ws.length >= 2 && weak(ws[0])) ws.shift();
   while (ws.length >= 2 && weak(ws[ws.length - 1])) ws.pop();
   return ws.length ? { ...l, text: ws.map((w) => w.text).join(' '), words: ws } : l;
 }
 // 글줄을 한 줄씩 읽는다: 줄마다 남은 기울기를 바로잡고, 글자 크기를 두 가지로 읽어 더 믿을 만한 쪽을 고른다
-async function readLineBands(bin, shouldStop, scales = [0.7, 1, 1.4]) {
+async function readLineBands(bin, shouldStop, scales = [0.5, 0.7, 1]) {
   const lines = [];
   for (const ln of horizontalLines(bin)) {
     if (shouldStop()) break;
@@ -251,7 +273,7 @@ async function readLineBands(bin, shouldStop, scales = [0.7, 1, 1.4]) {
       const cand = r.lines.map(pruneEdges).filter((l) => l.conf >= 35 && tidyText(l.text));
       if (!cand.length) continue;
       // 한글 열 글자 이상인 줄에 띄어쓰기가 하나도 없으면 읽다 만 것일 가능성이 커서 점수를 깎는다
-      const q = textQuality(cand) * spacingFactor(cand);
+      const q = textQuality(cand) * spacingFactor(cand) * junkFactor(cand);
       if (!best || q > best.q) best = { q, lines: cand };
     }
     if (best) for (const l of best.lines) lines.push({ ...l, y0: ln.y, yb: ln.y + ln.h, h: Math.round(ln.h / 1.44) });
@@ -366,8 +388,8 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
     if (b === lineBest && geoCol && geoCol.lines.length) b = { ...lineBest, lines: mergeByLine(lineBest.lines, geoCol.lines) };
   }
   // 줄별 글자 크기·위치도 함께 돌려준다 (큰 글과 작은 글(화자·출처)을 나누는 데 쓴다)
-  const info = b.lines.map((l) => ({ text: tidyText(l.text), h: l.h, y: l.y0, x0: l.x0, x1: l.x1 })).filter((l) => l.text).sort((a, c) => a.y - c.y);
-  return { text: b.lines.map((l) => tidyText(l.text)).filter(Boolean).join('\n'), lines: info, q: b.q, tries: results.map((r) => ({ label: r.label, q: Math.round(r.q) })), low: b.q < 25 };
+  const info = b.lines.map((l) => ({ text: tidyText(l.text, true), h: l.h, y: l.y0, x0: l.x0, x1: l.x1 })).filter((l) => l.text).sort((a, c) => a.y - c.y);
+  return { text: b.lines.map((l) => tidyText(l.text, true)).filter(Boolean).join('\n'), lines: info, q: b.q, tries: results.map((r) => ({ label: r.label, q: Math.round(r.q) })), low: b.q < 25 };
 }
 
 // 목차·본문 사진에서 글자를 읽어 문단 형태로 돌려준다

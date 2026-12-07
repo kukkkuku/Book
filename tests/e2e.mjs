@@ -682,6 +682,14 @@ const rnd = await page.evaluate(async () => {
 });
 ok('정렬: 왼쪽·가운데·오른쪽으로 글이 놓이고 글자색이 칠해진다', rnd.redSome && rnd.l[0] < rnd.c[0] && rnd.c[0] < rnd.r[0] && Math.abs((rnd.c[0] + rnd.c[1]) / 2 - rnd.W / 2) < 80 && rnd.r[1] > rnd.W - 130, JSON.stringify(rnd));
 ok('글씨 크기: 100%보다 60%가 글자 면적이 작다', rnd.smallRed < rnd.bigRed * 0.8, JSON.stringify([rnd.bigRed, rnd.smallRed]));
+// 기울어진 글귀 사진(종이 가장자리 그늘·굽은 책장): 짧은 낱말과 줄 끝 꾸밈이 빠지지 않아야 한다
+const tq = await page.evaluate(async () => {
+  const m = await import('./js/ocr.js'), u = await import('./js/util.js');
+  const blob = await (await fetch('./tests/fixtures/tiltQuote.jpg')).blob();
+  const r = await m.readTextBlockQ(await u.fileToCanvas(blob, 2200));
+  return r.text;
+});
+ok('기울어진 글귀 사진: ‘달을’·‘처럼’이 읽히고 줄 끝에 닫는 따옴표 찌꺼기(괄호·물음표)가 없다', /달을/.test(tq) && /처럼/.test(tq) && !/[)?:;]$/m.test(tq.split('\n').slice(0, 4).join('\n')), tq.replace(/\n/g, ' / '));
 const kl = await page.evaluate(async () => {
   const m = await import('./js/editor.js');
   const q = '생각 하지 말고 느껴라\n달을 가리키는 손가락 처럼\n손가락 에만 집중 하면 하늘의 EY\n모든 장관을 놓치고 만다)';
