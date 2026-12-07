@@ -467,7 +467,7 @@ body.editing #sheet { z-index: 71; }
 #cardEditor button { font: inherit; color: inherit; cursor: pointer; }
 #cardEditor .ce-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-height: 44px; }
 #cardEditor .ce-top b { flex: 1; min-width: 0; font-size: 16px; text-align: left; padding-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#cardEditor .ce-save { display: flex; gap: 6px; }
+#cardEditor .ce-save { display: flex; align-items: center; gap: 8px; }
 #cardEditor .ce-btn { border: 0; background: var(--forest, #2d4a5b); color: #fff; font-weight: 800; border-radius: 999px; padding: 8px 13px; font-size: 13.5px; white-space: nowrap; }
 #cardEditor .ce-btn.ghost { background: none; color: var(--forest, #2d4a5b); border: 0; padding: 8px 9px; }
 #cardEditor .ce-btn:disabled { opacity: .5; }

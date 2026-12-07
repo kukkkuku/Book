@@ -55,12 +55,12 @@ export function openCardEditor(opts) {
     root.querySelector('.ce-stage').append(note);
     root.querySelector('.ce-dock').append(panel);
     const saveBox = root.querySelector('.ce-save');
-    // 위 줄: 제목 | (다시 추출 또는 새 카드로) | 취소 | 저장
+    // 위 줄: 제목 | (다시 추출 또는 새 카드로) | 저장 | ✕  (사진 편집 화면과 같은 배치)
     saveBox.innerHTML = (editing
       ? '<button class="ce-btn ghost" data-do="new" type="button">새 카드로</button>'
       : (opts.canReextract ? '<button class="ce-btn ghost" id="ceRe" type="button">다시 추출</button>' : ''))
-      + '<button class="ce-btn ghost ce-x" type="button">취소</button>'
-      + (editing ? '<button class="ce-btn" data-do="update" type="button" id="cardSave">저장</button>' : '<button class="ce-btn" data-do="new" type="button" id="cardSave">저장</button>');
+      + (editing ? '<button class="ce-btn" data-do="update" type="button" id="cardSave">저장</button>' : '<button class="ce-btn" data-do="new" type="button" id="cardSave">저장</button>')
+      + '<button class="x-btn ce-x" type="button" aria-label="닫기">✕</button>';
     document.body.append(root); document.body.classList.add('editing');
 
     // ── 그리기 ──
@@ -386,7 +386,7 @@ export function openCardEditor(opts) {
     const re = root.querySelector('#ceRe'); // 사진 편집 화면으로 돌아가 영역을 다시 골라 추출한다
     if (re) re.addEventListener('click', () => { if (dirty && !confirmLeave('고친 내용이 사라져요. 다시 추출하려면 한 번 더 누르세요')) return; toast('영역을 다시 골라 ‘문장 추출’을 눌러 주세요'); close(null); });
     let leaveArmed = 0;
-    function confirmLeave(msg = '고친 내용이 저장되지 않아요. 닫으려면 취소를 한 번 더 누르세요') { // 시트 안의 confirm 대신, 한 번 더 누르면 닫는 방식
+    function confirmLeave(msg = '고친 내용이 저장되지 않아요. 닫으려면 ✕를 한 번 더 누르세요') { // 시트 안의 confirm 대신, 한 번 더 누르면 닫는 방식
       if (Date.now() - leaveArmed < 3000) return true;
       leaveArmed = Date.now(); toast(msg); return false;
     }

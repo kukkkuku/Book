@@ -756,7 +756,7 @@ ok('글에서 적은 줄바꿈은 카드에 그대로 줄바꿈으로 나온다'
   ok('바깥을 누르면 입력칸이 닫히고 고친 글이 카드 글로 남는다', !i2.inl && !i2.ov && i2.box.endsWith('직접고침'), JSON.stringify(i2).slice(0, 120));
 }
 const hdr = await page.evaluate(() => [...document.querySelectorAll('#cardEditor .ce-top > b, #cardEditor .ce-top button')].map((e) => e.textContent.trim()));
-ok('카드 편집기 윗줄은 제목 · 다시 추출 · 취소 · 저장 순서다', hdr.join('|') === '카드뉴스 만들기|다시 추출|취소|저장', hdr.join('|'));
+ok('카드 편집기 윗줄은 제목 · 다시 추출 · 저장 · ✕ 순서다 (사진 편집 화면과 같은 배치)', hdr.join('|') === '카드뉴스 만들기|다시 추출|저장|✕', hdr.join('|'));
 await page.click('#ceRe'); await page.click('#ceRe'); // 고친 내용이 있으면 한 번 더 눌러야 닫힌다: 다시 추출은 사진 편집 화면으로 돌아가 영역을 다시 고르게 한다
 await page.waitForSelector('#cardEditor', { state: 'detached' });
 ok('카드 편집기를 닫으면 사진 편집 화면으로 돌아온다', (await page.locator('#editor .ed-over').count()) === 1);
