@@ -730,8 +730,11 @@ function toggleAnalyzeMenu() {
   );
   const r = $('#actAnalyze').getBoundingClientRect();
   menu.style.bottom = `${window.innerHeight - r.top + 8}px`;
-  menu.style.right = `${Math.max(10, window.innerWidth - r.right)}px`;
   menu.hidden = false; $('#menuBack').hidden = false;
+  // 버튼 오른쪽 끝에 맞추되, 메뉴가 화면 왼쪽·오른쪽 밖으로 나가지 않게 한다 (버튼이 왼쪽에 있어도 잘리지 않음)
+  const mw = menu.offsetWidth || 320;
+  const left = Math.min(Math.max(10, r.right - mw), window.innerWidth - mw - 10);
+  menu.style.right = 'auto'; menu.style.left = `${Math.max(10, left)}px`;
   $('#actAnalyze').setAttribute('aria-expanded', 'true');
 }
 
@@ -785,9 +788,9 @@ async function toggleImageMenu() {
   const r = $('#dlBtn').getBoundingClientRect();
   menu.style.top = 'auto';
   menu.style.bottom = `${window.innerHeight - r.top + 8}px`;
-  menu.style.left = 'auto';
-  menu.style.right = `${Math.max(10, window.innerWidth - r.right)}px`;
   menu.hidden = false; $('#menuBack').hidden = false;
+  const mw = menu.offsetWidth || 300;
+  menu.style.right = 'auto'; menu.style.left = `${Math.max(10, Math.min(r.right - mw, window.innerWidth - mw - 10))}px`;
 }
 
 // 이미 저장한 책의 공개 정보(소개글·목차 등)를 다시 받아 온다.

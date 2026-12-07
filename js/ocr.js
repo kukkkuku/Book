@@ -1,6 +1,6 @@
 // 글자 인식(Tesseract.js, 기기 안에서 실행) + 표지 제목 후보 추출 + ISBN 숫자 인식
 import { loadScriptOnce, rotateCanvas, scaleCanvas } from './util.js';
-import { deskew, verticalLines, skewGuess, binarize, horizontalLines, lineSkew } from './imgproc.js';
+import { deskew, verticalLines, skewGuess, binarize, horizontalLines, lineSkew, stripEdgeMarks } from './imgproc.js';
 import { findIsbns } from './isbn.js';
 
 const BASE = new URL('../vendor/', import.meta.url).href;
@@ -57,7 +57,7 @@ async function recognize(canvas, { psm = PSM.SPARSE, whitelist = '', lang = 'kor
     const text = (ln.text || '').replace(/\s+/g, ' ').trim();
     if (!text) continue;
     const b = ln.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 };
-    const words = (ln.words || []).map((w) => ({ text: (w.text || '').trim(), conf: w.confidence ?? 0 })).filter((w) => w.text);
+    const words = (ln.words || []).map((w) => ({ text: (w.text || '').trim(), conf: w.confidence ?? 0, x0: w.bbox ? w.bbox.x0 : undefined, x1: w.bbox ? w.bbox.x1 : undefined })).filter((w) => w.text);
     lines.push({ text, conf: ln.confidence ?? 0, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, h: b.y1 - b.y0, w: b.x1 - b.x0, words });
   }
   return { text: data.text || '', lines, confidence: data.confidence };
@@ -252,7 +252,12 @@ function pruneEdges(l) {
   const weak = (w) => /[가-힣]/.test(w.text) ? (w.conf < 30 && w.text.length <= 1) : (w.text.length <= 2 && w.conf < 85) || w.text.length === 1;
   while (ws.length >= 2 && weak(ws[0])) ws.shift();
   while (ws.length >= 2 && weak(ws[ws.length - 1])) ws.pop();
-  return ws.length ? { ...l, text: ws.map((w) => w.text).join(' '), words: ws } : l;
+  if (!ws.length) return l;
+  const out = { ...l, text: ws.map((w) => w.text).join(' '), words: ws };
+  // 떼어 낸 낱말만큼 줄의 가로 범위도 줄인다 (그래야 줄 끝에서 놓친 낱말을 다시 찾을 때 떼어 낸 자리까지 훑는다)
+  const xa = ws.filter((w) => w.x0 != null).map((w) => w.x0), xb = ws.filter((w) => w.x1 != null).map((w) => w.x1);
+  if (ws.length !== (l.words || []).length && xa.length && xb.length) { out.x0 = Math.min(...xa); out.x1 = Math.max(...xb); }
+  return out;
 }
 
 // 글줄을 읽었는데 읽힌 글의 앞·뒤 바깥에 글자 크기만 한 잉크가 더 남아 있으면, 줄 끝의 낱말을 놓친 것이다.
@@ -307,6 +312,7 @@ async function readLineBands(bin, shouldStop, scales = [0.5, 0.7, 1]) {
     let cv = ln.canvas;
     const ang = lineSkew(cv);
     if (ang) cv = rotateCanvas(cv, -ang);
+    cv = stripEdgeMarks(cv, ln.h / 1.44);
     let best = null;
     for (const k of scales) {
       if (shouldStop()) break;

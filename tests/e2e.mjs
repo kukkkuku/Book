@@ -144,6 +144,8 @@ await page.click('#actAnalyze');
 await page.waitForSelector('#analyzeMenu:not([hidden])');
 await page.waitForTimeout(350); await shot('06b-analyze-menu');
 const menuTxt = await page.locator('#analyzeMenu').innerText();
+const mr = await page.evaluate(() => { const r = document.querySelector('#analyzeMenu').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+ok('분석하기 목록이 화면 밖으로 잘리지 않는다', mr.l >= 0 && mr.r <= mr.w, JSON.stringify(mr));
 ok('분석하기 목록: 5가지 분석 + 자료 입력, 이미 만든 분석은 ✓ 만들어 둠, 지금 보는 분석은 보는 중', ['핵심 주제', '장별 지도', '비주얼 노트', '사고 모델', '손글씨 지도', '자료 입력'].every((t) => menuTxt.includes(t)) && (menuTxt.match(/만들어 둠/g) || []).length === 4 && /보는 중/.test(menuTxt), menuTxt.replace(/\n/g, ' ').slice(0, 120));
 await page.click('#analyzeMenu [data-cmd="themes"]');
 await page.waitForFunction(() => document.querySelector('#analyzeMenu').hidden && /이미 보관된 분석이에요/.test(document.querySelector('#status').innerText), null, { timeout: 20000 });
@@ -690,6 +692,26 @@ const tq = await page.evaluate(async () => {
   return r.text;
 });
 ok('기울어진 글귀 사진: ‘달을’·‘처럼’이 읽히고 줄 끝에 닫는 따옴표 찌꺼기(괄호·물음표)가 없다', /달을/.test(tq) && /처럼/.test(tq) && !/[)?:;]$/m.test(tq.split('\n').slice(0, 4).join('\n')), tq.replace(/\n/g, ' / '));
+// 책 한 쪽을 찍은 원본 사진(첫 줄 앞에 여는 따옴표, 둘째 줄 첫 낱말이 작게 기운 글귀)에서 첫 줄 끝 ‘느껴라’와 둘째 줄 첫 낱말 ‘달을’이 빠지지 않아야 한다
+const tq2 = await page.evaluate(async () => {
+  const m = await import('./js/ocr.js'), u = await import('./js/util.js');
+  const blob = await (await fetch('./tests/fixtures/tiltQuote2.jpg')).blob();
+  return (await m.readTextBlockQ(await u.fileToCanvas(blob, 2200))).text;
+});
+ok('기울어진 책 한 쪽 사진: 첫 줄 ‘생각하지 말고 느껴라’와 둘째 줄 ‘달을’이 모두 읽힌다', /느껴라/.test(tq2.split('\n')[0]) && /생\s?각/.test(tq2.split('\n')[0]) && /달을/.test(tq2.split('\n')[1] || ''), tq2.replace(/\n/g, ' / '));
+// 줄 맨 앞 여는 따옴표(‘)는 지우고 글자는 그대로 둔다
+const sm = await page.evaluate(async () => {
+  const ip = await import('./js/imgproc.js');
+  const c = document.createElement('canvas'); c.width = 400; c.height = 130; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 130); g.fillStyle = '#000';
+  g.fillRect(60, 30, 8, 24); // 여는 따옴표(위쪽의 작은 덩어리)
+  g.fillRect(90, 30, 60, 10); g.fillRect(115, 30, 10, 90); g.fillRect(90, 110, 60, 10); // 글자 하나 (위·아래에 모두 획)
+  const before = g.getImageData(0, 0, 400, 130).data; const dark = (d, x, y) => d[(y * 400 + x) * 4] < 128;
+  ip.stripEdgeMarks(c, 90);
+  const after = c.getContext('2d').getImageData(0, 0, 400, 130).data;
+  return { quote: dark(before, 62, 40) && !dark(after, 62, 40), glyph: dark(after, 120, 70) && dark(after, 95, 34) && dark(after, 95, 114) };
+});
+ok('줄 맨 앞 여는 따옴표만 지우고 글자는 그대로 둔다', sm.quote && sm.glyph, JSON.stringify(sm));
 // 줄 단위 읽기와 한 단 읽기를 합칠 때, 믿음 점수만 높고 줄 끝 낱말이 빠진 읽기는 쓰지 않는다
 const mg = await page.evaluate(async () => {
   const m = await import('./js/ocr.js');

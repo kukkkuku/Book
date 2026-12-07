@@ -205,6 +205,47 @@ export function horizontalLines(bin) {
   });
 }
 
+// 글줄 그림의 맨 앞·뒤 위쪽에 있는 따옴표(‘ ’ “ ”)를 지운다: 따옴표가 첫 글자에 붙으면 ‘생’을 ‘앵’으로 읽는 일이 잦다.
+// 글줄 아랫부분에 획이 처음(마지막)으로 나타나는 칸보다 바깥쪽에 있는, 윗부분의 잉크만 지운다.
+// 마침표·쉼표는 아랫부분에 있고 모든 글자는 아랫부분에도 획이 있어서, 글자는 지워지지 않는다.
+export function stripEdgeMarks(canvas, glyph) {
+  const w = canvas.width, h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, w, h), d = img.data;
+  const rowInk = new Int32Array(h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4] < 128) rowInk[y]++;
+  const need = Math.max(4, glyph * 0.3); // 낟알 같은 잡티 줄은 글줄로 치지 않는다
+  let top = -1, bot = -1;
+  for (let y = 0; y < h; y++) if (rowInk[y] >= need) { if (top < 0) top = y; bot = y; }
+  if (top < 0 || bot - top < glyph * 0.5) return canvas;
+  const mid = Math.round(top + (bot - top) * 0.62); // 따옴표는 글줄 윗부분(약 60%)보다 위에 있다
+  const low = new Int32Array(w);
+  for (let y = mid + 1; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4] < 128) low[x]++;
+  const noise = Math.max(3, glyph * 0.04);
+  const has = (x) => x >= 0 && x < w && low[x] >= noise;
+  let first = -1, last = -1;
+  for (let x = 0; x < w; x++) if (has(x) && has(x + 1) && has(x + 2)) { first = x; break; }
+  for (let x = w - 1; x >= 0; x--) if (has(x) && has(x - 1) && has(x - 2)) { last = x; break; }
+  if (first < 0) return canvas;
+  const reach = Math.round(glyph * 0.32);
+  let any = false;
+  const wipe = (a, b) => {
+    a = Math.max(0, a); b = Math.min(w, b);
+    let n = 0; const rows = new Uint8Array(h);
+    for (let y = 0; y <= mid; y++) for (let x = a; x < b; x++) if (d[(y * w + x) * 4] < 128) { n++; rows[y] = 1; }
+    // 가장 긴 연속된 잉크 줄 수(떨어져 있는 잡티는 따로 셈)
+    let run = 0, longest = 0, gap = 0;
+    for (let y = 0; y <= mid; y++) { if (rows[y]) { run += gap + 1; gap = 0; if (run > longest) longest = run; } else if (run && ++gap > 4) { run = 0; gap = 0; } }
+    // 따옴표 크기의 덩어리만 지운다: 너무 작은 잡티는 그대로 두고, 글자의 세로획·가로획 조각은 더 크거나 더 길다
+    if (n < glyph * glyph * 0.008 || n > glyph * glyph * 0.04 || longest > (bot - top) * 0.35) return;
+    for (let y = 0; y <= mid; y++) for (let x = a; x < b; x++) { const o = (y * w + x) * 4; d[o] = d[o + 1] = d[o + 2] = 255; }
+    any = true;
+  };
+  wipe(first - reach, first); wipe(last + 1, last + 1 + reach);
+  if (any) ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
 // 한 줄짜리 그림이 가로에서 몇 도 기울었는지 (시계 방향 +). ±8° 안에서 줄 안의 글자가 가장 가지런해지는 각도를 찾는다.
 // 굽은 책장처럼 줄마다 기울기가 조금씩 다른 사진에서 줄별로 바로잡는 데 쓴다.
 export function lineSkew(canvas) {
