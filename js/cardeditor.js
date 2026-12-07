@@ -259,7 +259,7 @@ export function openCardEditor(opts) {
     function buildPhoto() {
       const file = h('<input type="file" accept="image/*" hidden id="ceFile">'), cam = h('<input type="file" accept="image/*" capture="environment" hidden id="ceCam">');
       file.addEventListener('change', () => useFile(file.files[0])); cam.addEventListener('change', () => useFile(cam.files[0]));
-      const src = h(`<div class="ce-src"><button class="ce-pbtn" type="button" id="ceAlbum"><span>🖼️</span>앨범</button><button class="ce-pbtn" type="button" id="ceCamBtn"><span>📷</span>찍기</button>${bookPhotos.length ? `<button class="ce-pbtn" type="button" id="ceBook" aria-pressed="${st.showBook}"><span>📖</span>이 책 사진</button>` : ''}${st.usePhoto && st.img ? '<button class="ce-pbtn ce-off" type="button" id="ceOff" aria-label="사진 빼기">✕</button>' : ''}</div>`);
+      const src = h(`<div class="ce-src"><button class="ce-pbtn" type="button" id="ceAlbum"><span>🖼️</span>앨범</button><button class="ce-pbtn" type="button" id="ceCamBtn"><span>📷</span>찍기</button>${bookPhotos.length ? `<button class="ce-pbtn" type="button" id="ceBook" aria-pressed="${st.showBook}"><span>📖</span>이 책 사진</button>` : ''}${st.usePhoto && st.img ? '<button class="ce-pbtn ce-off" type="button" id="ceOff"><span>🗑️</span>사진 빼기</button>' : ''}</div>`);
       src.querySelector('#ceAlbum').onclick = () => file.click();
       src.querySelector('#ceCamBtn').onclick = () => cam.click();
       const bb = src.querySelector('#ceBook'); if (bb) bb.onclick = () => { st.showBook = !st.showBook; setTab('photo'); };
