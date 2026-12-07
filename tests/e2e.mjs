@@ -770,12 +770,22 @@ ok('글에서 적은 줄바꿈은 카드에 그대로 줄바꿈으로 나온다'
   await page.mouse.click(pb.x + pb.w / 2, pb.y + pb.h / 2); await page.waitForTimeout(500);
   const i1 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ta: !!document.querySelector('#cardEditor .ce-inline textarea'), focus: document.activeElement && document.activeElement.closest('.ce-inline') !== null, dock: getComputedStyle(document.querySelector('#cardEditor .ce-dock')).display }));
   ok('미리보기를 누르면 카드 위에 글 입력칸이 열리고 아래 조작판은 잠시 숨는다', i1.inl && i1.ta && i1.focus && i1.dock === 'none', JSON.stringify(i1));
+  const dash = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+  ok('지금 고치는 칸은 점선 박스로 표시된다', dash === 'dashed', dash);
   await page.keyboard.type(' 직접고침'); await page.waitForTimeout(300);
   const stTxt = await page.evaluate(() => window.__cardEditor.st.text);
   ok('미리보기에서 친 글이 바로 문장으로 반영된다', stTxt.endsWith('직접고침'), stTxt.slice(-12));
   await page.mouse.click(60, 20); await page.waitForTimeout(700); // 제목 줄(버튼이 아닌 곳)을 눌러 입력칸을 닫는다
   const i2 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ov: !!document.querySelector('#cardEditor .ce-inline'), box: window.__cardEditor.st.text }));
   ok('바깥을 누르면 입력칸이 닫히고 고친 글이 카드 글로 남는다', !i2.inl && !i2.ov && i2.box.endsWith('직접고침'), JSON.stringify(i2).slice(0, 120));
+}
+// 카드의 작은 출처 글씨를 누르면 본문이 아니라 출처 칸에 커서가 간다
+{
+  const pt = await page.evaluate(() => { const b = window.__cardEditor.box, r = document.querySelector('#cardEditor canvas.ce-prev').getBoundingClientRect(), sc = r.width / b.W; return { x: r.x + (b.x + b.w * 0.2) * sc, y: r.y + (b.y + b.n * b.lh + 64 + b.srcSize * 0.7) * sc }; });
+  await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(500);
+  const on = await page.evaluate(() => { const a = document.activeElement; return { tag: a && a.tagName, aria: a && a.getAttribute('aria-label') }; });
+  ok('작은 출처 글씨를 누르면 출처 칸에서 바로 고친다', on.tag === 'INPUT' && /화자|출처/.test(on.aria || ''), JSON.stringify(on));
+  await page.mouse.click(60, 20); await page.waitForTimeout(700);
 }
 const bgOff = await page.evaluate(() => ({ inert: document.getElementById('app').inert, hidden: getComputedStyle(document.getElementById('app')).visibility }));
 ok('카드 편집 중에는 뒤의 책 화면이 숨겨지고 선택되지 않는다 (키보드 사이로 비치거나 ∧∨ 이동에 끼지 않게)', bgOff.inert && bgOff.hidden === 'hidden', JSON.stringify(bgOff));
@@ -870,7 +880,11 @@ await page.waitForFunction(() => document.querySelector('#cardEditor canvas.ce-p
 await page.click('#cardEditor [data-tab="color"]'); await page.waitForSelector('#cardEditor .ce-shape canvas'); await page.waitForTimeout(1800);
 const thumbs = await page.evaluate(() => [...document.querySelectorAll('#cardEditor .ce-shape canvas')].map((c) => c.toDataURL().length));
 ok('사진 배경에서 컬러·배경 탭으로 가도 모양 썸네일이 사진으로 덮이지 않는다', thumbs.length >= 3 && new Set(thumbs).size > 2, JSON.stringify(thumbs));
-await page.click('#cardEditor [data-tab="photo"]');
+await page.click('#cardEditor [data-cf="초록"]'); await page.click('#cardEditor [data-theme-id]'); await page.waitForTimeout(300);
+const offPh = await page.evaluate(() => window.__cardEditor.st.usePhoto);
+await page.click('#cardEditor [data-tab="photo"]'); await page.waitForTimeout(300);
+const backPh = await page.evaluate(() => ({ use: window.__cardEditor.st.usePhoto, prev: document.querySelector('#cardEditor canvas.ce-prev').classList.contains('photo'), ctl: document.querySelectorAll('#cardEditor [data-k="glass"]').length }));
+ok('컬러·배경을 골랐다가 사진 배경 탭으로 돌아오면 쓰던 사진 배경이 그대로 살아난다', offPh === false && backPh.use && backPh.ctl === 1, JSON.stringify({ offPh, ...backPh }));
 ok('사진을 고른 뒤 ‘불러오는 중’ 안내가 남아 있지 않다', await page.evaluate(() => document.querySelector('#cardEditor .ce-busy').hidden));
 await page.click('#cardEditor [data-k="glass"]');
 await page.waitForSelector('#cardEditor [aria-label="흐림"]');

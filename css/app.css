@@ -590,3 +590,6 @@ body.ce-open #app, body.ce-open #editor { visibility: hidden; }
 body.ce-open { background: var(--bg); }
 #cardEditor .ce-top { position: relative; z-index: 6; background: var(--bg); }
 #cardEditor .ce-stage { transition: transform .18s ease-out; }
+
+/* 지금 고치는 칸(본문·출처)은 점선 박스로 보여 준다 */
+#cardEditor .ce-inline textarea:focus, #cardEditor .ce-inline input:focus { outline: 1.5px dashed currentColor; outline-offset: 5px; }

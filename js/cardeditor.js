@@ -109,7 +109,7 @@ export function openCardEditor(opts) {
       tapOk = !!tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && Date.now() - tap.t < 600;
       tap = null;
     });
-    prev.addEventListener('click', () => { if (tapOk) { tapOk = false; startInline(); } });
+    prev.addEventListener('click', (e) => { if (tapOk) { tapOk = false; startInline({ x: e.clientX, y: e.clientY }); } }); // 누른 자리에 있는 글(본문·출처)부터 고친다
     prev.addEventListener('pointercancel', () => { drag = null; });
 
     // ── 미리보기에서 바로 글 고치기: 카드 위에 글 자리 그대로 입력칸을 겹쳐 보여 준다 ──
@@ -127,7 +127,7 @@ export function openCardEditor(opts) {
       if (typeof shiftForKeyboard === 'function' && !shifting) { shifting = true; try { shiftForKeyboard(); } finally { shifting = false; } }
     }
     let shifting = false;
-    function startInline() {
+    function startInline(at) {
       if (inline || !lastBox || closed || saving || Date.now() - inlineEndedAt < 500) return;
       const box = h('<div class="ce-inline"></div>');
       const ta = h('<textarea rows="1" aria-label="카드 글 고치기" placeholder="글을 입력하세요" spellcheck="false"></textarea>'); ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
@@ -140,7 +140,11 @@ export function openCardEditor(opts) {
       ta.addEventListener('input', sync); src.addEventListener('input', sync);
       box.addEventListener('focusout', () => setTimeout(() => { if (inline && !box.contains(document.activeElement)) endInline(); }, 0));
       placeInline(); // 아직 조작판이 보이는 크기로 먼저 자리를 잡고, 누른 동작 안에서 바로 포커스를 준다
-      ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length);
+      // 작은 출처 글씨를 눌렀으면 출처 칸에, 그 밖에는 본문 칸에 바로 커서를 둔다
+      const sr = src.getBoundingClientRect();
+      const onSrc = !!at && at.y >= sr.top - 10 && at.y <= sr.bottom + 10 && at.x >= sr.left - 10 && at.x <= sr.right + 10;
+      const first = onSrc ? src : ta;
+      first.focus({ preventScroll: true }); first.setSelectionRange(first.value.length, first.value.length);
       root.classList.add('inl');
       if (inlineRO) inlineRO.observe(prev);
       draw(0); requestAnimationFrame(placeInline);
@@ -158,6 +162,7 @@ export function openCardEditor(opts) {
     // ── 조작판 ──
     function setTab(t) {
       st.tab = t;
+      if (t === 'photo' && st.img && !st.usePhoto) { st.usePhoto = true; touch(); draw(); } // 컬러·배경을 잠깐 골랐다가 돌아오면 아까 쓰던 사진 배경이 그대로 살아난다
       root.querySelectorAll('.ce-tab').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t));
       panel.replaceChildren();
       ({ color: buildColor, photo: buildPhoto, text: buildText, ratio: buildRatio })[t]();
@@ -285,7 +290,7 @@ export function openCardEditor(opts) {
       src.querySelector('#ceAlbum').onclick = () => file.click();
       src.querySelector('#ceCamBtn').onclick = () => cam.click();
       const bb = src.querySelector('#ceBook'); if (bb) bb.onclick = () => { st.showBook = !st.showBook; setTab('photo'); };
-      const off = src.querySelector('#ceOff'); if (off) off.onclick = () => { st.usePhoto = false; touch(); setTab('photo'); draw(); };
+      const off = src.querySelector('#ceOff'); if (off) off.onclick = () => { st.usePhoto = false; st.img = null; st.bgBlob = null; touch(); setTab('photo'); draw(); }; // ‘사진 빼기’는 사진을 정말 치운다
       panel.append(file, cam, src);
       if (st.showBook) {
         const strip = h('<div class="ce-scroll ce-bookphotos"></div>');
@@ -447,6 +452,6 @@ export function openCardEditor(opts) {
       }
       setTab('text'); draw();
     })();
-    window.__cardEditor = { st, draw, setTab }; // 시험용
+    window.__cardEditor = { st, draw, setTab, get box() { return lastBox; } }; // 시험용
   });
 }
