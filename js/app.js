@@ -1075,6 +1075,8 @@ function afterAddSheet() {
     el('p', { class: 'menu-note', text: '이어서 할 일을 고르세요. 나중에 아래 ✎ 편집으로도 할 수 있어요.' }),
     el('div', { class: 'menu-list' },
       el('button', { class: 'menu-item', 'data-add-keep': '1', onclick: () => closeSheet(true) }, el('span', {}, '✓ 그대로 두기', el('small', { text: '책에 보관만 해요' }))),
+      el('button', { class: 'menu-item', 'data-add-more': '1', onclick: () => { closeSheet(true); $('#inAdd1').click(); } }, el('span', {}, '＋ 한 장 더 추가', el('small', { text: '앨범에서 한 장 고르면 바로 담겨요' }))),
+      el('button', { class: 'menu-item', 'data-add-many': '1', onclick: () => { closeSheet(true); $('#inAdd').click(); } }, el('span', {}, '＋＋ 여러 장 한꺼번에 추가', el('small', { text: '여러 장을 고른 뒤 오른쪽 위 ✓를 눌러요' }))),
       el('button', { class: 'menu-item', 'data-add-edit': '1', onclick: () => { closeSheet(true); editCurrent(); } }, el('span', {}, '✎ 편집하기', el('small', { text: '영역을 잡아 자르기 · 문장 추출 · 형광펜' })))),
   ]);
 }
@@ -1699,15 +1701,17 @@ function bindInputs() {
   const pick = (id, fn) => { const i = $(id); i.addEventListener('change', () => { const fs = [...i.files]; i.value = ''; if (fs.length) fn(fs); }); };
   pick('#inCover', (f) => runRecognition(f, 'cover'));
   pick('#inBarcode', (f) => runRecognition(f, 'barcode'));
+  pick('#inPick1', (f) => runRecognition(f, 'pick'));
   pick('#inPick', (f) => runRecognition(f, 'pick'));
+  pick('#inAdd1', (f) => addPhotos(f, 'photo'));
   pick('#inAdd', (f) => addPhotos(f, 'photo'));
   pick('#inReplace', (f) => replaceCurrent(f[0]));
   pick('#inText', (f) => ocrTextPhoto(f[0]));
   $('#actCover').onclick = () => { setMode('cover'); $('#inCover').click(); };
   $('#actBarcode').onclick = () => { setMode('barcode'); $('#inBarcode').click(); };
-  $('#actPick').onclick = () => { setMode('pick'); $('#inPick').click(); };
+  $('#actPick').onclick = () => { setMode('pick'); $('#inPick1').click(); };
   $('#manualBtn').onclick = () => openManual({});
-  $('#actAdd').onclick = () => $('#inAdd').click();
+  $('#actAdd').onclick = () => $('#inAdd1').click();
   $('#actAnalyze').onclick = () => toggleAnalyzeMenu();
   $('#menuBack').onclick = () => closeAnalyzeMenu();
   $('#btnSettings').onclick = openSettings;

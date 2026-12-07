@@ -140,6 +140,12 @@ for (const t of types.filter((x) => x !== 'chaptermap')) {
 }
 // 아래 버튼은 사진 추가 / 분석하기 두 개, 분석하기를 누르면 목록이 펼쳐진다
 ok('책 화면 아래 버튼은 두 묶음이다: 책에 더하기(사진 추가·분석하기) / 이 페이지(편집·저장·공유·삭제)', (await page.locator('#rowBook .act:visible').count()) === 5 && /책에 더하기/.test(await page.locator('#rowBook .badd small').innerText()) && /이 페이지/.test(await page.locator('#pgGroup small').innerText()) && /사진 추가/.test(await page.locator('#actAdd').innerText()) && /분석하기/.test(await page.locator('#actAnalyze').innerText()) && /편집/.test(await page.locator('#editBtn').innerText()) && /저장·공유/.test(await page.locator('#dlBtn').innerText()) && /삭제/.test(await page.locator('#delBtn').innerText()));
+// ‘사진 추가’·‘사진 선택’은 한 장만 고르는 입력칸을 연다 (여러 장 입력칸은 아이폰이 ‘n장 선택됨 + 확인’ 화면을 띄운다)
+{
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#actAdd')]);
+  ok('사진 추가는 한 장 고르기로 열려 확인 단계 없이 바로 끝난다', fc.isMultiple() === false);
+  await fc.setFiles([]);
+}
 await page.click('#actAnalyze');
 await page.waitForSelector('#analyzeMenu:not([hidden])');
 await page.waitForTimeout(350); await shot('06b-analyze-menu');
