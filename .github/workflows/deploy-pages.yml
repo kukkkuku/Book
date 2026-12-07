@@ -35,7 +35,7 @@ jobs:
           printf '// 배포 시 자동 생성\nexport const VERSION = { sha: "%s", label: "%s", builtAt: "%s" };\n' "$SHA" "$LABEL" "$BUILT" > js/version.js
       - run: |
           mkdir _site
-          cp -r index.html proto-card.html proto-flow.html proto-cover.html proto-grid.html manifest.webmanifest sw.js .nojekyll version.json css js fonts icons vendor _site/
+          cp -r index.html proto-card.html proto-card2.html proto-flow.html proto-cover.html proto-grid.html manifest.webmanifest sw.js .nojekyll version.json css js fonts icons vendor _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
