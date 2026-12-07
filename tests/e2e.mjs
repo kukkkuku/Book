@@ -1018,7 +1018,7 @@ await page.evaluate(async () => { const { S, DB } = window.__atlas; S.keys.ai.ke
 const pxOf = (sel) => page.evaluate((q) => { const c = document.querySelector(q); const d = c.getContext('2d').getImageData(4, 4, 1, 1).data; return [d[0], d[1], d[2]]; }, sel);
 await page.click('#btnMenu'); await page.click('#sheet >> text=표지 색상');
 await page.waitForSelector('#sheet .theme-sw');
-ok('표지 색상에 색 테마 24종과 단색 24가지가 있다', (await page.locator('#sheet .theme-sw').count()) === 24 && (await page.locator('#sheet .palette .sw').count()) === 24);
+ok('표지 색상에 색 테마 28종과 단색 24가지가 있다', (await page.locator('#sheet .theme-sw').count()) === 28 && (await page.locator('#sheet .palette .sw').count()) === 24);
 await page.click('#sheet .theme-sw[data-theme="sunset"]');
 await page.waitForFunction(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); return b && b.theme === 'sunset'; });
 const bk = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); return { theme: b.theme, c1: b.color, c2: b.color2 }; });
@@ -1074,7 +1074,7 @@ const bgs = await page.evaluate(async () => {
 });
 ok('카드뉴스 배경 20종이 모두 그려진다', bgs.out.length === 20 && bgs.out.every((o) => o.w === 1080 && o.h === 1350), `${bgs.out.length}종`);
 ok('배경마다 모양이 다르다(견본 픽셀이 겹치지 않는다)', new Set(bgs.out.map((o) => o.sig)).size >= 12, `${new Set(bgs.out.map((o) => o.sig)).size}가지`);
-ok('색 테마 24종(중복 없음)과 단색 16가지, 모든 테마의 추천 배경이 실제 배경이다', bgs.nThemes === 24 && bgs.ids === 24 && bgs.nColors === 16 && bgs.bgOk, JSON.stringify({ t: bgs.nThemes, c: bgs.nColors, ok: bgs.bgOk }));
+ok('색 테마 28종(중복 없음)과 단색 16가지, 모든 테마의 추천 배경이 실제 배경이다', bgs.nThemes === 28 && bgs.ids === 28 && bgs.nColors === 16 && bgs.bgOk, JSON.stringify({ t: bgs.nThemes, c: bgs.nColors, ok: bgs.bgOk }));
 // ── 닫기는 모든 화면에서 같은 ✕, 같은 자리(오른쪽 위) ──
 const xPos = {};
 await page.click('#btnMenu'); await page.waitForSelector('#sheet .tile'); await page.waitForTimeout(400);

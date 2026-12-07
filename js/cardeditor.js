@@ -6,7 +6,7 @@ import { fileToCanvas, canvasToBlob } from './util.js';
 
 const T = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 const NAME = Object.fromEntries(CARD_THEMES);
-const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ocean', 'sky', 'slate', 'dawn', 'ink', 'mono']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream', 'gold']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist']], ['커스텀', []]];
+const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ice', 'sky', 'cobalt', 'denim', 'ocean', 'slate', 'navy', 'ink']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream', 'gold']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist', 'dawn']], ['커스텀', []]];
 const CUSTOM = '커스텀', CUSTOM_KEY = 'atlas.customColors', CUSTOM_MAX = 12; // 내가 만든 색은 이 기기에 모아 둔다
 const loadCustom = () => { try { const a = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()).slice(0, CUSTOM_MAX) : []; } catch (e) { return []; } };
 const saveCustom = (a) => { try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(a)); } catch (e) { /* 저장이 막혀도 이번 편집에는 쓸 수 있다 */ } };

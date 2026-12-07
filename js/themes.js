@@ -24,6 +24,10 @@ export const THEMES = [
   { id: 'dawn',   name: '새벽',     c1: '#2b3a67', c2: '#f2a8a0', accent: '#f2a8a0', bg: 'aurora' },
   { id: 'mist', name: '안개',     c1: '#7d6fb5', c2: '#d9d2f0', accent: '#5d4b9e', bg: 'aurora' },
   { id: 'moss',   name: '이끼',     c1: '#2f5d3a', c2: '#a9cf9a', accent: '#2f5d3a', bg: 'notebook' },
+  { id: 'ice',    name: '얼음',     c1: '#8cc4e6', c2: '#e3f3fb', accent: '#2d6fb3', bg: 'glow' },
+  { id: 'cobalt', name: '코발트',   c1: '#2456c8', c2: '#78a6f2', accent: '#2456c8', bg: 'gradient' },
+  { id: 'denim',  name: '데님',     c1: '#3a5f8f', c2: '#9ebbdb', accent: '#3a5f8f', bg: 'stripe' },
+  { id: 'navy',   name: '남색',     c1: '#14264f', c2: '#4764a6', accent: '#14264f', bg: 'frame' },
   { id: 'ink',    name: '먹',       c1: '#1d2733', c2: '#4a5d73', accent: '#1d2733', bg: 'paper' },
 ];
 export const THEME_BY_ID = Object.fromEntries(THEMES.map((t) => [t.id, t]));
