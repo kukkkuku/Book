@@ -328,13 +328,16 @@ async function readLineBands(bin, shouldStop, scales = [0.5, 0.7, 1]) {
 }
 
 // 줄 단위 읽기(a)와 한 단 읽기(c)가 같은 그림에서 나왔을 때, 같은 자리의 줄끼리 짝지어 믿음 점수가 눈에 띄게 높은 쪽을 쓴다
-function mergeByLine(a, c) {
+export function mergeByLine(a, c) {
   const owner = c.map((l) => { const cy = (l.y0 + (l.y1 || l.y0)) / 2; return a.findIndex((x) => cy >= x.y0 && cy <= (x.yb || x.y0)); });
   return a.map((x, i) => {
     const mine = c.filter((_, j) => owner[j] === i);
     if (mine.length !== 1) return x;
     const y = pruneEdges(mine[0]);
     if (!tidyText(y.text) || y.conf < x.conf + 8) return x;
+    // 믿음 점수가 높아도 더 짧게 읽힌 쪽(줄 끝 낱말을 놓친 읽기)은 쓰지 않는다
+    const n = (t) => (String(t).match(/[가-힣A-Za-z0-9]/g) || []).length;
+    if (n(tidyText(y.text)) < n(tidyText(x.text)) * 0.9) return x;
     return { ...x, text: y.text, conf: y.conf, words: y.words, x0: y.x0, x1: y.x1 };
   });
 }

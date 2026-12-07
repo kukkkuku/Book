@@ -690,6 +690,14 @@ const tq = await page.evaluate(async () => {
   return r.text;
 });
 ok('기울어진 글귀 사진: ‘달을’·‘처럼’이 읽히고 줄 끝에 닫는 따옴표 찌꺼기(괄호·물음표)가 없다', /달을/.test(tq) && /처럼/.test(tq) && !/[)?:;]$/m.test(tq.split('\n').slice(0, 4).join('\n')), tq.replace(/\n/g, ' / '));
+// 줄 단위 읽기와 한 단 읽기를 합칠 때, 믿음 점수만 높고 줄 끝 낱말이 빠진 읽기는 쓰지 않는다
+const mg = await page.evaluate(async () => {
+  const m = await import('./js/ocr.js');
+  const a = [{ text: '생각하지 말고 느껴라', conf: 55, y0: 0, yb: 100, h: 80 }, { text: '달을 가리키는 손가락', conf: 50, y0: 110, yb: 210, h: 80 }];
+  const c = [{ text: '생각하지 말고', conf: 92, y0: 10, y1: 90, x0: 0, x1: 300, words: [{ text: '생각하지', conf: 92 }, { text: '말고', conf: 92 }] }, { text: '달을 가리키는 손가락 처럼', conf: 90, y0: 120, y1: 200, x0: 0, x1: 400, words: [{ text: '달을', conf: 90 }, { text: '가리키는', conf: 90 }, { text: '손가락', conf: 90 }, { text: '처럼', conf: 90 }] }];
+  return m.mergeByLine(a, c).map((l) => l.text);
+});
+ok('줄 합치기: 더 짧게 읽힌 줄은 쓰지 않고, 더 길게 읽힌 줄은 쓴다', mg[0] === '생각하지 말고 느껴라' && mg[1] === '달을 가리키는 손가락 처럼', JSON.stringify(mg));
 // 줄바꿈을 적은 글귀는 글씨를 조금 줄여서라도 한 줄이 두 줄로 꺾이지 않게 한다
 const kp = await page.evaluate(async () => {
   const m = await import('./js/cardnews.js');
