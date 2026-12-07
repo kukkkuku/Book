@@ -690,6 +690,14 @@ const tq = await page.evaluate(async () => {
   return r.text;
 });
 ok('기울어진 글귀 사진: ‘달을’·‘처럼’이 읽히고 줄 끝에 닫는 따옴표 찌꺼기(괄호·물음표)가 없다', /달을/.test(tq) && /처럼/.test(tq) && !/[)?:;]$/m.test(tq.split('\n').slice(0, 4).join('\n')), tq.replace(/\n/g, ' / '));
+// 줄바꿈을 적은 글귀는 글씨를 조금 줄여서라도 한 줄이 두 줄로 꺾이지 않게 한다
+const kp = await page.evaluate(async () => {
+  const m = await import('./js/cardnews.js');
+  const t = '생각하지 말고 느껴라\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n모든 장관을 놓치고 만다';
+  const c = await m.renderCardNews({ title: '책', authors: ['저'] }, t, { theme: 'solid', color: '#ffffff', showBook: false, font: 'myeongjo' });
+  return { n: c.__box.n, size: c.__box.size };
+});
+ok('줄바꿈을 적은 글귀는 줄 수가 그대로 유지된다(꺾이지 않게 글씨가 줄어든다)', kp.n === 4, JSON.stringify(kp));
 // 사진 보정: 흑백·주변 어둡게·흐려짐
 const fxr = await page.evaluate(async () => {
   const m = await import('./js/cardnews.js');

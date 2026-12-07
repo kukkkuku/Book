@@ -44,7 +44,16 @@ export function wrapLines(ctx, text, maxW, info) {
 }
 
 // 글자 크기를 줄여가며 박스(maxW × maxH)에 넣는다. 끝까지 안 들어가면 마지막 줄을 말줄임.
-export function fitText(ctx, text, { maxW, maxH, size, min = 14, lh = 1.3, weight = 500, family = FONT_UI, maxLines = 99 }) {
+export function fitText(ctx, text, { maxW, maxH, size, min = 14, lh = 1.3, weight = 500, family = FONT_UI, maxLines = 99, keepLines = false }) {
+  // keepLines: 적은 줄바꿈을 지키려고, 줄이 한 줄에 다 들어가는 크기를 (시작 크기의 60%까지) 먼저 찾아 본다
+  const paras = String(text).split('\n').filter((t) => t.trim()).length;
+  if (keepLines && paras >= 2) {
+    for (let k = size; k >= Math.max(min, size * 0.6); k -= 1) {
+      ctx.font = fontOf(k, weight, family);
+      const lines = wrapLines(ctx, text, maxW);
+      if (lines.length <= paras && lines.length <= maxLines && lines.length * k * lh <= maxH) return { size: k, lines, h: lines.length * k * lh, lh: k * lh };
+    }
+  }
   let s = size;
   for (; s >= min; s -= 1) {
     ctx.font = fontOf(s, weight, family);

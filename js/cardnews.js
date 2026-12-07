@@ -331,7 +331,7 @@ export async function renderCardNews(book, text, opts = {}) {
     srcLay = { size: srcSize, lines, h: lines.length * srcSize * 1.4, lh: srcSize * 1.4 };
     srcH = srcLay.h + 70; // 글과 화자 사이 간격(구분 선 포함)
   }
-  const lay = fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: Math.round((fs.size + (H > 1500 ? 12 : 0)) * fpct), min: Math.round(fs.min * Math.min(1, fpct)), weight: fs.w, lh: fs.lh, family, maxLines: 40 });
+  const lay = fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: Math.round((fs.size + (H > 1500 ? 12 : 0)) * fpct), min: Math.round(fs.min * Math.min(1, fpct)), weight: fs.w, lh: fs.lh, family, maxLines: 40, keepLines: true });
   const blockH = lay.h + srcH;
   const glassMode = !!ph && ph.mode === 'glass';
   const slack = Math.max(0, maxH - blockH);
@@ -371,6 +371,6 @@ export async function renderCardNews(book, text, opts = {}) {
   }
   shade(false);
   c.__truncated = !!lay.truncated; c.__size = lay.size;
-  c.__box = { W, H, x: M, y: y0, w: W - M * 2, size: lay.size, lh: lay.lh, srcSize, align, ink, sub, accent, family, weight: fs.w };
+  c.__box = { W, H, x: M, y: y0, w: W - M * 2, n: lay.lines.length, size: lay.size, lh: lay.lh, srcSize, align, ink, sub, accent, family, weight: fs.w };
   return c;
 }
