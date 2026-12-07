@@ -254,6 +254,51 @@ function pruneEdges(l) {
   while (ws.length >= 2 && weak(ws[ws.length - 1])) ws.pop();
   return ws.length ? { ...l, text: ws.map((w) => w.text).join(' '), words: ws } : l;
 }
+
+// 글줄을 읽었는데 읽힌 글의 앞·뒤 바깥에 글자 크기만 한 잉크가 더 남아 있으면, 줄 끝의 낱말을 놓친 것이다.
+// 그 남은 부분만 따로 잘라 한 번 더 읽어 붙인다 (예: '생각하지 말고 [느껴라]').
+async function recoverEnds(cv, line, kk, glyph) {
+  const w = cv.width, h = cv.height;
+  if (!line.x1 || !glyph) return line;
+  const data = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const col = new Float32Array(w);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (data[(y * w + x) * 4] < 128) col[x]++;
+  const on = Math.max(2, h * 0.05);
+  // 잉크가 이어진 덩어리(낱말 사이 빈틈은 이어 붙임)
+  const groups = []; let gap = 0, cur = null;
+  for (let x = 0; x < w; x++) {
+    if (col[x] >= on) { if (!cur) { cur = { a: x, b: x, m: 0 }; groups.push(cur); } cur.b = x; cur.m += col[x]; gap = 0; }
+    else if (cur && ++gap > glyph * 0.9) { cur = null; gap = 0; }
+  }
+  const solid = groups.filter((g) => g.b - g.a >= glyph * 0.5 && g.m >= glyph * glyph * 0.2);
+  const xs = line.x0 / kk, xe = line.x1 / kk;
+  const read = async (a, b) => {
+    a = Math.max(0, Math.round(a)); b = Math.min(w, Math.round(b));
+    if (b - a < glyph * 0.5) return '';
+    let best = null;
+    for (const k of [1, 0.7, 1.4]) { // 짧은 조각은 글자 높이를 60px 쯤(그리고 그 앞뒤)으로 맞춰 읽고 가장 믿을 만한 것을 쓴다
+      const pad = 24, sc = Math.max(0.25, Math.min(2.5, (60 / glyph) * k));
+      const c = document.createElement('canvas'); c.width = Math.round((b - a) * sc) + pad * 2; c.height = Math.round(h * sc) + pad * 2;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+      g.drawImage(cv, a, 0, b - a, h, pad, pad, c.width - pad * 2, c.height - pad * 2);
+      const r = await recognize(c, { psm: PSM.LINE });
+      const ok = r.lines.filter((l) => l.conf >= 45 && /[가-힣]/.test(l.text));
+      if (!ok.length) continue;
+      const conf = ok.reduce((m, l) => m + l.conf, 0) / ok.length;
+      if (!best || conf > best.conf) best = { conf, t: ok.map((l) => tidyText(l.text, true)).join(' ').trim() };
+      if (conf >= 75) break;
+    }
+    return best ? best.t : '';
+  };
+  let text = line.text;
+  if (solid.length) {
+    const inkEnd = solid[solid.length - 1].b, inkStart = solid[0].a;
+    if (inkEnd > xe + glyph * 0.7) { const t = await read(xe - glyph * 0.05, inkEnd + glyph * 0.4); if (t) text = `${text} ${t}`; }
+    if (inkStart < xs - glyph * 0.7) { const t = await read(inkStart - glyph * 0.4, xs + glyph * 0.05); if (t) text = `${t} ${text}`; }
+  }
+  return text === line.text ? line : { ...line, text };
+}
+
 // 글줄을 한 줄씩 읽는다: 줄마다 남은 기울기를 바로잡고, 글자 크기를 두 가지로 읽어 더 믿을 만한 쪽을 고른다
 async function readLineBands(bin, shouldStop, scales = [0.5, 0.7, 1]) {
   const lines = [];
@@ -274,8 +319,9 @@ async function readLineBands(bin, shouldStop, scales = [0.5, 0.7, 1]) {
       if (!cand.length) continue;
       // 한글 열 글자 이상인 줄에 띄어쓰기가 하나도 없으면 읽다 만 것일 가능성이 커서 점수를 깎는다
       const q = textQuality(cand) * spacingFactor(cand) * junkFactor(cand);
-      if (!best || q > best.q) best = { q, lines: cand };
+      if (!best || q > best.q) best = { q, lines: cand, kk };
     }
+    if (best && best.lines.length === 1 && !shouldStop()) best.lines = [await recoverEnds(cv, best.lines[0], best.kk, ln.h / 1.44)];
     if (best) for (const l of best.lines) lines.push({ ...l, y0: ln.y, yb: ln.y + ln.h, h: Math.round(ln.h / 1.44) });
   }
   return lines;

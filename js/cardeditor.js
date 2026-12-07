@@ -6,7 +6,7 @@ import { fileToCanvas, canvasToBlob } from './util.js';
 
 const T = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 const NAME = Object.fromEntries(CARD_THEMES);
-const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ice', 'sky', 'cobalt', 'denim', 'ocean', 'slate', 'navy', 'ink']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream', 'gold']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist', 'dawn']], ['커스텀', []]];
+const FAMS = [['초록', ['sprout', 'mint', 'sage', 'olive', 'teal', 'moss', 'forest', 'pine']], ['파랑', ['ice', 'sky', 'cobalt', 'denim', 'ocean', 'slate', 'navy', 'ink']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream', 'gold']], ['보라·분홍', ['sakura', 'rose', 'mist', 'lilac', 'grape', 'berry', 'plum', 'aubergine']], ['커스텀', []]];
 const CUSTOM = '커스텀', CUSTOM_KEY = 'atlas.customColors', CUSTOM_MAX = 12; // 내가 만든 색은 이 기기에 모아 둔다
 const loadCustom = () => { try { const a = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()).slice(0, CUSTOM_MAX) : []; } catch (e) { return []; } };
 const saveCustom = (a) => { try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(a)); } catch (e) { /* 저장이 막혀도 이번 편집에는 쓸 수 있다 */ } };
@@ -33,7 +33,9 @@ export function openCardEditor(opts) {
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
     const urls = [];
     let seq = 0, timer = 0, shapeSeq = 0, dirty = false, closed = false, saving = false, truncated = false;
-    let inline = null, lastBox = null, inlineEndedAt = 0, autoOpened = false; // 미리보기에서 글 직접 고치기
+    let inline = null, lastBox = null, inlineEndedAt = 0, autoOpened = false;
+    const inlineRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => placeInlineSoon()) : null; // 조작판이 접히며 카드 크기가 바뀔 때마다 입력칸 자리를 다시 잡는다
+    const placeInlineSoon = () => requestAnimationFrame(() => placeInline()); // 미리보기에서 글 직접 고치기
 
     const prev = h('<canvas class="ce-prev" aria-label="카드뉴스 미리보기"></canvas>');
     const note = h('<p class="ce-note" hidden></p>');
@@ -99,11 +101,13 @@ export function openCardEditor(opts) {
       if (oy > 1) st.ph.y = Math.max(0, Math.min(1, drag.py - (e.clientY - drag.y) * sc / oy));
       touch(); draw(0);
     });
+    let tapOk = false; // 가볍게 눌렀는지는 손을 뗄 때 정하고, 글 입력칸은 이어서 오는 click 안에서 연다 (아이폰은 누른 동작 안에서 바로 포커스를 줘야 키보드가 뜬다)
     prev.addEventListener('pointerup', (e) => {
       drag = null;
-      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && Date.now() - tap.t < 600) startInline();
+      tapOk = !!tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && Date.now() - tap.t < 600;
       tap = null;
     });
+    prev.addEventListener('click', () => { if (tapOk) { tapOk = false; startInline(); } });
     prev.addEventListener('pointercancel', () => { drag = null; });
 
     // ── 미리보기에서 바로 글 고치기: 카드 위에 글 자리 그대로 입력칸을 겹쳐 보여 준다 ──
@@ -128,17 +132,19 @@ export function openCardEditor(opts) {
       const src = h('<input type="text" aria-label="화자 또는 출처" placeholder="화자·출처 (선택)" spellcheck="false">'); src.value = st.source;
       box.append(ta, sep, src); stage.append(box);
       inline = { box, ta, sep, src, wasEdited: () => edited };
-      root.classList.add('inl');
       const sync = () => { edited = true; st.text = ta.value; st.source = src.value; touch(); st.exSaved = ''; placeInline(); };
       ta.addEventListener('input', sync); src.addEventListener('input', sync);
       box.addEventListener('focusout', () => setTimeout(() => { if (inline && !box.contains(document.activeElement)) endInline(); }, 0));
-      draw(0); placeInline();
-      requestAnimationFrame(() => { placeInline(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
+      placeInline(); // 아직 조작판이 보이는 크기로 먼저 자리를 잡고, 누른 동작 안에서 바로 포커스를 준다
+      ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length);
+      root.classList.add('inl');
+      if (inlineRO) inlineRO.observe(prev);
+      draw(0); requestAnimationFrame(placeInline);
     }
     function endInline() {
       if (!inline) return;
       const { box, ta, src, wasEdited } = inline; if (wasEdited()) { st.text = ta.value; st.source = src.value.trim(); }
-      inline = null; inlineEndedAt = Date.now(); box.remove(); root.classList.remove('inl');
+      inline = null; inlineEndedAt = Date.now(); box.remove(); root.classList.remove('inl'); if (inlineRO) inlineRO.disconnect();
       touch(); if (st.tab === 'text') setTab('text');
       draw(0);
     }

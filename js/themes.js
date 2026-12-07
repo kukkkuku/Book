@@ -28,6 +28,13 @@ export const THEMES = [
   { id: 'cobalt', name: '코발트',   c1: '#2456c8', c2: '#78a6f2', accent: '#2456c8', bg: 'gradient' },
   { id: 'denim',  name: '데님',     c1: '#3a5f8f', c2: '#9ebbdb', accent: '#3a5f8f', bg: 'stripe' },
   { id: 'navy',   name: '남색',     c1: '#14264f', c2: '#4764a6', accent: '#14264f', bg: 'frame' },
+  { id: 'sprout', name: '새싹',     c1: '#86c95f', c2: '#d6f0c0', accent: '#3f8a2a', bg: 'dots' },
+  { id: 'sage',   name: '세이지',   c1: '#7c9a82', c2: '#cadbc8', accent: '#4d6b55', bg: 'paper' },
+  { id: 'pine',   name: '소나무',   c1: '#0f3b2e', c2: '#2f7a5a', accent: '#0f3b2e', bg: 'frame' },
+  { id: 'rose',   name: '로즈',     c1: '#d94f86', c2: '#f4a3c3', accent: '#b02f66', bg: 'tape' },
+  { id: 'grape',  name: '포도',     c1: '#6a3fb5', c2: '#aa8fe8', accent: '#6a3fb5', bg: 'aurora' },
+  { id: 'berry',  name: '베리',     c1: '#8e2a63', c2: '#d46a9e', accent: '#8e2a63', bg: 'ribbon' },
+  { id: 'aubergine', name: '가지',  c1: '#2e1a47', c2: '#6a4a9a', accent: '#2e1a47', bg: 'night' },
   { id: 'ink',    name: '먹',       c1: '#1d2733', c2: '#4a5d73', accent: '#1d2733', bg: 'paper' },
 ];
 export const THEME_BY_ID = Object.fromEntries(THEMES.map((t) => [t.id, t]));
