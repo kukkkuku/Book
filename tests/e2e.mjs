@@ -777,6 +777,8 @@ ok('글에서 적은 줄바꿈은 카드에 그대로 줄바꿈으로 나온다'
   const i2 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ov: !!document.querySelector('#cardEditor .ce-inline'), box: window.__cardEditor.st.text }));
   ok('바깥을 누르면 입력칸이 닫히고 고친 글이 카드 글로 남는다', !i2.inl && !i2.ov && i2.box.endsWith('직접고침'), JSON.stringify(i2).slice(0, 120));
 }
+const bgOff = await page.evaluate(() => ({ inert: document.getElementById('app').inert, hidden: getComputedStyle(document.getElementById('app')).visibility }));
+ok('카드 편집 중에는 뒤의 책 화면이 숨겨지고 선택되지 않는다 (키보드 사이로 비치거나 ∧∨ 이동에 끼지 않게)', bgOff.inert && bgOff.hidden === 'hidden', JSON.stringify(bgOff));
 const hdr = await page.evaluate(() => [...document.querySelectorAll('#cardEditor .ce-top > b, #cardEditor .ce-top button')].map((e) => e.textContent.trim()));
 ok('카드 편집기 윗줄은 제목 · 다시 추출 · 저장 · ✕ 순서다 (사진 편집 화면과 같은 배치)', hdr.join('|') === '카드뉴스 만들기|다시 추출|저장|✕', hdr.join('|'));
 await page.click('#ceRe'); await page.click('#ceRe'); // 고친 내용이 있으면 한 번 더 눌러야 닫힌다: 다시 추출은 사진 편집 화면으로 돌아가 영역을 다시 고르게 한다
@@ -827,7 +829,11 @@ ok('배경 모양을 고른 뒤 색 조합을 바꿔도 모양은 그대로 둔�
 await page.click('#cardEditor [data-gf="장식"]');
 await page.click('#cardEditor .ce-shape[data-theme="marker"]');
 await page.click('#cardEditor [data-cf="커스텀"]');
+await page.evaluate(() => { window.__cu = document.querySelector('#ceCustom'); });
+await page.fill('#ceCustom', '#3a6b2f'); await page.waitForTimeout(250); // 색 선택창에서 색을 연달아 고르는 모양
 await page.fill('#ceCustom', '#6b2f3a'); await page.waitForTimeout(400);
+const keepInput = await page.evaluate(() => ({ same: document.querySelector('#ceCustom') === window.__cu, n: document.querySelectorAll('#cardEditor [data-cc]').length }));
+ok('색 선택창에서 색을 고르는 동안 선택 입력칸이 사라지지 않고(선택창이 닫히지 않음) 내 색 칩은 하나만 늘어난다', keepInput.same && keepInput.n === 1, JSON.stringify(keepInput));
 const myChips = await page.evaluate(() => ({ chips: [...document.querySelectorAll('#cardEditor [data-cc]')].map((b) => b.dataset.cc), saved: JSON.parse(localStorage.getItem('atlas.customColors') || '[]'), col: window.__cardEditor.st.style.color, tid: window.__cardEditor.st.style.tid }));
 ok('컬러 ‘커스텀’에서 고른 색은 내 색 칩으로 남고 카드에 적용된다', myChips.chips[0] === '#6b2f3a' && myChips.saved[0] === '#6b2f3a' && myChips.col === '#6b2f3a' && myChips.tid === '', JSON.stringify(myChips));
 await page.click('#cardEditor [data-tab="ratio"]');

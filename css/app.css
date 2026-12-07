@@ -585,3 +585,8 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-busy[hidden] { display: none; }
 #cardEditor .ce-busy i { width: 18px; height: 18px; border-radius: 50%; border: 3px solid rgba(255,255,255,.35); border-top-color: #fff; animation: ce-spin .8s linear infinite; }
 @keyframes ce-spin { to { transform: rotate(360deg); } }
+
+body.ce-open #app, body.ce-open #editor { visibility: hidden; }
+body.ce-open { background: var(--bg); }
+#cardEditor .ce-top { position: relative; z-index: 6; background: var(--bg); }
+#cardEditor .ce-stage { transition: transform .18s ease-out; }
