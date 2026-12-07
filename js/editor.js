@@ -52,6 +52,24 @@ export function toSentences(text) {
   return flat.replace(/([.!?。？！…]["'”’)]?)\s+/g, '$1\n').replace(/(다\.)\s*/g, '$1\n').replace(/\n{2,}/g, '\n').trim();
 }
 
+// 한글 줄 끝에 붙은 짧은 영문 조각(그늘·먼지를 글자로 읽은 흔적: 'EY' 같은 것)을 떼어 낸다
+export function cleanOcrLine(line) {
+  let t = String(line || '').replace(/\s+/g, ' ').trim();
+  if ((t.match(/[가-힣]/g) || []).length < 4) return t;
+  const junk = (w) => /^[A-Za-z]{1,3}$/.test(w) && !/^(I|a|A|an|to|of|in|on|is|it)$/i.test(w);
+  const ws = t.split(' ');
+  while (ws.length > 2 && junk(ws[ws.length - 1])) ws.pop();
+  while (ws.length > 2 && junk(ws[0])) ws.shift();
+  return ws.join(' ');
+}
+
+// 짧은 글귀(줄이 적고 한 줄이 짧음)는 책에 인쇄된 줄 나눔 그대로 둔다. 긴 본문은 null 을 돌려 문장 단위로 다시 엮게 한다.
+export function keepLines(text) {
+  const ls = String(text || '').split('\n').map(cleanOcrLine).filter(Boolean);
+  if (ls.length < 2 || ls.length > 8 || ls.some((l) => [...l].length > 24)) return null;
+  return ls.join('\n');
+}
+
 // 큰 글(주된 글)과 작은 글(화자·출처)을 글자 크기로 나눈다: 위나 아래에 붙은 작은 글 1~3줄을 화자·출처로 본다
 export function splitSource(lines) {
   const ls = (lines || []).filter((l) => l && l.text && l.h > 0);
@@ -324,7 +342,7 @@ export async function openEditor(item, ctx) {
           const sp = splitSource(lastLines);
           if (sp.source.length) { source = sp.source.map((l) => l.text).join(' ').replace(/\s+/g, ' ').trim(); mainText = sp.main.map((l) => l.text).join('\n'); auto = true; }
         }
-        const text = toSentences(mainText);
+        const text = keepLines(mainText) || toSentences(mainText.split('\n').map(cleanOcrLine).join('\n'));
         if (!text) { setPanel(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요. 글줄이 있는 부분만 영역으로 골라 다시 읽어 보세요.' })); return; }
         await openCard(text, { low, source, auto });
       } catch (e) {

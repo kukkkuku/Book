@@ -682,6 +682,13 @@ const rnd = await page.evaluate(async () => {
 });
 ok('정렬: 왼쪽·가운데·오른쪽으로 글이 놓이고 글자색이 칠해진다', rnd.redSome && rnd.l[0] < rnd.c[0] && rnd.c[0] < rnd.r[0] && Math.abs((rnd.c[0] + rnd.c[1]) / 2 - rnd.W / 2) < 80 && rnd.r[1] > rnd.W - 130, JSON.stringify(rnd));
 ok('글씨 크기: 100%보다 60%가 글자 면적이 작다', rnd.smallRed < rnd.bigRed * 0.8, JSON.stringify([rnd.bigRed, rnd.smallRed]));
+const kl = await page.evaluate(async () => {
+  const m = await import('./js/editor.js');
+  const q = '생각 하지 말고 느껴라\n달을 가리키는 손가락 처럼\n손가락 에만 집중 하면 하늘의 EY\n모든 장관을 놓치고 만다)';
+  const body = Array.from({ length: 12 }, (_, i) => `이것은 긴 본문의 ${i + 1}번째 줄이며 아주 길게 이어지는 문장입니다`).join('\n');
+  return { quote: m.keepLines(q), body: m.keepLines(body) };
+});
+ok('짧은 글귀는 책의 줄 나눔을 그대로 두고 줄 끝의 영문 찌꺼기는 지운다 (긴 본문은 문장 단위로 엮는다)', kl.quote === '생각 하지 말고 느껴라\n달을 가리키는 손가락 처럼\n손가락 에만 집중 하면 하늘의\n모든 장관을 놓치고 만다)' && kl.body === null, JSON.stringify(kl));
 const brk = await page.evaluate(async () => {
   const m = await import('./js/cardnews.js');
   const ext = (c) => { const g = c.getContext('2d'), W = c.width, H = c.height, d = g.getImageData(0, Math.round(H * 0.25), W, Math.round(H * 0.5)).data; let y0 = 1e9, y1 = 0; for (let y = 0; y < Math.round(H * 0.5); y++) for (let x = 0; x < W; x += 2) { const i = (y * W + x) * 4; if (d[i] < 80 && d[i + 1] < 80 && d[i + 2] < 80) { if (y < y0) y0 = y; if (y > y1) y1 = y; } } return y1 - y0; };
