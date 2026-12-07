@@ -518,6 +518,9 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-fil { flex: 1; min-width: 0; gap: 6px; padding: 0 2px; }
 #cardEditor .ce-fil .ce-chip { padding: 4px 11px; font-size: 12px; }
 #cardEditor .ce-sw.ce-cust { width: 40px; }
+#cardEditor .ce-add { position: relative; cursor: pointer; }
+#cardEditor .ce-add i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 24px; font-weight: 400; color: var(--muted, #6d7780); border: 2px dashed #b9b3a6; outline: 0; background: #fff; width: 38px; height: 38px; }
+#cardEditor .ce-add input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 #cardEditor .ce-shape { flex: none; width: 62px; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--muted, #6d7780); }
 #cardEditor .ce-shape canvas { width: 62px; height: 78px; border-radius: 6px; outline: 1px solid var(--line); background: #e8e4d8; display: block; }
 #cardEditor .ce-shape[aria-pressed=true] canvas { outline: 3px solid var(--forest, #2d4a5b); }

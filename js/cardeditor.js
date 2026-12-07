@@ -6,7 +6,10 @@ import { fileToCanvas, canvasToBlob } from './util.js';
 
 const T = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 const NAME = Object.fromEntries(CARD_THEMES);
-const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ocean', 'sky', 'slate', 'dawn', 'ink']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist']], ['검정', ['gold', 'mono']]];
+const FAMS = [['초록', ['forest', 'mint', 'olive', 'teal', 'moss']], ['파랑', ['ocean', 'sky', 'slate', 'dawn', 'ink', 'mono']], ['빨강·노랑', ['wine', 'sunset', 'amber', 'coral', 'lemon', 'cherry', 'cocoa', 'cream', 'gold']], ['보라·분홍', ['lilac', 'plum', 'sakura', 'mist']], ['커스텀', []]];
+const CUSTOM = '커스텀', CUSTOM_KEY = 'atlas.customColors', CUSTOM_MAX = 12; // 내가 만든 색은 이 기기에 모아 둔다
+const loadCustom = () => { try { const a = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()).slice(0, CUSTOM_MAX) : []; } catch (e) { return []; } };
+const saveCustom = (a) => { try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(a)); } catch (e) { /* 저장이 막혀도 이번 편집에는 쓸 수 있다 */ } };
 const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']]];
 const BG_MAX = 1600; // 사진 배경은 긴 변 1600px 로 줄여서 보관한다
 
@@ -148,13 +151,18 @@ export function openCardEditor(opts) {
     }
     function buildColor() {
       const s = st.style;
-      const fam = FAMS.find((m) => m[0] === st.cfam) || FAMS.find((m) => m[1].includes(s.tid)) || FAMS[0]; // 고른 색이 속한 계열이 먼저 열린다
-      const ids = fam[1];
+      const mine = loadCustom();
+      const fam = FAMS.find((m) => m[0] === st.cfam) || (!s.tid && mine.includes((s.color || '').toLowerCase()) ? FAMS.find((m) => m[0] === CUSTOM) : null) || FAMS.find((m) => m[1].includes(s.tid)) || FAMS[0]; // 고른 색이 속한 계열이 먼저 열린다
+      const ids = fam[1], isCust = fam[0] === CUSTOM;
       const gi = SHAPE_GROUPS.findIndex((g) => (st.sgrpPicked ? g[0] === st.sgrp : g[1].includes(s.theme)));
       const grp = SHAPE_GROUPS[gi < 0 ? 0 : gi];
+      const curCol = (s.color || '').toLowerCase();
+      const swatches = isCust
+        ? `<label class="ce-sw ce-add" aria-label="내 색 추가"><i>+</i><input type="color" id="ceCustom" value="${/^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#2d4a5b'}" aria-label="내 색 추가"></label>`
+          + mine.map((c) => `<button class="ce-sw" type="button" data-cc="${c}" aria-label="내 색 ${c}" aria-pressed="${!s.tid && curCol === c}"><i style="background:${c}"></i></button>`).join('')
+        : ids.map((id) => { const t = T[id]; return `<button class="ce-sw theme-sw" type="button" data-theme-id="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}"><i style="background:linear-gradient(135deg,${t.c1},${t.c2})"></i></button>`; }).join('');
       const top = h(`<div class="ce-blk"><div class="ce-hd"><b>컬러</b><div class="ce-scroll ce-fil">${FAMS.map(([m]) => `<button class="ce-chip" type="button" data-cf="${m}" aria-pressed="${m === fam[0]}">${m}</button>`).join('')}</div></div>
-        <div class="ce-scroll" id="ceSw">${ids.map((id) => { const t = T[id]; return `<button class="ce-sw theme-sw" type="button" data-theme-id="${id}" aria-label="${t.name}" aria-pressed="${s.tid === id}"><i style="background:linear-gradient(135deg,${t.c1},${t.c2})"></i></button>`; }).join('')}
-          <label class="ce-sw ce-cust"><input type="color" id="ceCustom" value="${/^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#2d4a5b'}" aria-label="직접 고르기"></label></div></div>`);
+        <div class="ce-scroll" id="ceSw">${swatches}</div></div>`);
       const shapes = h(`<div class="ce-blk" style="min-height:0"><div class="ce-hd"><b>배경</b><div class="ce-scroll ce-fil">${SHAPE_GROUPS.map(([g]) => `<button class="ce-chip" type="button" data-gf="${g}" aria-pressed="${g === grp[0]}">${g}</button>`).join('')}</div></div><div class="ce-scroll" id="ceShapes"></div></div>`);
       panel.append(top, shapes);
       const box = shapes.querySelector('#ceShapes');
@@ -162,16 +170,29 @@ export function openCardEditor(opts) {
       paintShapes();
       top.addEventListener('click', (e) => {
         const m = e.target.closest('[data-cf]'); if (m) { st.cfam = m.dataset.cf; return setTab('color'); }
+        const cc = e.target.closest('[data-cc]');
+        if (cc) { if (cc.dataset.skip) { delete cc.dataset.skip; return; } Object.assign(st.style, { color: cc.dataset.cc, color2: '', accent: '', tid: '' }); st.usePhoto = false; touch(); setTab('color'); draw(); return; }
         const b = e.target.closest('[data-theme-id]'); if (!b) return;
         const t = T[b.dataset.themeId];
         // 모양을 직접 고른 뒤에는 색을 바꿔도 모양은 그대로 둔다
         Object.assign(st.style, { color: t.c1, color2: t.c2, accent: t.accent, tid: t.id, ...(st.shapePicked ? {} : { theme: t.bg }) });
         st.usePhoto = false; touch(); setTab('color'); draw();
       });
-      top.querySelector('#ceCustom').addEventListener('input', (e) => {
-        Object.assign(st.style, { color: e.target.value, color2: '', accent: '', tid: '' }); st.usePhoto = false; touch(); draw(200);
-        clearTimeout(buildColor.t); buildColor.t = setTimeout(paintShapes, 400);
-      });
+      const cust = top.querySelector('#ceCustom');
+      if (cust) {
+        cust.addEventListener('input', (e) => { // 고르는 동안은 카드에 바로 보여 주고
+          Object.assign(st.style, { color: e.target.value, color2: '', accent: '', tid: '' }); st.usePhoto = false; touch(); draw(200);
+          clearTimeout(buildColor.t); buildColor.t = setTimeout(paintShapes, 400);
+        });
+        cust.addEventListener('change', (e) => { // 다 고르면 내 색 칩으로 남긴다
+          const c = e.target.value.toLowerCase();
+          saveCustom([c, ...loadCustom().filter((x) => x !== c)].slice(0, CUSTOM_MAX)); setTab('color');
+        });
+      }
+      // 내 색 칩을 길게 누르면 지운다
+      let lp = 0;
+      top.addEventListener('pointerdown', (e) => { const cc = e.target.closest('[data-cc]'); if (!cc) return; lp = setTimeout(() => { lp = 0; cc.dataset.skip = '1'; saveCustom(loadCustom().filter((x) => x !== cc.dataset.cc)); toast('내 색을 지웠어요'); setTab('color'); }, 600); });
+      ['pointerup', 'pointercancel', 'pointermove', 'pointerleave'].forEach((n) => top.addEventListener(n, () => { if (lp) { clearTimeout(lp); lp = 0; } }));
       shapes.addEventListener('click', (e) => {
         const g = e.target.closest('[data-gf]'); if (g) { st.sgrp = g.dataset.gf; st.sgrpPicked = true; return setTab('color'); }
         const b = e.target.closest('[data-theme]'); if (!b) return;

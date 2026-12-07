@@ -742,7 +742,10 @@ const shapeKept = await page.locator('#cardEditor .ce-shape[aria-pressed=true]')
 ok('배경 모양을 고른 뒤 색 조합을 바꿔도 모양은 그대로 둔다', shapeAuto === 'gradient' && shapeKept === 'kraft', shapeAuto + ' → ' + shapeKept);
 await page.click('#cardEditor [data-gf="장식"]');
 await page.click('#cardEditor .ce-shape[data-theme="marker"]');
-await page.fill('#ceCustom', '#6b2f3a');
+await page.click('#cardEditor [data-cf="커스텀"]');
+await page.fill('#ceCustom', '#6b2f3a'); await page.waitForTimeout(400);
+const myChips = await page.evaluate(() => ({ chips: [...document.querySelectorAll('#cardEditor [data-cc]')].map((b) => b.dataset.cc), saved: JSON.parse(localStorage.getItem('atlas.customColors') || '[]'), col: window.__cardEditor.st.style.color, tid: window.__cardEditor.st.style.tid }));
+ok('컬러 ‘커스텀’에서 고른 색은 내 색 칩으로 남고 카드에 적용된다', myChips.chips[0] === '#6b2f3a' && myChips.saved[0] === '#6b2f3a' && myChips.col === '#6b2f3a' && myChips.tid === '', JSON.stringify(myChips));
 await page.click('#cardEditor [data-tab="ratio"]');
 await page.click('#cardEditor [data-ratio="1:1"]');
 const bookOn = await page.getAttribute('#ceBook', 'aria-pressed');
