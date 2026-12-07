@@ -860,6 +860,12 @@ await page.click('#cardEditor [data-font="batang"]');
 await page.click('#cardEditor [data-tab="photo"]');
 await page.setInputFiles('#ceFile', fx('pageBees1.jpg'));
 await page.waitForFunction(() => document.querySelector('#cardEditor canvas.ce-prev.photo'), null, { timeout: 15000 });
+// 사진 배경 상태에서 컬러·배경 탭으로 가도 모양 썸네일은 사진이 아니라 각자 모양대로 그려진다
+await page.click('#cardEditor [data-tab="color"]'); await page.waitForSelector('#cardEditor .ce-shape canvas'); await page.waitForTimeout(1800);
+const thumbs = await page.evaluate(() => [...document.querySelectorAll('#cardEditor .ce-shape canvas')].map((c) => c.toDataURL().length));
+ok('사진 배경에서 컬러·배경 탭으로 가도 모양 썸네일이 사진으로 덮이지 않는다', thumbs.length >= 3 && new Set(thumbs).size > 2, JSON.stringify(thumbs));
+await page.click('#cardEditor [data-tab="photo"]');
+ok('사진을 고른 뒤 ‘불러오는 중’ 안내가 남아 있지 않다', await page.evaluate(() => document.querySelector('#cardEditor .ce-busy').hidden));
 await page.click('#cardEditor [data-k="glass"]');
 await page.waitForSelector('#cardEditor [aria-label="흐림"]');
 ok('사진 배경: 원본·그라데이션·글라스 중 글라스를 고르면 흐림·농도 조절이 나온다', (await page.locator('#cardEditor [aria-label="유리 농도"]').count()) === 1);

@@ -67,7 +67,7 @@ export function openCardEditor(opts) {
     const rOpts = (extra = {}) => {
       const s = st.style;
       const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, showBook: s.showBook !== false, fontPct: s.fontPct, inkColor: s.inkColor, align: s.align, ...extra };
-      if (st.usePhoto && st.img) o.photo = { ...st.ph, img: st.img };
+      if (!('photo' in extra) && st.usePhoto && st.img) o.photo = { ...st.ph, img: st.img }; // 모양 미리보기는 extra.photo=undefined 로 사진을 빼고 그린다
       return o;
     };
     function draw(delay = 0) {
@@ -252,9 +252,16 @@ export function openCardEditor(opts) {
       try { st.bgBlob = await canvasToBlob(canvas, 'image/jpeg', 0.9); } catch (e) { st.bgBlob = null; }
       touch(); st.showBook = false; setTab('photo'); draw();
     }
+    // 사진을 고른 뒤 불러오는 동안 카드 위에 ‘불러오는 중’을 보여 준다 (아무 반응이 없는 것처럼 보이지 않게)
+    const busy = h('<div class="ce-busy" hidden role="status" aria-live="polite"><i></i><span></span></div>');
+    root.querySelector('.ce-stage').append(busy);
+    const setBusy = (msg) => { busy.hidden = !msg; if (msg) busy.querySelector('span').textContent = msg; };
     async function useFile(f) {
       if (!f) return;
+      setBusy('사진 불러오는 중…');
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); // 안내가 먼저 그려지게
       try { await useCanvas(await fileToCanvas(f, BG_MAX)); } catch (e) { toast('사진을 열지 못했어요'); }
+      setBusy('');
     }
     function buildPhoto() {
       const file = h('<input type="file" accept="image/*" hidden id="ceFile">'), cam = h('<input type="file" accept="image/*" capture="environment" hidden id="ceCam">');
