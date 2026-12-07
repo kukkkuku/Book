@@ -263,3 +263,34 @@ export function newCanvas(w, h) {
   c.width = w; c.height = h;
   return c;
 }
+
+// 부드러운 흐림: 작게 줄여 상자(box) 흐림을 세 번 겹쳐(가우시안과 비슷) 바르고 다시 키운다. 줄였다 늘리기만 하면 네모 알갱이가 보여서 쓰지 않는다.
+// radius: 원래 크기 기준 흐림 반경(px)
+export function softBlurCanvas(src, radius) {
+  const W = src.width, H = src.height;
+  if (radius < 0.8) return src;
+  const sc = Math.min(1, 360 / Math.max(W, H)), w = Math.max(4, Math.round(W * sc)), h = Math.max(4, Math.round(H * sc));
+  const r = Math.max(1, Math.round(radius * sc));
+  const small = newCanvas(w, h), sg = small.getContext('2d', { willReadFrequently: true });
+  sg.imageSmoothingQuality = 'high'; sg.drawImage(src, 0, 0, w, h);
+  const id = sg.getImageData(0, 0, w, h), a = id.data, b = new Uint8ClampedArray(a.length);
+  const pass = (from, to, horiz) => {
+    const len = horiz ? w : h, lines = horiz ? h : w, step = horiz ? 4 : w * 4, lstep = horiz ? w * 4 : 4, n = r * 2 + 1;
+    for (let l = 0; l < lines; l++) {
+      const base = l * lstep;
+      for (let ch = 0; ch < 4; ch++) {
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += from[base + Math.min(len - 1, Math.max(0, k)) * step + ch];
+        for (let i = 0; i < len; i++) {
+          to[base + i * step + ch] = sum / n;
+          sum += from[base + Math.min(len - 1, i + r + 1) * step + ch] - from[base + Math.max(0, i - r) * step + ch];
+        }
+      }
+    }
+  };
+  for (let i = 0; i < 3; i++) { pass(a, b, true); pass(b, a, false); }
+  sg.putImageData(id, 0, 0);
+  const out = newCanvas(W, H), og = out.getContext('2d');
+  og.imageSmoothingEnabled = true; og.imageSmoothingQuality = 'high'; og.drawImage(small, 0, 0, W, H);
+  return out;
+}

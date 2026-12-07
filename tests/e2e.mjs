@@ -712,10 +712,12 @@ const fxr = await page.evaluate(async () => {
   const W = edge.width, H = edge.height;
   const sharp = await m.renderCardNews(bk, '', { ...base });
   const soft = await m.renderCardNews(bk, '', { ...base, photo: { img, mode: 'orig', dark: 0, soft: 0.8 } });
+  const sep = await m.renderCardNews(bk, '', { ...base, photo: { img, mode: 'orig', dark: 0, filter: 'sepia' } });
+  const cool = await m.renderCardNews(bk, '', { ...base, photo: { img, mode: 'orig', dark: 0, filter: 'cool' } });
   const edgeX = Math.round(W * 60 / 200); // 파란 네모의 왼쪽 경계
-  return { c: px(color, 20, 20), gr: px(gray, 20, 20), center: px(edge, W / 2, H / 2)[0], corner: px(edge, 4, 4)[0], sharpSplit: Math.abs(px(sharp, edgeX - 5, H / 2)[0] - px(sharp, edgeX + 5, H / 2)[0]), softSplit: Math.abs(px(soft, edgeX - 5, H / 2)[0] - px(soft, edgeX + 5, H / 2)[0]) };
+  return { c: px(color, 20, 20), gr: px(gray, 20, 20), center: px(edge, W / 2, H / 2)[0], corner: px(edge, 4, 4)[0], sharpSplit: Math.abs(px(sharp, edgeX - 5, H / 2)[0] - px(sharp, edgeX + 5, H / 2)[0]), sep: px(sep, 20, 20), cool: px(cool, W / 2, H / 2), softSplit: Math.abs(px(soft, edgeX - 5, H / 2)[0] - px(soft, edgeX + 5, H / 2)[0]) };
 });
-ok('사진 보정: 흑백은 색을 없애고, 주변 어둡게는 모서리가 더 어둡고, 흐려짐은 경계를 부드럽게 한다', fxr.c[0] !== fxr.c[2] && fxr.gr[0] === fxr.gr[1] && fxr.gr[1] === fxr.gr[2] && fxr.corner < fxr.center - 40 && fxr.softSplit < fxr.sharpSplit * 0.8, JSON.stringify(fxr));
+ok('사진 보정: 흑백은 색을 없애고, 주변 어둡게는 모서리가 더 어둡고, 흐려짐은 경계를 부드럽게 한다', fxr.c[0] !== fxr.c[2] && fxr.gr[0] === fxr.gr[1] && fxr.gr[1] === fxr.gr[2] && fxr.corner < fxr.center - 40 && fxr.softSplit < fxr.sharpSplit * 0.8 && fxr.sep[0] > fxr.sep[1] && fxr.sep[1] > fxr.sep[2] && fxr.cool[2] > fxr.cool[0], JSON.stringify(fxr));
 const kl = await page.evaluate(async () => {
   const m = await import('./js/editor.js');
   const q = '생각 하지 말고 느껴라\n달을 가리키는 손가락 처럼\n손가락 에만 집중 하면 하늘의 EY\n모든 장관을 놓치고 만다)';

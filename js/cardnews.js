@@ -1,5 +1,5 @@
 // 발췌한 문장을 카드뉴스 한 장(배경 + 색 + 문장 + 책 정보)으로 그린다
-import { newCanvas, fitText, drawLines, fontOf, wrapLines, rr, FONT_UI, FONT_HAND } from './draw.js';
+import { softBlurCanvas, newCanvas, fitText, drawLines, fontOf, wrapLines, rr, FONT_UI, FONT_HAND } from './draw.js';
 import { rng } from './util.js';
 import { ensureFonts } from './render.js';
 
@@ -31,8 +31,21 @@ export async function loadCardFont(id) {
   try { await document.fonts.load(`${sp.w} 40px ${sp.fam}`, '한글 Aa'); } catch (e) { /* 대체 글꼴 */ }
 }
 export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic', showBook: true, fontPct: 100, inkColor: '', align: 'left' };
+// 사진 필터: 각 함수는 [r,g,b] 배열을 그 자리에서 바꾼다
+const lumOf = (p) => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+const sat = (p, k) => { const l = lumOf(p); p[0] = l + (p[0] - l) * k; p[1] = l + (p[1] - l) * k; p[2] = l + (p[2] - l) * k; };
+export const PHOTO_FILTERS = {
+  gray: (p) => { const l = lumOf(p); p[0] = p[1] = p[2] = l; },
+  sepia: (p) => { const [r, g2, b] = p; p[0] = 0.393 * r + 0.769 * g2 + 0.189 * b; p[1] = 0.349 * r + 0.686 * g2 + 0.168 * b; p[2] = 0.272 * r + 0.534 * g2 + 0.131 * b; },
+  warm: (p) => { p[0] = p[0] * 1.08 + 10; p[1] = p[1] * 1.0 + 3; p[2] = p[2] * 0.88 - 4; },
+  cool: (p) => { p[0] = p[0] * 0.9; p[1] = p[1] * 1.0 + 2; p[2] = p[2] * 1.1 + 10; },
+  fade: (p) => { sat(p, 0.78); p[0] = p[0] * 0.8 + 42; p[1] = p[1] * 0.8 + 42; p[2] = p[2] * 0.8 + 46; },
+  vivid: (p) => { sat(p, 1.45); p[0] = (p[0] - 128) * 1.08 + 128; p[1] = (p[1] - 128) * 1.08 + 128; p[2] = (p[2] - 128) * 1.08 + 128; },
+};
+export const PHOTO_FILTER_LIST = [['', '원본'], ['gray', '흑백'], ['sepia', '세피아'], ['warm', '따뜻하게'], ['cool', '차갑게'], ['fade', '빛바랜'], ['vivid', '선명하게']];
+
 // 사진 배경 기본값: mode orig(원본) | grad(한쪽에서 번지는 그라데이션) | glass(글라스 박스)
-export const DEFAULT_PHOTO = { mode: 'orig', zoom: 1, x: 0.5, y: 0.5, dark: 0.18, dir: 'bottom', tone: 'black', str: 0.7, pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light', gray: false, soft: 0, contrast: 0 };
+export const DEFAULT_PHOTO = { mode: 'orig', zoom: 1, x: 0.5, y: 0.5, dark: 0.18, dir: 'bottom', tone: 'black', str: 0.7, pos: 'center', blur: 14, op: 0.28, radius: 36, glassTone: 'light', filter: '', soft: 0, contrast: 0 };
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const rgb = (a) => `rgb(${a.map((v) => Math.max(0, Math.min(255, Math.round(v)))).join(',')})`;
@@ -71,16 +84,15 @@ export async function renderCardNews(book, text, opts = {}) {
     g.drawImage(img, (W - dw) * ph.x, (H - dh) * ph.y, dw, dh);
     onPhoto = true;
     // 사진 보정(흐려짐·흑백·대비): 글자와 어둡게 칠하는 층을 얹기 전에 사진에만 적용한다
-    if (ph.soft > 0) {
-      const f = 1 / (1.5 + ph.soft * 16), sm = newCanvas(Math.max(8, Math.round(W * f)), Math.max(8, Math.round(H * f)));
-      const sg = sm.getContext('2d'); sg.imageSmoothingQuality = 'high'; sg.drawImage(c, 0, 0, sm.width, sm.height);
-      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(sm, 0, 0, W, H);
-    }
-    if (ph.gray || ph.contrast > 0) {
+    if (ph.soft > 0) { g.drawImage(softBlurCanvas(c, ph.soft * 44), 0, 0); }
+    const flt = ph.filter || (ph.gray ? 'gray' : ''), FX = PHOTO_FILTERS[flt];
+    if (FX || ph.contrast > 0) {
       const id = g.getImageData(0, 0, W, H), d = id.data, k = 1 + Math.max(0, ph.contrast) * 0.9;
+      const px = [0, 0, 0];
       for (let i = 0; i < d.length; i += 4) {
-        let r = d[i], gg = d[i + 1], b = d[i + 2];
-        if (ph.gray) { r = gg = b = 0.299 * r + 0.587 * gg + 0.114 * b; }
+        px[0] = d[i]; px[1] = d[i + 1]; px[2] = d[i + 2];
+        if (FX) FX(px);
+        let r = px[0], gg = px[1], b = px[2];
         if (k !== 1) { r = (r - 128) * k + 128; gg = (gg - 128) * k + 128; b = (b - 128) * k + 128; }
         d[i] = r < 0 ? 0 : r > 255 ? 255 : r; d[i + 1] = gg < 0 ? 0 : gg > 255 ? 255 : gg; d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
       }
@@ -339,10 +351,9 @@ export async function renderCardNews(book, text, opts = {}) {
   if (glassMode) {
     const bx = M - 40, bw = W - bx * 2, by = y0 - 44, bh = blockH + 88;
     // 뒤 사진을 작게 줄였다 늘려 흐리게 만들어 상자 안에만 보여 준다 (캔버스 blur 필터가 없는 브라우저에서도 같은 모양)
-    const f = 1 / (2 + ph.blur * 1.1), small = newCanvas(Math.max(8, Math.round(W * f)), Math.max(8, Math.round(H * f)));
-    const sg = small.getContext('2d'); sg.imageSmoothingQuality = 'high'; sg.drawImage(c, 0, 0, small.width, small.height);
+    const blurred = softBlurCanvas(c, 1 + ph.blur * 0.9);
     g.save(); rr(g, bx, by, bw, bh, ph.radius); g.clip();
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(small, 0, 0, W, H);
+    g.drawImage(blurred, 0, 0, W, H);
     g.fillStyle = ph.glassTone === 'dark' ? `rgba(10,10,10,${Math.min(0.85, ph.op + 0.12)})` : `rgba(255,255,255,${ph.op})`; g.fillRect(bx, by, bw, bh);
     g.restore();
     g.strokeStyle = ph.glassTone === 'dark' ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.6)'; g.lineWidth = 3; rr(g, bx, by, bw, bh, ph.radius); g.stroke();

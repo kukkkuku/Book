@@ -1,6 +1,6 @@
 // 카드뉴스 편집기: 한 화면(위 미리보기 + 아래 조작판)에서 색·모양·사진 배경·글을 고치고 저장한다.
 // 새로 만들 때와 이미 만든 카드를 다시 고칠 때 같은 화면을 쓴다.
-import { renderCardNews, CARD_THEMES, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, fontSpec, flowText } from './cardnews.js';
+import { renderCardNews, CARD_THEMES, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, fontSpec, flowText, PHOTO_FILTER_LIST } from './cardnews.js';
 import { THEMES } from './themes.js';
 import { fileToCanvas, canvasToBlob } from './util.js';
 
@@ -294,11 +294,10 @@ export function openCardEditor(opts) {
         ctl.append(r, slider('blur', '흐림', 0, 30, 1), slider('op', '유리 농도', 0, 0.7, 0.02, pct));
       }
       ctl.append(slider('zoom', '사진 확대', 1, 2.2, 0.05, (v) => Math.round(v * 100) + '%'));
-      // 사진 보정: 흑백 · 흐려짐 · 대비 강조
-      const fx = h('<div class="ce-row ce-fx"></div>');
-      const gray = h(`<button class="ce-chip" type="button" id="ceGray" aria-pressed="${!!st.ph.gray}">◐ 흑백</button>`);
-      gray.addEventListener('click', () => { st.ph.gray = !st.ph.gray; gray.setAttribute('aria-pressed', st.ph.gray); touch(); draw(0); });
-      fx.append(gray);
+      // 사진 보정: 필터 · 흐려짐 · 대비 강조
+      const cur = st.ph.filter || (st.ph.gray ? 'gray' : '');
+      const fx = h(`<div class="ce-scroll ce-fx" role="group" aria-label="사진 필터">${PHOTO_FILTER_LIST.map(([k, n]) => `<button class="ce-chip" type="button" data-fx="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`);
+      fx.addEventListener('click', (e) => { const bt = e.target.closest('[data-fx]'); if (!bt) return; st.ph.filter = bt.dataset.fx; st.ph.gray = false; fx.querySelectorAll('.ce-chip').forEach((x) => x.setAttribute('aria-pressed', x === bt)); touch(); draw(0); });
       ctl.append(fx, slider('soft', '흐려짐', 0, 1, 0.05, pct), slider('contrast', '대비 강조', 0, 1, 0.05, pct));
     }
 
