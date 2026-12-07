@@ -233,7 +233,7 @@ function pruneEdges(l) {
   return ws.length ? { ...l, text: ws.map((w) => w.text).join(' '), words: ws } : l;
 }
 // 글줄을 한 줄씩 읽는다: 줄마다 남은 기울기를 바로잡고, 글자 크기를 두 가지로 읽어 더 믿을 만한 쪽을 고른다
-async function readLineBands(bin, shouldStop, scales = [1, 1.4]) {
+async function readLineBands(bin, shouldStop, scales = [0.7, 1, 1.4]) {
   const lines = [];
   for (const ln of horizontalLines(bin)) {
     if (shouldStop()) break;
@@ -254,9 +254,21 @@ async function readLineBands(bin, shouldStop, scales = [1, 1.4]) {
       const q = textQuality(cand) * spacingFactor(cand);
       if (!best || q > best.q) best = { q, lines: cand };
     }
-    if (best) for (const l of best.lines) lines.push({ ...l, y0: ln.y, h: Math.round(ln.h / 1.44) });
+    if (best) for (const l of best.lines) lines.push({ ...l, y0: ln.y, yb: ln.y + ln.h, h: Math.round(ln.h / 1.44) });
   }
   return lines;
+}
+
+// 줄 단위 읽기(a)와 한 단 읽기(c)가 같은 그림에서 나왔을 때, 같은 자리의 줄끼리 짝지어 믿음 점수가 눈에 띄게 높은 쪽을 쓴다
+function mergeByLine(a, c) {
+  const owner = c.map((l) => { const cy = (l.y0 + (l.y1 || l.y0)) / 2; return a.findIndex((x) => cy >= x.y0 && cy <= (x.yb || x.y0)); });
+  return a.map((x, i) => {
+    const mine = c.filter((_, j) => owner[j] === i);
+    if (mine.length !== 1) return x;
+    const y = pruneEdges(mine[0]);
+    if (!tidyText(y.text) || y.conf < x.conf + 8) return x;
+    return { ...x, text: y.text, conf: y.conf, words: y.words, x0: y.x0, x1: y.x1 };
+  });
 }
 
 // 목차·본문 사진에서 글자를 읽는다. 잘 안 읽히면 이진화·기울기 후보를 바꿔 가며 가장 잘 읽힌 결과를 쓴다.
@@ -264,7 +276,7 @@ async function readLineBands(bin, shouldStop, scales = [1, 1.4]) {
 export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = () => false } = {}) {
   const base = scaleCanvas(canvas, 2200);
   const results = [];
-  const keep = (label, r, mode = 'col') => {
+  const keep = (label, r, mode = 'col', onGeo = false) => {
     const lines = r.lines.filter((l) => l.conf >= 35 && tidyText(l.text));
     // 한글 글에 섞인 짧은 영문·기호 조각(엉뚱하게 읽은 흔적)은 점수를 깎는다
     const toks = lines.flatMap((l) => tidyText(l.text).split(/\s+/).filter(Boolean));
@@ -275,7 +287,7 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
     const q = (hangulToks >= 2 ? raw * Math.max(0.2, 1 - 1.6 * junkRatio) : raw) * spacingFactor(lines);
     const avg = lines.length ? lines.reduce((a, l) => a + l.conf, 0) / lines.length : 0;
     // 영어 전용 읽기는 한글+영어 읽기와 비슷할 때 굳이 바꾸지 않도록 조금 낮춰 둔다
-    results.push({ label, lines, q: /^영문/.test(label) ? q * 0.9 : label === '크기 맞춤' ? q * 1.04 : q, avg, junkRatio, mode });
+    results.push({ label, lines, q: /^영문/.test(label) ? q * 0.9 : label === '크기 맞춤' ? q * 1.04 : q, avg, junkRatio, mode, onGeo });
   };
   const colRead = async (cv, lang = 'kor') => {
     let r = await recognize(cv, { psm: PSM.COLUMN, lang });
@@ -309,14 +321,14 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
   if (!clean() && !shouldStop()) {
     // 2) 조명·그늘이 있는 사진: 글자만 남기는 이진화
     let bin = null;
-    if (best().q < GOOD_Q || tilted) { onStep('조명 보정'); bin = binarize(sk.canvas); keep('이진화', await colRead(bin)); }
+    if (best().q < GOOD_Q || tilted) { onStep('조명 보정'); bin = binarize(sk.canvas); keep('이진화', await colRead(bin), 'col', !tilted); }
     if (!shouldStop()) {
       // 3) 많이 기운 사진: 보정 한도를 넘는 기울기까지 돌려 본다 (보정 + 이진화)
       let geo = bin || binarize(sk.canvas);
       if (tilted) {
         onStep('기울기 보정');
         geo = binarize(rotateCanvas(base, -g.angle));
-        keep(`기울기 ${g.angle.toFixed(0)}°+이진화`, await colRead(geo));
+        keep(`기울기 ${g.angle.toFixed(0)}°+이진화`, await colRead(geo), 'col', true);
       }
       // 4) 글줄을 한 줄씩 잘라 읽기: 줄마다 기울기를 바로잡아 읽으면 굽은·기운 글도 훨씬 정확하다
       if (!shouldStop()) {
@@ -349,6 +361,9 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
   if (lineBest && lineBest.lines.length) {
     const many = colBest.lines.length >= 9;
     if (many ? lineBest.q > colBest.q * 1.5 : lineBest.q >= colBest.q * 0.9) b = lineBest;
+    // 같은 그림에서 한 단으로도 읽었다면, 줄마다 더 믿을 만하게 읽힌 쪽을 골라 합친다 (어떤 줄은 줄 단위가, 어떤 줄은 한 단 읽기가 더 정확하다)
+    const geoCol = results.find((r) => r.onGeo && r.mode !== 'line');
+    if (b === lineBest && geoCol && geoCol.lines.length) b = { ...lineBest, lines: mergeByLine(lineBest.lines, geoCol.lines) };
   }
   // 줄별 글자 크기·위치도 함께 돌려준다 (큰 글과 작은 글(화자·출처)을 나누는 데 쓴다)
   const info = b.lines.map((l) => ({ text: tidyText(l.text), h: l.h, y: l.y0, x0: l.x0, x1: l.x1 })).filter((l) => l.text).sort((a, c) => a.y - c.y);

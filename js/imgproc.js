@@ -142,7 +142,7 @@ export function binarize(canvas, maxSide = 2200) {
   const black = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) black[i] = img.data[i * 4] === 0 ? 1 : 0;
   const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
-  const limW = w * 0.35, limH = h * 0.35;
+  const limW = w * 0.35, limH = h * 0.35, edgeLen = Math.min(w, h) * 0.15;
   for (let i = 0; i < w * h; i++) {
     if (!black[i] || seen[i]) continue;
     let head = 0, tail = 0, minX = w, maxX = 0, minY = h, maxY = 0;
@@ -157,7 +157,8 @@ export function binarize(canvas, maxSide = 2200) {
         if (black[ni] && !seen[ni]) { seen[ni] = 1; queue[tail++] = ni; }
       }
     }
-    if (maxX - minX > limW || maxY - minY > limH) for (let k = 0; k < tail; k++) { const o = queue[k] * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; }
+    const bw = maxX - minX + 1, bh = maxY - minY + 1; // 크기가 한 글자 정도여도 길고 가는 덩어리(기울어 보이는 종이 가장자리)는 글자가 아니다
+    if (bw > limW || bh > limH || (Math.max(bw, bh) > edgeLen && Math.max(bw, bh) / Math.min(bw, bh) >= 2.5)) for (let k = 0; k < tail; k++) { const o = queue[k] * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; }
   }
   g.putImageData(img, 0, 0);
   return out;
