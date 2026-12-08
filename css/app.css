@@ -482,12 +482,22 @@ body.editing #sheet { z-index: 71; }
 #cardEditor.inl .ce-dock { display: none; }
 #cardEditor.inl .ce-note { display: none; }
 #cardEditor .ce-note { margin: 0; font-size: 12px; color: #b4531f; text-align: center; }
-#cardEditor .ce-dock { flex: none; max-height: min(54vh, 400px); background: var(--paper, #fffcf4); border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; display: flex; flex-direction: column; box-shadow: 0 -6px 20px rgba(30,43,52,.08); }
-#cardEditor .ce-tabs { flex: none; display: flex; padding: 6px 8px 0; gap: 3px; }
+#cardEditor .ce-dock { flex: none; position: relative; z-index: 6; background: var(--paper, #fffcf4); border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+#cardEditor .ce-tabs { flex: none; display: flex; padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 3px; }
 #cardEditor .ce-tab { flex: 1; min-width: 0; border: 0; background: none; border-radius: 10px; padding: 5px 1px 4px; font-size: 12px; white-space: nowrap; color: var(--muted, #6d7780); display: flex; flex-direction: column; align-items: center; gap: 1px; }
 #cardEditor .ce-tab span { font-size: 17px; line-height: 1.2; }
 #cardEditor .ce-tab[aria-selected=true] { background: #e3ece8; color: var(--forest, #2d4a5b); font-weight: 800; }
-#cardEditor .ce-panel { flex: 1 1 auto; min-height: 0; padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+/* 도구 줄은 늘 보이고, 조작판은 눌렀을 때만 그 위로 올라온다 */
+#cardEditor .ce-panel { position: absolute; left: 0; right: 0; bottom: 100%; max-height: min(46vh, 380px); background: var(--paper, #fffcf4); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(30,43,52,.18); padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; transform: translateY(24px); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .22s ease, opacity .18s ease, visibility 0s linear .22s; }
+#cardEditor.tray .ce-panel { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition: transform .22s ease, opacity .18s ease, visibility 0s; }
+#cardEditor [hidden] { display: none !important; }
+#cardEditor .ce-subs { flex: none; display: flex; align-items: center; gap: 6px; }
+#cardEditor .ce-ttl { flex: none; font-size: 14px; padding-left: 2px; }
+#cardEditor .ce-subchips { flex: 1; min-width: 0; padding: 2px 1px; gap: 6px; }
+#cardEditor .ce-sub { background: #e3ece8; border-color: transparent; color: var(--forest, #2d4a5b); font-weight: 700; }
+#cardEditor .ce-sub[aria-pressed=true] { background: var(--forest, #2d4a5b); color: #fff; }
+#cardEditor .ce-act { background: #fff; }
+#cardEditor .ce-fold { flex: none; border: 0; background: rgba(0,0,0,.07); width: 28px; height: 28px; border-radius: 50%; font-size: 12px; font-weight: 800; }
 #cardEditor .ce-lab { font-size: 11.5px; color: var(--muted, #6d7780); font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
 #cardEditor .ce-lab b { color: var(--ink); font-weight: 800; }
 #cardEditor .ce-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
@@ -577,7 +587,6 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-rt b { font-size: 12.5px; }
 #cardEditor .ce-rt[aria-pressed=true] { border-color: var(--forest, #2d4a5b); outline: 2px solid var(--forest, #2d4a5b); }
 #cardEditor .ce-rt[aria-pressed=true] i { background: var(--forest, #2d4a5b); }
-#cardEditor.kb .ce-dock { max-height: none; }
 #cardEditor textarea, #cardEditor input[type=text] { font-family: inherit; }
 
 #cardEditor .ce-stage { position: relative; }
@@ -589,7 +598,8 @@ body.editing #sheet { z-index: 71; }
 body.ce-open #app, body.ce-open #editor { visibility: hidden; }
 body.ce-open { background: var(--bg); }
 #cardEditor .ce-top { position: relative; z-index: 6; background: var(--bg); }
-#cardEditor .ce-stage { transition: transform .18s ease-out; }
+#cardEditor .ce-stage { transition: transform .18s ease-out, padding-bottom .22s ease; }
+#cardEditor.tray .ce-stage { padding-bottom: calc(var(--tray, 0px) + 10px); }
 
 /* 지금 고치는 칸(본문·출처)은 점선 박스로 보여 준다 */
 #cardEditor .ce-inline textarea:focus, #cardEditor .ce-inline input:focus { outline: 1.5px dashed currentColor; outline-offset: 5px; }
