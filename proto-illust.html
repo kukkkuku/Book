@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>일러스트 배경 시안</title>
+<style>
+@font-face { font-family: "Gowun Batang"; src: url("fonts/GowunBatang-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Gowun Dodum"; src: url("fonts/GowunDodum-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+:root { --bg:#f5f3ee; --paper:#fffcf4; --ink:#1e2b34; --accent:#2d4a5b; --mut:#6d7780; --line:#e1ddd2; --tint:#e3ece8; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { height:100%; margin:0; }
+body { background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; display:flex; flex-direction:column; overflow:hidden; padding-top:env(safe-area-inset-top,0); }
+button { font:inherit; color:inherit; cursor:pointer; }
+header { flex:none; padding:10px 16px 2px; display:flex; align-items:baseline; gap:10px; }
+header b { font-size:16px; }
+header span { font-size:12px; color:var(--mut); }
+main { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:6px 14px; }
+#card { position:relative; height:100%; max-width:100%; aspect-ratio:3/4; border-radius:14px; overflow:hidden; box-shadow:0 10px 30px rgba(30,43,52,.3); }
+#card canvas { position:absolute; inset:0; width:100%; height:100%; }
+.txt { position:absolute; left:9%; right:9%; top:50%; transform:translateY(-50%); z-index:2; font-family:"Gowun Batang",serif; font-weight:700; font-size:clamp(18px,5.6vw,27px); line-height:1.5; color:var(--c,#fff); text-shadow:0 1px 14px rgba(0,0,0,.25); white-space:pre-wrap; }
+.txt small { display:block; margin-top:14px; font-family:"Gowun Dodum",sans-serif; font-weight:400; font-size:.55em; opacity:.9; }
+.plate { position:absolute; left:6%; right:6%; top:50%; transform:translateY(-50%); z-index:1; border-radius:18px; background:rgba(255,255,255,.2); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:none; }
+dock { display:block; }
+.dock { flex:none; background:var(--paper); border-top:1px solid var(--line); border-radius:18px 18px 0 0; padding:10px 12px calc(10px + env(safe-area-inset-bottom,0)); display:flex; flex-direction:column; gap:8px; }
+.row { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+.row::-webkit-scrollbar { display:none; }
+.scene { flex:none; width:64px; border:0; background:none; padding:0; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:11px; color:var(--mut); }
+.scene canvas { width:64px; height:80px; border-radius:8px; outline:1px solid var(--line); display:block; }
+.scene[aria-pressed=true] canvas { outline:3px solid var(--accent); }
+.scene[aria-pressed=true] { color:var(--ink); font-weight:700; }
+.chip { flex:none; border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 13px; font-size:13px; }
+.chip[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+</style>
+</head>
+<body>
+<header><b>일러스트 배경</b><span>시안 · 모두 이 앱이 직접 그리는 그림이에요</span></header>
+<main><div id="card"><canvas id="cv"></canvas><div class="plate" id="plate"></div>
+<div class="txt" id="txt">생각하지 말고 느껴라.
+달을 가리키는 손가락처럼
+손가락에만 집중하면 하늘의
+모든 장관을 놓치고 만다.<small>브루스 리, 〈용쟁호투〉(1973)</small></div></div></main>
+<section class="dock">
+  <div class="row" id="scenes"></div>
+  <div class="row"><button class="chip" id="b1" aria-pressed="true">글자 흰색</button><button class="chip" id="b2" aria-pressed="false">글자 어둡게</button><button class="chip" id="b3" aria-pressed="false">유리판 깔기</button><button class="chip" id="b4">다른 무늬 (다시 그리기)</button></div>
+</section>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const W = 810, H = 1080;
+// 같은 번호면 같은 그림이 나오는 난수 (저장해도 다시 열면 똑같이 그려진다)
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// 캔버스에 천을 덧댄 듯한 결 + 거친 알갱이: 손으로 그린 그림 느낌
+function canvasGrain(g, r, amt = 0.06) {
+  g.save(); g.globalAlpha = amt;
+  for (let y = 0; y < H; y += 3) { g.fillStyle = r() > .5 ? '#fff' : '#000'; g.fillRect(0, y, W, 1); }
+  for (let x = 0; x < W; x += 3) { g.fillStyle = r() > .5 ? '#fff' : '#000'; g.fillRect(x, 0, 1, H); }
+  g.restore();
+  g.save(); g.globalAlpha = amt * 1.2;
+  for (let i = 0; i < 9000; i++) { g.fillStyle = r() > .5 ? '#fff' : '#000'; g.fillRect(r() * W, r() * H, 1.6, 1.6); }
+  g.restore();
+}
+function sparkle(g, x, y, R, color = '#fff') { // 8갈래 반짝이 별
+  g.save(); g.translate(x, y); g.fillStyle = color; g.shadowColor = color; g.shadowBlur = R * .6;
+  for (let k = 0; k < 8; k++) { g.rotate(Math.PI / 4); g.beginPath(); g.moveTo(0, 0); g.lineTo(R * .12, -R * (k % 2 ? .55 : 1)); g.lineTo(-R * .12, -R * (k % 2 ? .55 : 1)); g.closePath(); g.fill(); }
+  g.beginPath(); g.arc(0, 0, R * .16, 0, 7); g.fill(); g.restore();
+}
+function dots(g, r, n, color, rmin, rmax, area) { g.fillStyle = color; for (let i = 0; i < n; i++) { const x = lerp(area[0], area[2], r()), y = lerp(area[1], area[3], r()); g.beginPath(); g.arc(x, y, lerp(rmin, rmax, r() * r()), 0, 7); g.fill(); } }
+function blob(g, cx, cy, rx, ry, r, n = 14, wob = .13) { // 둥글둥글한 덩어리 윤곽
+  const pts = []; for (let i = 0; i < n; i++) { const a = i / n * 7; const k = 1 + (r() - .5) * 2 * wob; pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]); }
+  g.beginPath(); g.moveTo((pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2);
+  for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); }
+  g.closePath();
+}
+function dotFill(g, r, color, density, rad) { // 도형 안을 점으로 채운 질감
+  g.save(); g.clip(); g.fillStyle = color; const step = rad * 2.1;
+  for (let y = 0; y < H; y += step) for (let x = ((y / step) % 2) * step / 2; x < W; x += step) { g.beginPath(); g.arc(x + (r() - .5) * 2, y + (r() - .5) * 2, rad * (.6 + r() * .5), 0, 7); g.fill(); }
+  g.restore();
+}
+
+const SCENES = {
+  moonwood: { name: '달밤 숲', ink: '#ffffff', draw(g, r) {
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#506577'); bg.addColorStop(1, '#2f4152'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${.03 + r() * .05})`; g.fillRect(r() * W, r() * H, 60 + r() * 120, 2 + r() * 4); }
+    g.fillStyle = '#f2d472'; g.beginPath(); g.arc(W * .52, H * .12, 100, 0, 7); g.fill();
+    g.fillStyle = 'rgba(242,212,114,.18)'; g.beginPath(); g.arc(W * .52, H * .12, 150, 0, 7); g.fill();
+    const trunks = [[W * .08, 70], [W * .34, 56], [W * .66, 62], [W * .93, 80]];
+    g.lineCap = 'round';
+    trunks.forEach(([x, w], i) => {
+      g.strokeStyle = '#c9dec3'; g.lineWidth = w; g.beginPath(); g.moveTo(x, H + 20); g.bezierCurveTo(x + (r() - .5) * 40, H * .6, x + (r() - .5) * 40, H * .3, x + (r() - .5) * 30, -20); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = w * .25; g.beginPath(); g.moveTo(x - w * .2, H); g.lineTo(x - w * .15, 0); g.stroke();
+      for (let k = 0; k < 5; k++) { const y = lerp(H * .15, H * .85, r()), dir = x < W / 2 ? 1 : -1; g.strokeStyle = '#d6e8d0'; g.lineWidth = w * lerp(.3, .55, r()); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + dir * 90, y - 40 - r() * 60, x + dir * (170 + r() * 120), y - 120 - r() * 90); g.stroke(); }
+    });
+    g.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 140; i++) { g.beginPath(); g.arc(r() * W, r() * H, 2 + r() * 6, 0, 7); g.fill(); }
+    for (let i = 0; i < 7; i++) sparkle(g, r() * W, r() < .5 ? H * .03 + r() * H * .2 : H * .68 + r() * H * .27, 24 + r() * 22, '#fff');
+  } },
+  starhill: { name: '별밤 언덕', ink: '#ffffff', draw(g, r) {
+    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#b95b86'); bg.addColorStop(1, '#8e3f73'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 130; i++) { g.strokeStyle = `rgba(255,${190 + r() * 50 | 0},${200 + r() * 40 | 0},${.1 + r() * .12})`; g.lineWidth = 2 + r() * 3; const x = r() * W, y = r() * H; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 60, y - 30, x + 130, y - 10 + r() * 30); g.stroke(); }
+    const hills = [[W * .02, H * .1, 190, 280, '#1f4f95'], [W * .98, H * .06, 210, 230, '#173e7c'], [W * .06, H * .86, 220, 210, '#2a63ad'], [W * .94, H * .88, 200, 300, '#1a4a8c'], [W * .5, H * .99, 330, 140, '#27237a'], [W * .5, H * -.01, 300, 100, '#2a2f86']];
+    hills.forEach(([x, y, rx, ry, col]) => { g.save(); blob(g, x, y, rx, ry, r, 12, .1); g.fillStyle = col; g.fill(); dotFill(g, r, 'rgba(160,200,255,.45)', 1, 4.4); g.restore(); });
+    dots(g, r, 150, 'rgba(255,255,255,.95)', 1.5, 7, [0, 0, W, H]);
+    for (let i = 0; i < 8; i++) { const x = lerp(W * .1, W * .9, r()); let y = r() < .5 ? lerp(H * .04, H * .24, r()) : lerp(H * .66, H * .94, r()); sparkle(g, x, y, 26 + r() * 34); }
+  } },
+  sunsetgarden: { name: '노을 정원', ink: '#3a1d12', draw(g, r) {
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#f7c365'); bg.addColorStop(.55, '#f08a4b'); bg.addColorStop(1, '#c4513c'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(255,240,200,.9)'; g.beginPath(); g.arc(W * .72, H * .2, 90, 0, 7); g.fill();
+    for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(255,255,255,${.06 + r() * .1})`; g.lineWidth = 3 + r() * 4; const x = r() * W, y = r() * H * .6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 100 + r() * 120, y + (r() - .5) * 20); g.stroke(); }
+    g.fillStyle = '#7a2d3a'; blob(g, W * .5, H * 1.02, W * .75, H * .22, r, 16, .05); g.fill();
+    g.fillStyle = '#9b3a45'; blob(g, W * .15, H * .98, 280, 190, r, 12, .08); g.fill();
+    const flowers = []; for (let i = 0; i < 20; i++) flowers.push([lerp(30, W - 30, r()), lerp(H * .78, H * .98, r()), 22 + r() * 24]);
+    flowers.sort((a, b) => a[1] - b[1]).forEach(([x, y, R]) => {
+      g.strokeStyle = '#4c7a4a'; g.lineWidth = 6; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (r() - .5) * 30, y + 80, x + (r() - .5) * 20, H + 20); g.stroke();
+      const hue = ['#fbd1d7', '#f9a8b8', '#ffe28a', '#fff'][r() * 4 | 0]; g.fillStyle = hue; for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(x + Math.cos(k * 1.047) * R * .7, y + Math.sin(k * 1.047) * R * .7, R * .55, 0, 7); g.fill(); }
+      g.fillStyle = '#e8a23a'; g.beginPath(); g.arc(x, y, R * .38, 0, 7); g.fill();
+    });
+    dots(g, r, 70, 'rgba(255,255,255,.75)', 1.5, 5, [0, 0, W, H * .6]);
+  } },
+  dawnlake: { name: '새벽 호수', ink: '#ffffff', draw(g, r) {
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1d4d5a'); bg.addColorStop(.5, '#3f8a8a'); bg.addColorStop(1, '#123b4a'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    dots(g, r, 120, 'rgba(255,255,255,.9)', 1.2, 4.5, [0, 0, W, H * .45]);
+    for (let i = 0; i < 4; i++) sparkle(g, lerp(80, W - 80, r()), lerp(40, H * .35, r()), 24 + r() * 22);
+    const layers = [['#2a6a73', H * .5, 70], ['#1f5560', H * .56, 90], ['#164551', H * .64, 110]];
+    layers.forEach(([c, y, a], i) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, H); g.lineTo(0, y); for (let x = 0; x <= W; x += 30) g.lineTo(x, y - Math.sin(x / (110 + i * 40) + i * 2) * a * .45 - r() * 6); g.lineTo(W, H); g.fill(); });
+    g.fillStyle = 'rgba(255,236,170,.9)'; g.beginPath(); g.arc(W * .3, H * .27, 62, 0, 7); g.fill();
+    for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(255,240,190,${.05 + r() * .12})`; g.lineWidth = 3; const y = H * .72 + r() * H * .26, w = 30 + r() * 140, x = W * .3 + (r() - .5) * 200; g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(x + w / 2, y); g.stroke(); }
+  } },
+};
+const KEYS = Object.keys(SCENES);
+let cur = 'moonwood', seed = 7;
+function paint(cv, key, sd, scale = 1) {
+  cv.width = W * scale; cv.height = H * scale; const g = cv.getContext('2d'); g.scale(scale, scale);
+  const r = rng(sd * 1000 + KEYS.indexOf(key));
+  SCENES[key].draw(g, r); canvasGrain(g, r, key === 'sunsetgarden' ? .05 : .07);
+  const dark = SCENES[key].ink === '#ffffff', sh = g.createLinearGradient(0, H * .2, 0, H * .72); const c = dark ? '0,0,0' : '255,245,225'; sh.addColorStop(0, `rgba(${c},0)`); sh.addColorStop(.4, `rgba(${c},.34)`); sh.addColorStop(.7, `rgba(${c},.34)`); sh.addColorStop(1, `rgba(${c},0)`); g.fillStyle = sh; g.fillRect(0, 0, W, H); // 글이 앉는 자리만 살짝 눌러 읽기 쉽게
+}
+function render() {
+  paint($('#cv'), cur, seed, .75);
+  $('#txt').style.setProperty('--c', ink);
+  $$('.scene').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === cur));
+}
+const $$ = (s) => [...document.querySelectorAll(s)];
+let ink = SCENES[cur].ink;
+$('#scenes').innerHTML = KEYS.map((k) => `<button class="scene" data-k="${k}" aria-pressed="false"><canvas width="128" height="160"></canvas>${SCENES[k].name}</button>`).join('');
+$$('.scene').forEach((b) => { const t = document.createElement('canvas'); paint(t, b.dataset.k, seed, .2); b.querySelector('canvas').getContext('2d').drawImage(t, 0, 0, 128, 160); });
+$('#scenes').onclick = (e) => { const b = e.target.closest('.scene'); if (!b) return; cur = b.dataset.k; ink = SCENES[cur].ink; setInk(ink === '#ffffff' ? 1 : 2); render(); };
+function setInk(n) { $('#b1').setAttribute('aria-pressed', n === 1); $('#b2').setAttribute('aria-pressed', n === 2); ink = n === 1 ? '#ffffff' : '#2a2014'; $('#txt').style.setProperty('--c', ink); }
+$('#b1').onclick = () => setInk(1); $('#b2').onclick = () => setInk(2);
+$('#b3').onclick = (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); const p = $('#plate'), t = $('#txt'); p.style.display = on ? 'block' : 'none'; if (on) { const r = t.getBoundingClientRect(), c = $('#card').getBoundingClientRect(); p.style.height = (r.height + 44) + 'px'; } };
+$('#b4').onclick = () => { seed++; render(); $$('.scene').forEach((b) => { const t = document.createElement('canvas'); paint(t, b.dataset.k, seed, .2); b.querySelector('canvas').getContext('2d').drawImage(t, 0, 0, 128, 160); }); };
+setInk(1); render();
+</script>
+</body>
+</html>
