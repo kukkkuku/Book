@@ -43,6 +43,9 @@ function finish(g, W, H, r, veil, amt = 0.045) {
   const sh = g.createLinearGradient(0, H * 0.22, 0, H * 0.7);
   sh.addColorStop(0, `rgba(${veil},0)`); sh.addColorStop(0.4, `rgba(${veil},.3)`); sh.addColorStop(0.7, `rgba(${veil},.3)`); sh.addColorStop(1, `rgba(${veil},0)`);
   g.fillStyle = sh; g.fillRect(0, 0, W, H);
+  const bt = g.createLinearGradient(0, H * 0.84, 0, H); // 아래 책 이름 줄이 어두운 그림 위에서도 읽히도록
+  bt.addColorStop(0, `rgba(${veil},0)`); bt.addColorStop(0.35, `rgba(${veil},.62)`); bt.addColorStop(1, `rgba(${veil},.72)`);
+  g.fillStyle = bt; g.fillRect(0, H * 0.84, W, H * 0.16);
 }
 const dust = (g, r, W, H, n, color, u) => { for (let i = 0; i < n; i++) { g.fillStyle = color; g.globalAlpha = 0.4 + r() * 0.5; g.beginPath(); g.arc(r() * W, r() * H, (1 + r() * 2.2) * u, 0, 7); g.fill(); } g.globalAlpha = 1; };
 
@@ -119,4 +122,40 @@ export const PAINTS = {
     return { ...LIGHT, ink: '#24352c', sub: 'rgba(36,53,44,.74)' };
   } },
 };
+
+// 처음 만든 시안에서 고른 두 장: 수채 번짐, 종이 오리기
+const AGRAIN = (g, r, W, H, amt = 0.05) => finish(g, W, H, r, '255,245,225', amt);
+PAINTS.wash = { name: '수채 번짐', app: true, draw(g, W, H, r) {
+  const u = W / 810;
+  g.fillStyle = '#f6efe3'; g.fillRect(0, 0, W, H);
+  const cols = [['255,176,150', 0.5], ['168,205,190', 0.5], ['150,190,225', 0.45], ['255,214,140', 0.45], ['205,170,215', 0.4]];
+  for (let i = 0; i < 9; i++) {
+    const [c, al] = cols[i % cols.length], x = r() * W, y = r() * H, R = (170 + r() * 230) * u;
+    g.save(); g.globalCompositeOperation = 'multiply';
+    const gr = g.createRadialGradient(x, y, R * 0.1, x, y, R); gr.addColorStop(0, `rgba(${c},${al})`); gr.addColorStop(0.85, `rgba(${c},${al * 0.75})`); gr.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = gr; blobPath(g, r, x, y, R, R * (0.7 + r() * 0.4), 16, 0.22); g.fill();
+    g.strokeStyle = `rgba(${c},${al * 0.6})`; g.lineWidth = 3 * u; g.stroke(); g.restore();
+  }
+  for (let i = 0; i < 140; i++) { g.fillStyle = `rgba(120,100,80,${0.03 + r() * 0.05})`; g.fillRect(r() * W, r() * H, (1 + r() * 2) * u, (8 + r() * 24) * u); }
+  AGRAIN(g, r, W, H, 0.05);
+  return { ...LIGHT, ink: '#2c3a40', sub: 'rgba(44,58,64,.74)' };
+} };
+PAINTS.papercut = { name: '종이 오리기', app: true, draw(g, W, H, r) {
+  const u = W / 810;
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#f7dcc0'); bg.addColorStop(0.6, '#f0b99a'); bg.addColorStop(1, '#e6937f'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff4dc'; g.beginPath(); g.arc(W * 0.7, H * 0.18, 88 * u, 0, 7); g.fill();
+  const layers = [['#d98772', H * 0.64, 55], ['#b5606a', H * 0.72, 62], ['#7d4764', H * 0.81, 70], ['#472d52', H * 0.9, 58]];
+  layers.forEach(([c, y, amp0], i) => {
+    const amp = amp0 * u;
+    g.save(); g.shadowColor = 'rgba(40,10,30,.35)'; g.shadowBlur = 22 * u; g.shadowOffsetY = -6 * u; g.fillStyle = c;
+    g.beginPath(); g.moveTo(0, H); g.lineTo(0, y);
+    const ph = r() * 6, fr = (160 + i * 40 + r() * 60) * u;
+    for (let x = 0; x <= W; x += 12) g.lineTo(x, y - Math.sin(x / fr + ph) * amp * 0.5 - Math.sin(x / (fr * 0.43) + ph * 2) * amp * 0.2);
+    g.lineTo(W, H); g.closePath(); g.fill(); g.restore();
+  });
+  for (let i = 0; i < 24; i++) { g.fillStyle = 'rgba(255,244,220,.65)'; g.beginPath(); g.arc(r() * W, r() * H * 0.5, (1.5 + r() * 3.5) * u, 0, 7); g.fill(); }
+  AGRAIN(g, r, W, H, 0.06);
+  return { ...LIGHT, ink: '#3b2430', sub: 'rgba(59,36,48,.74)' };
+} };
+for (const k of ['dusk', 'sunroom', 'mist']) PAINTS[k].app = true;
 export const PAINT_IDS = Object.keys(PAINTS);

@@ -842,6 +842,12 @@ await page.click('#cardEditor [data-cf="초록"]');
 await page.click('#cardEditor [data-theme-id="mint"]');
 const shapeKept = await page.locator('#cardEditor .ce-shape[aria-pressed=true]').first().getAttribute('data-theme');
 ok('배경 모양을 고른 뒤 색 조합을 바꿔도 모양은 그대로 둔다', shapeAuto === 'gradient' && shapeKept === 'kraft', shapeAuto + ' → ' + shapeKept);
+await page.click('#cardEditor [data-gf="일러스트"]');
+const illIds = await page.$$eval('#cardEditor .ce-shape', (b) => b.map((x) => x.dataset.theme));
+await page.click('#cardEditor .ce-shape[data-theme="papercut"]');
+await page.waitForTimeout(500);
+const illOk = await page.evaluate(() => { const c = document.querySelector('#cardEditor canvas.ce-prev'); const g = c.getContext('2d'); const d = g.getImageData(c.width * 0.7, c.height * 0.18, 1, 1).data; return { w: c.width, rgb: [...d].slice(0, 3), sel: document.querySelector('#cardEditor .ce-shape[aria-pressed=true]')?.dataset.theme }; });
+ok('일러스트 배경 5종이 목록에 있고, 고르면 편집기에 그려지고 선택 표시가 된다', illIds.join() === 'wash,papercut,dusk,sunroom,mist' && illOk.sel === 'papercut' && illOk.w === 1080 && illOk.rgb[0] > 200, JSON.stringify({ illIds, illOk }));
 await page.click('#cardEditor [data-gf="장식"]');
 await page.click('#cardEditor .ce-shape[data-theme="marker"]');
 await page.click('#cardEditor [data-cf="커스텀"]');
@@ -1151,7 +1157,7 @@ await page.click('#cardEditor .ce-x'); // 고친 내용이 있으면 한 번 더
 await page.click('#cardEditor .ce-x');
 await page.waitForSelector('#sheet .ex-item');
 await page.click('#sheetClose');
-// ── 카드뉴스 배경 20종·단색 16가지: 모두 그려지고 서로 다르다 ──
+// ── 카드뉴스 배경 25종(일러스트 5종 포함)·단색 16가지: 모두 그려지고 서로 다르다 ──
 const bgs = await page.evaluate(async () => {
   const m = await import('./js/cardnews.js'); const t = await import('./js/themes.js');
   const out = [];
@@ -1162,8 +1168,8 @@ const bgs = await page.evaluate(async () => {
   }
   return { out, nThemes: t.THEMES.length, nColors: m.CARD_COLORS.length, ids: new Set(t.THEMES.map((x) => x.id)).size, bgOk: t.THEMES.every((x) => m.CARD_THEMES.some(([b]) => b === x.bg)) };
 });
-ok('카드뉴스 배경 20종이 모두 그려진다', bgs.out.length === 20 && bgs.out.every((o) => o.w === 1080 && o.h === 1350), `${bgs.out.length}종`);
-ok('배경마다 모양이 다르다(견본 픽셀이 겹치지 않는다)', new Set(bgs.out.map((o) => o.sig)).size >= 12, `${new Set(bgs.out.map((o) => o.sig)).size}가지`);
+ok('카드뉴스 배경 25종(일러스트 5종 포함)이 모두 그려진다', bgs.out.length === 25 && bgs.out.every((o) => o.w === 1080 && o.h === 1350), `${bgs.out.length}종`);
+ok('배경마다 모양이 다르다(견본 픽셀이 겹치지 않는다)', new Set(bgs.out.map((o) => o.sig)).size >= 15, `${new Set(bgs.out.map((o) => o.sig)).size}가지`);
 ok('색 테마 35종(중복 없음)과 단색 16가지, 모든 테마의 추천 배경이 실제 배경이다', bgs.nThemes === 35 && bgs.ids === 35 && bgs.nColors === 16 && bgs.bgOk, JSON.stringify({ t: bgs.nThemes, c: bgs.nColors, ok: bgs.bgOk }));
 // ── 닫기는 모든 화면에서 같은 ✕, 같은 자리(오른쪽 위) ──
 const xPos = {};

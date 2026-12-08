@@ -10,7 +10,7 @@ const FAMS = [['초록', ['sprout', 'mint', 'sage', 'olive', 'teal', 'moss', 'fo
 const CUSTOM = '커스텀', CUSTOM_KEY = 'atlas.customColors', CUSTOM_MAX = 12; // 내가 만든 색은 이 기기에 모아 둔다
 const loadCustom = () => { try { const a = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()).slice(0, CUSTOM_MAX) : []; } catch (e) { return []; } };
 const saveCustom = (a) => { try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(a)); } catch (e) { /* 저장이 막혀도 이번 편집에는 쓸 수 있다 */ } };
-const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']]];
+const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']], ['일러스트', ['wash', 'papercut', 'dusk', 'sunroom', 'mist']]];
 const BG_MAX = 1600; // 사진 배경은 긴 변 1600px 로 줄여서 보관한다
 
 const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };

@@ -2,12 +2,14 @@
 import { softBlurCanvas, newCanvas, fitText, drawLines, fontOf, wrapLines, rr, FONT_UI, FONT_HAND } from './draw.js';
 import { rng } from './util.js';
 import { ensureFonts } from './render.js';
+import { PAINTS } from './paint.js';
 
 export const CARD_THEMES = [
   ['solid', '단색'], ['gradient', '그라데이션'], ['paper', '종이'], ['marker', '형광펜'], ['night', '밤·금빛'], ['split', '위아래'],
   ['stripe', '줄무늬'], ['notebook', '줄노트'], ['bokeh', '보케'], ['wave', '물결'], ['frame', '액자'],
   ['aurora', '오로라'], ['tape', '포스트잇'], ['spine', '책등'], ['kraft', '크라프트'], ['chalk', '칠판'],
   ['glow', '빛'], ['grid', '모눈종이'], ['dots', '점무늬'], ['ribbon', '리본'],
+  ...Object.entries(PAINTS).filter(([, p]) => p.app).map(([id, p]) => [id, p.name]), // 일러스트 배경 5종
 ];
 export const CARD_COLORS = [
   '#2d4a5b', '#1f5c46', '#6b2f3a', '#8a5a1f', '#3b3a73', '#a14a6a', '#2f6f73', '#2b2b2b',
@@ -293,7 +295,9 @@ export async function renderCardNews(book, text, opts = {}) {
       ink = '#f4f1e6'; sub = 'rgba(244,241,230,.78)'; accent = 'rgba(255,255,255,.4)'; rule = 'rgba(255,255,255,.35)';
       break;
     }
-    default: g.fillStyle = col; g.fillRect(0, 0, W, H);
+    default:
+      if (PAINTS[o.theme]) ({ ink, sub, accent, rule } = PAINTS[o.theme].draw(g, W, H, rand));
+      else { g.fillStyle = col; g.fillRect(0, 0, W, H); }
   }
 
   // 배경만 필요할 때(표지 등): 어떤 글자색이 어울리는지 함께 돌려준다
