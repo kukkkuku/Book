@@ -476,7 +476,7 @@ function retake() {
   if (S.preview) { try { URL.revokeObjectURL(S.preview.url); } catch (e) { /* 무시 */ } S.preview = null; }
   S.book = null; S.items = []; S.idx = 0;
   headerForBook(); renderStage();
-  const input = { cover: '#inCover', barcode: '#inBarcode', pick: '#inPick' }[S.mode] || '#inCover';
+  const input = { cover: '#inCover', barcode: '#inBarcode', pick: '#inPick1' }[S.mode] || '#inCover'; // 한 장 고르기: 여러 장 선택 화면(‘n장 선택됨 ✓’)을 거치지 않는다
   $(input).click();
 }
 const retakeBtn = () => el('button', { class: 'btn accent block', id: 'retakeBtn', style: 'margin-top:12px', onclick: () => retake(), text: '📷 다시 찍기' });

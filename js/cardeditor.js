@@ -2,7 +2,8 @@
 // 새로 만들 때와 이미 만든 카드를 다시 고칠 때 같은 화면을 쓴다.
 import { renderCardNews, CARD_THEMES, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, fontSpec, flowText, PHOTO_FILTER_LIST } from './cardnews.js';
 import { THEMES } from './themes.js';
-import { fileToCanvas, canvasToBlob } from './util.js';
+import { fileToCanvas, canvasToBlob, rng } from './util.js';
+import { PAINTS } from './paint.js';
 
 const T = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 const NAME = Object.fromEntries(CARD_THEMES);
@@ -10,7 +11,7 @@ const FAMS = [['초록', ['sprout', 'mint', 'sage', 'olive', 'teal', 'moss', 'fo
 const CUSTOM = '커스텀', CUSTOM_KEY = 'atlas.customColors', CUSTOM_MAX = 12; // 내가 만든 색은 이 기기에 모아 둔다
 const loadCustom = () => { try { const a = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()).slice(0, CUSTOM_MAX) : []; } catch (e) { return []; } };
 const saveCustom = (a) => { try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(a)); } catch (e) { /* 저장이 막혀도 이번 편집에는 쓸 수 있다 */ } };
-const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']], ['일러스트', ['wash', 'papercut', 'dusk', 'sunroom', 'mist']]];
+const SHAPE_GROUPS = [['기본', ['solid', 'gradient', 'split', 'aurora', 'glow']], ['종이', ['paper', 'notebook', 'kraft', 'tape', 'grid']], ['무늬', ['stripe', 'wave', 'bokeh', 'spine', 'dots']], ['장식', ['marker', 'frame', 'night', 'chalk', 'ribbon']]];
 const BG_MAX = 1600; // 사진 배경은 긴 변 1600px 로 줄여서 보관한다
 
 const h = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -27,7 +28,7 @@ export function openCardEditor(opts) {
       text: opts.text || '', source: opts.source || '',
       usePhoto: false, img: null, bgBlob: opts.bgBlob || null,
       ph: { ...DEFAULT_PHOTO, ...((opts.style && opts.style.photo) || {}) },
-      tab: 'text', open: false, sub: {}, cfam: '', sgrp: '종이', shapePicked: !!opts.shapePicked || editing, showBook: false,
+      tab: 'text', open: false, sub: {}, cfam: '', sgrp: '종이', shapePicked: !!opts.shapePicked || editing, showBook: false, showIll: false, illust: '',
     };
     st.style.photo = undefined;
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
@@ -290,8 +291,22 @@ export function openCardEditor(opts) {
       d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; d.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); onPick(b.dataset.k); });
       return d;
     }
+    const ILL = ['wash', 'papercut', 'dusk', 'sunroom', 'mist'].map((id) => [id, PAINTS[id].name]);
+    const paintIllust = (key, W, H) => { const c = document.createElement('canvas'); c.width = W; c.height = H; PAINTS[key].draw(c.getContext('2d'), W, H, rng((book.title || 'card') + key)); return c; };
+    const cardSize = () => { const [, W, H] = CARD_RATIOS.find((r) => r[0] === st.style.ratio) || CARD_RATIOS[0]; return [W, H]; };
+    async function useIllust(key) { // 일러스트는 사진 배경처럼 쓴다: 위치·확대·필터·글라스 박스를 그대로 고를 수 있다
+      const c = paintIllust(key, ...cardSize());
+      st.img = c; st.usePhoto = true; st.illust = key; Object.assign(st.ph, { x: 0.5, y: 0.5, zoom: 1, mode: 'orig', dark: 0, filter: '', soft: 0, contrast: 0 }); st.sub.photo = 'pick';
+      try { st.bgBlob = await canvasToBlob(c, 'image/jpeg', 0.92); } catch (e) { st.bgBlob = null; }
+      touch(); setTab('photo'); draw();
+    }
+    async function regenIllust() { // 화면 비율을 바꾸면 새 비율에 맞춰 같은 그림을 다시 그린다
+      if (!(st.usePhoto && st.illust)) return;
+      st.img = paintIllust(st.illust, ...cardSize());
+      try { st.bgBlob = await canvasToBlob(st.img, 'image/jpeg', 0.92); } catch (e) { st.bgBlob = null; }
+    }
     async function useCanvas(canvas) {
-      st.img = canvas; st.usePhoto = true; st.ph.x = 0.5; st.ph.y = 0.5; st.ph.zoom = 1; st.sub.photo = '';
+      st.img = canvas; st.usePhoto = true; st.illust = ''; st.ph.x = 0.5; st.ph.y = 0.5; st.ph.zoom = 1; st.sub.photo = '';
       try { st.bgBlob = await canvasToBlob(canvas, 'image/jpeg', 0.9); } catch (e) { st.bgBlob = null; }
       touch(); st.showBook = false; setTab('photo'); draw();
     }
@@ -310,10 +325,11 @@ export function openCardEditor(opts) {
       const file = h('<input type="file" accept="image/*" hidden id="ceFile">'), cam = h('<input type="file" accept="image/*" capture="environment" hidden id="ceCam">');
       file.addEventListener('change', () => useFile(file.files[0])); cam.addEventListener('change', () => useFile(cam.files[0]));
       const has = st.usePhoto && st.img;
-      const src = h(`<div class="ce-src"><button class="ce-pbtn" type="button" id="ceAlbum"><span>🖼️</span>앨범</button><button class="ce-pbtn" type="button" id="ceCamBtn"><span>📷</span>찍기</button>${bookPhotos.length ? `<button class="ce-pbtn" type="button" id="ceBook" aria-pressed="${st.showBook}"><span>📖</span>이 책 사진</button>` : ''}</div>`);
+      const src = h(`<div class="ce-src"><button class="ce-pbtn" type="button" id="ceAlbum"><span>🖼️</span>앨범</button><button class="ce-pbtn" type="button" id="ceCamBtn"><span>📷</span>찍기</button>${bookPhotos.length ? `<button class="ce-pbtn" type="button" id="ceBook" aria-pressed="${st.showBook}"><span>📖</span>이 책 사진</button>` : ''}<button class="ce-pbtn" type="button" id="ceIll" aria-pressed="${st.showIll}"><span>🎨</span>일러스트</button></div>`);
       src.querySelector('#ceAlbum').onclick = () => file.click();
       src.querySelector('#ceCamBtn').onclick = () => cam.click();
-      const bb = src.querySelector('#ceBook'); if (bb) bb.onclick = () => { st.showBook = !st.showBook; setTab('photo'); };
+      const bb = src.querySelector('#ceBook'); if (bb) bb.onclick = () => { st.showBook = !st.showBook; st.showIll = false; setTab('photo'); };
+      src.querySelector('#ceIll').onclick = () => { st.showIll = !st.showIll; st.showBook = false; setTab('photo'); };
       const pick = h('<div class="ce-ctl"></div>'); pick.append(src);
       if (st.showBook) {
         const strip = h('<div class="ce-scroll ce-bookphotos"></div>');
@@ -321,6 +337,17 @@ export function openCardEditor(opts) {
           const u = URL.createObjectURL(p.thumb || p.blob); urls.push(u);
           const b = h(`<button type="button" class="ce-bp" aria-label="이 책 사진 ${i + 1}"><img alt="" src="${u}"></button>`);
           b.onclick = async () => { try { await useCanvas(await fileToCanvas(p.blob, BG_MAX)); } catch (e) { toast('사진을 열지 못했어요'); } };
+          strip.append(b);
+        });
+        pick.append(strip);
+      }
+      if (st.showIll) {
+        const strip = h('<div class="ce-scroll ce-bookphotos ce-ills"></div>');
+        ILL.forEach(([id, n]) => {
+          const b = h(`<button type="button" class="ce-shape" data-ill="${id}" aria-label="${n}" aria-pressed="${st.illust === id && st.usePhoto}"><canvas width="128" height="160"></canvas></button>`);
+          const t = document.createElement('canvas'); t.width = 270; t.height = 338; const g = t.getContext('2d'); g.scale(0.25, 0.25); PAINTS[id].draw(g, 1080, 1350, rng('thumb' + id));
+          b.querySelector('canvas').getContext('2d').drawImage(t, 0, 0, 128, 160);
+          b.onclick = () => useIllust(id);
           strip.append(b);
         });
         pick.append(strip);
@@ -352,7 +379,7 @@ export function openCardEditor(opts) {
       const fx = h(`<div class="ce-scroll ce-fx" role="group" aria-label="사진 필터">${PHOTO_FILTER_LIST.map(([k, n]) => `<button class="ce-chip" type="button" data-fx="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`);
       fx.addEventListener('click', (e) => { const bt = e.target.closest('[data-fx]'); if (!bt) return; st.ph.filter = bt.dataset.fx; st.ph.gray = false; fx.querySelectorAll('.ce-chip').forEach((x) => x.setAttribute('aria-pressed', x === bt)); touch(); draw(0); });
       const fxBox = h('<div class="ce-ctl"></div>'); fxBox.append(fx, slider('soft', '흐려짐', 0, 1, 0.05, pct), slider('contrast', '대비 강조', 0, 1, 0.05, pct));
-      subs('photo', [['mode', '모양', mode], ['zoom', '확대', zoom], ['fx', '필터', fxBox], ['pick', '사진 바꾸기', pick]], [['ceOff', '사진 빼기', () => { st.usePhoto = false; st.img = null; st.bgBlob = null; st.sub.photo = ''; touch(); setTab('photo'); draw(); closeTray(); }]]); // ‘사진 빼기’는 사진을 정말 치운다
+      subs('photo', [['mode', '모양', mode], ['zoom', '확대', zoom], ['fx', '필터', fxBox], ['pick', '바꾸기', pick]], [['ceOff', '사진 빼기', () => { st.usePhoto = false; st.img = null; st.bgBlob = null; st.illust = ''; st.sub.photo = ''; touch(); setTab('photo'); draw(); closeTray(); }]]); // ‘사진 빼기’는 사진을 정말 치운다
     }
 
     // 글 탭: 문장·출처를 고치고, 복사·발췌 저장, 글꼴·크기·색·정렬
@@ -410,7 +437,7 @@ export function openCardEditor(opts) {
       const s = st.style;
       const label = { '4:5': '4:5 피드', '1:1': '1:1', '9:16': '9:16 스토리' };
       const tiles = h(`<div class="ce-ratios" role="group" aria-label="화면 비율">${CARD_RATIOS.map(([r, w, hh]) => `<button type="button" class="ce-rt" data-ratio="${r}" data-k="${r}" aria-pressed="${r === s.ratio}"><i style="aspect-ratio:${w} / ${hh}"></i><b>${label[r] || r}</b></button>`).join('')}</div>`);
-      tiles.addEventListener('click', (e) => { const b = e.target.closest('[data-ratio]'); if (!b) return; s.ratio = b.dataset.ratio; touch(); tiles.querySelectorAll('.ce-rt').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+      tiles.addEventListener('click', (e) => { const b = e.target.closest('[data-ratio]'); if (!b) return; s.ratio = b.dataset.ratio; touch(); tiles.querySelectorAll('.ce-rt').forEach((x) => x.setAttribute('aria-pressed', x === b)); regenIllust().then(() => draw()); });
       const book1 = h(`<div class="ce-row"><button class="ce-chip" type="button" id="ceBook" aria-pressed="${s.showBook !== false}">책 정보 넣기</button><span class="ce-hint">제목·저자·앱 이름이 카드 아래에 들어가요</span></div>`);
       book1.querySelector('#ceBook').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); s.showBook = on; touch(); draw(); });
       subs('ratio', [], [], '화면비율'); panel.append(tiles, book1);
