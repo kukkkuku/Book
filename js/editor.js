@@ -71,8 +71,32 @@ export function keepLines(text) {
 }
 
 // 큰 글(주된 글)과 작은 글(화자·출처)을 글자 크기로 나눈다: 위나 아래에 붙은 작은 글 1~3줄을 화자·출처로 본다
+// 같은 줄이 조각으로 나뉘어 읽혔으면(쪽 아래의 ‘제목 | 저자’ 줄처럼) 한 줄로 이어 붙인다. 같은 자리를 두 번 읽은 조각은 더 긴 쪽만 남긴다.
+function mergeRows(ls) {
+  const top = (l) => l.y, bot = (l) => (l.yb != null ? l.yb : l.y + l.h * 1.44);
+  const rows = [];
+  for (const l of [...ls].sort((a, c) => top(a) - top(c))) {
+    const r = rows.find((x) => Math.min(bot(x), bot(l)) - Math.max(top(x), top(l)) >= 0.5 * Math.min(bot(x) - top(x), bot(l) - top(l)));
+    if (r) r.parts.push(l); else rows.push({ y: top(l), yb: bot(l), parts: [l] });
+    if (r) { r.y = Math.min(r.y, top(l)); r.yb = Math.max(r.yb, bot(l)); }
+  }
+  return rows.map((r) => {
+    if (r.parts.length === 1) return r.parts[0];
+    const ps = r.parts.sort((a, c) => (a.x0 ?? 0) - (c.x0 ?? 0)), kept = [];
+    for (const p of ps) {
+      const d = kept.find((k) => k.x1 != null && p.x0 != null && Math.min(k.x1, p.x1) - Math.max(k.x0, p.x0) > 0.4 * Math.min(k.x1 - k.x0, p.x1 - p.x0));
+      if (!d) kept.push({ ...p }); else if (p.text.length > d.text.length) Object.assign(d, p);
+    }
+    kept.sort((a, c) => (a.x0 ?? 0) - (c.x0 ?? 0));
+    return { text: kept.map((k) => k.text).join(' ').replace(/\s+/g, ' ').trim(), h: Math.min(...kept.map((k) => k.h)), y: r.y, yb: r.yb, x0: kept[0].x0, x1: kept[kept.length - 1].x1 };
+  });
+}
+
+// 큰 글(주된 글)과 작은 글(화자·출처)을 글자 크기로 나눈다: 위나 아래에 붙은 작은 글 1~3줄을 화자·출처로 본다
 export function splitSource(lines) {
-  const ls = (lines || []).filter((l) => l && l.text && l.h > 0);
+  let ls = (lines || []).filter((l) => l && l.text && l.h > 0);
+  if (ls.length >= 3) ls = ls.filter((l) => !/^[\d\s.,·-]{1,5}$/.test(l.text)); // 쪽 번호(숫자만 있는 짧은 줄)는 글이 아니라 버린다 (줄을 잇기 전에 빼야 아래 제목 줄에 붙지 않는다)
+  if (ls.length >= 2 && ls.every((l) => l.y != null)) ls = mergeRows(ls);
   if (ls.length < 3) return { main: ls, source: [] };
   const hs = ls.map((l) => l.h).sort((a, b) => a - b);
   const big = hs[Math.floor(hs.length * 0.75)];
@@ -84,11 +108,16 @@ export function splitSource(lines) {
   const lead = [], trail = [];
   while (a < b - 1 && isSmall(ls[a]) && lead.length < 3) lead.push(ls[a++]);
   while (b - 1 > a && isSmall(ls[b - 1]) && trail.length < 3) trail.unshift(ls[--b]);
+  // 글이 앉은 덩어리에서 멀리 떨어진 맨 아래(또는 맨 위) 한 줄이 조금이라도 작으면 쪽 아래·위의 제목·저자 줄로 본다 (글자 크기 차이가 크지 않아도)
+  const gapOK = (arr, i, j) => { const rest = arr.filter((_, k) => k !== i); if (rest.length < 2) return false; const pitch = Math.max(1, ...rest.slice(1).map((l, k) => l.y - rest[k].y).filter((v) => v > 0).sort((x, y) => x - y).slice(0, 1)); return Math.abs(arr[i].y - arr[j].y) > pitch * 3.5; };
+  const avgH = (arr) => arr.reduce((s2, l) => s2 + l.h, 0) / Math.max(1, arr.length);
+  if (!trail.length && b - a >= 3 && ls.every((l) => l.y != null) && gapOK(ls, b - 1, b - 2) && ls[b - 1].h < avgH(ls.slice(a, b - 1)) * 0.85 && !latinText) trail.unshift(ls[--b]);
+  if (!lead.length && b - a >= 3 && ls.every((l) => l.y != null) && gapOK(ls, a, a + 1) && ls[a].h < avgH(ls.slice(a + 1, b)) * 0.85 && !latinText) lead.push(ls[a++]);
   const main = ls.slice(a, b);
-  const avg = (arr) => arr.reduce((s, l) => s + l.h, 0) / Math.max(1, arr.length);
+  const avg = (arr) => arr.reduce((s2, l) => s2 + l.h, 0) / Math.max(1, arr.length);
   const source = [...lead, ...trail];
   // 작은 글 전체의 평균이 주된 글보다 충분히 작을 때만 인정 (본문처럼 줄 크기가 비슷하면 나누지 않는다)
-  if (!source.length || avg(main) < avg(source) * 1.25) return { main: ls, source: [] };
+  if (!source.length || avg(main) < avg(source) * 1.1) return { main: ls, source: [] };
   // 위·아래에 모두 있으면 둘 중 더 작은(= 출처에 가까운) 쪽만 화자·출처로 본다
   if (lead.length && trail.length) {
     const keepLead = avg(lead) <= avg(trail);

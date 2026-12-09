@@ -698,6 +698,31 @@ const rnd = await page.evaluate(async () => {
 });
 ok('정렬: 왼쪽·가운데·오른쪽으로 글이 놓이고 글자색이 칠해진다', rnd.redSome && rnd.l[0] < rnd.c[0] && rnd.c[0] < rnd.r[0] && Math.abs((rnd.c[0] + rnd.c[1]) / 2 - rnd.W / 2) < 80 && rnd.r[1] > rnd.W - 130, JSON.stringify(rnd));
 ok('글씨 크기: 100%보다 60%가 글자 면적이 작다', rnd.smallRed < rnd.bigRed * 0.8, JSON.stringify([rnd.bigRed, rnd.smallRed]));
+// 쪽 아래의 ‘제목 | 저자’ 줄·쪽 번호는 본문이 아니라 화자·출처로 가고, 줄 앞에 떨어진 한 글자(그림자)는 지운다
+{
+  const sp = await page.evaluate(async () => {
+    const e = await import('./js/editor.js'), o = await import('./js/ocr.js');
+    const L = (text, h, y, x0, x1) => ({ text, h, y, yb: y + h * 1.44, x0, x1 });
+    const frag = e.splitSource([L('아름다움의 반대는', 60, 290, 344, 810), L('추함이 아니라 무심함이다.', 63, 384, 230, 859), L('한 이유 슈테판 자그마이스터', 50, 1370, 600, 1108), L('아름다움이 중요', 26, 1372, 118, 560)]);
+    const iso = e.splitSource([L('아름다움의 반대는', 91, 423, 247, 577), L('추함이 아니라 무심함이다.', 95, 564, 118, 700), L('중요한 이유 슈테판 자그마이스터', 62, 2005, 118, 900)]);
+    const pg = e.splitSource([L('아름다움의 반대는', 91, 423, 247, 577), L('추함이 아니라 무심함이다.', 95, 564, 118, 700), L('127', 30, 1990, 1000, 1060), L('중요한 이유 슈테판 자그마이스터', 40, 2005, 118, 900)]);
+    const body = e.splitSource([L('첫 번째 줄의 글입니다', 60, 100, 50, 700), L('두 번째 줄의 글입니다', 61, 190, 50, 700), L('세 번째 줄의 글입니다', 59, 280, 50, 700), L('네 번째 줄은 짧다', 58, 370, 50, 500)]);
+    const W = (t, x0, x1) => ({ text: t, conf: 90, x0, x1 });
+    const stray = o.pruneEdges({ text: '래 아름다움의 반대는', conf: 90, words: [W('래', 20, 60), W('아름다움의', 300, 520), W('반대는', 540, 700)] });
+    const keep = o.pruneEdges({ text: '그 사람은 말했다', conf: 90, words: [W('그', 100, 140), W('사람은', 160, 300), W('말했다', 320, 460)] });
+    return { fragMain: frag.main.map((l) => l.text), fragSrc: frag.source.map((l) => l.text), isoSrc: iso.source.map((l) => l.text), isoMain: iso.main.length, pgMain: pg.main.length, pgSrc: pg.source.map((l) => l.text), bodyMain: body.main.length, bodySrc: body.source.length, stray: stray.text, keep: keep.text };
+  });
+  ok('쪽 아래 ‘제목 | 저자’ 줄이 조각나 읽혀도 한 줄로 이어 화자·출처로 가고, 본문엔 남지 않는다', sp.fragMain.length === 2 && sp.fragSrc.length === 1 && /아름다움이 중요/.test(sp.fragSrc[0]) && /슈테판/.test(sp.fragSrc[0]), JSON.stringify(sp));
+  ok('본문과 멀리 떨어진 아래쪽 한 줄은 글자가 조금만 작아도 화자·출처로 가고, 쪽 번호는 버려진다', sp.isoMain === 2 && sp.isoSrc.length === 1 && sp.pgMain === 2 && sp.pgSrc.length === 1 && !/127/.test(sp.pgSrc.join('')), JSON.stringify(sp));
+  ok('보통 본문(줄 크기가 같은 네 줄)은 나누지 않고, 줄 맨 앞에 멀리 떨어진 한 글자만 지운다(정상적인 한 글자 낱말은 둔다)', sp.bodyMain === 4 && sp.bodySrc === 0 && sp.stray === '아름다움의 반대는' && sp.keep === '그 사람은 말했다', JSON.stringify(sp));
+  const bf = await page.evaluate(async () => {
+    const m = await import('./js/ocr.js'), u = await import('./js/util.js'), e = await import('./js/editor.js');
+    const blob = await (await fetch('./tests/fixtures/beautyFooter.jpg')).blob();
+    const r = await m.readTextBlockQ(await u.fileToCanvas(blob, 2200)); const x = e.splitSource(r.lines);
+    return { main: x.main.map((l) => l.text), src: x.source.map((l) => l.text) };
+  });
+  ok('쪽 아래에 제목·저자가 있는 사진: 글귀 두 줄만 본문이고, 제목·저자는 출처로 나뉜다', bf.main.length === 2 && /아름다움/.test(bf.main[0]) && /무심함/.test(bf.main[1]) && bf.src.length === 1 && /슈테판/.test(bf.src[0]), JSON.stringify(bf));
+}
 // 기울어진 글귀 사진(종이 가장자리 그늘·굽은 책장): 짧은 낱말과 줄 끝 꾸밈이 빠지지 않아야 한다
 const tq = await page.evaluate(async () => {
   const m = await import('./js/ocr.js'), u = await import('./js/util.js');

@@ -246,10 +246,14 @@ function normLine(ln) {
 }
 
 // 줄 양끝에 붙은 엉뚱한 한두 글자(쪽 번호·무늬를 글자로 읽은 것)를 떼어 낸다
-function pruneEdges(l) {
+export function pruneEdges(l) {
   const ws = (l.words || []).slice();
   // 줄 끝의 짧은 낱말도 한글이면 진짜 낱말('처럼', '달을')일 가능성이 커서 믿음이 아주 낮을 때만 뗀다
   const weak = (w) => /[가-힣]/.test(w.text) ? (w.conf < 30 && w.text.length <= 1) : (w.text.length <= 2 && w.conf < 85) || w.text.length === 1;
+  // 낱말 하나 떨어져 있는 한 글자가 다음 낱말과 글자 몇 개만큼 멀면, 그림자·무늬를 글자로 읽은 것이다 (예: 줄 맨 앞의 '래')
+  const apart = (a, b) => a.x1 != null && b.x0 != null && /^[가-힣]$/.test(a.text) && (b.x0 - a.x1) > Math.max(30, (a.x1 - a.x0) * 1.7);
+  while (ws.length >= 3 && apart(ws[0], ws[1])) ws.shift();
+  while (ws.length >= 3 && apart(ws[ws.length - 1], ws[ws.length - 2]) && false) ws.pop(); // 줄 끝은 낱말 사이가 넓을 수 있어 건드리지 않는다
   while (ws.length >= 2 && weak(ws[0])) ws.shift();
   while (ws.length >= 2 && weak(ws[ws.length - 1])) ws.pop();
   if (!ws.length) return l;
@@ -443,7 +447,7 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
     if (b === lineBest && geoCol && geoCol.lines.length) b = { ...lineBest, lines: mergeByLine(lineBest.lines, geoCol.lines) };
   }
   // 줄별 글자 크기·위치도 함께 돌려준다 (큰 글과 작은 글(화자·출처)을 나누는 데 쓴다)
-  const info = b.lines.map((l) => ({ text: tidyText(l.text, true), h: l.h, y: l.y0, x0: l.x0, x1: l.x1 })).filter((l) => l.text).sort((a, c) => a.y - c.y);
+  const info = b.lines.map((l) => ({ text: tidyText(l.text, true), h: l.h, y: l.y0, yb: l.yb, x0: l.x0, x1: l.x1, conf: l.conf })).filter((l) => l.text).sort((a, c) => a.y - c.y);
   return { text: b.lines.map((l) => tidyText(l.text, true)).filter(Boolean).join('\n'), lines: info, q: b.q, tries: results.map((r) => ({ label: r.label, q: Math.round(r.q) })), low: b.q < 25 };
 }
 
