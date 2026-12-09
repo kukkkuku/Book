@@ -1289,6 +1289,35 @@ await bctx.unroute('**/js/version.js'); await bctx.unroute('**/version.json*');
 
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');
+// ── 손가락 동작: 모으고 벌리기로 확대·축소, 사진 배경이 있으면 사진을, 없으면 카드를 크게 본다 ──
+{
+  const gz = await page.evaluate(async () => {
+    const m = await import('./js/cardeditor.js'); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    m.openCardEditor({ book: { title: '동작 시험', authors: ['저자'] }, text: '손가락으로 확대하는 시험 문장입니다.\n두 줄로 써 봅니다.', source: '시험' });
+    await wait(1200);
+    const root = document.querySelector('#cardEditor'), prev = root.querySelector('canvas.ce-prev');
+    const r0 = prev.getBoundingClientRect(), cx = r0.x + r0.width / 2, cy = r0.y + r0.height / 2;
+    const ev = (t, id, x, y) => prev.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }));
+    const pinchTo = async (d0, d1, shift = 0) => { ev('pointerdown', 1, cx - d0 / 2, cy); ev('pointerdown', 2, cx + d0 / 2, cy); for (let i = 1; i <= 5; i++) { const d = d0 + (d1 - d0) * i / 5; ev('pointermove', 1, cx - d / 2 + shift * i / 5, cy); ev('pointermove', 2, cx + d / 2 + shift * i / 5, cy); await wait(20); } ev('pointerup', 1, cx, cy); ev('pointerup', 2, cx, cy); await wait(60); };
+    const out = {};
+    // 사진 없이: 벌리면 카드가 커지고(보기만), 모으면 원래 크기로 돌아온다
+    await pinchTo(80, 200); out.viewOut = prev.style.transform; out.zoomedCls = prev.classList.contains('zoomed');
+    prev.dispatchEvent(new MouseEvent('click', { clientX: cx, clientY: cy, bubbles: true })); await wait(300); out.noEdit = !root.classList.contains('inl'); // 확대 직후의 손가락 뗌은 글 고치기를 열지 않는다
+    await pinchTo(200, 60); out.viewIn = prev.style.transform;
+    // 사진 배경이 있을 때: 벌리면 사진이 확대되고, 두 손가락으로 끌면 사진이 움직인다
+    const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 2400, 0); gr.addColorStop(0, '#d33'); gr.addColorStop(1, '#33d'); g.fillStyle = gr; g.fillRect(0, 0, 2400, 1800);
+    const st = window.__cardEditor.st; st.img = c; st.usePhoto = true; st.ph.zoom = 1; st.ph.x = 0.5; st.ph.y = 0.5; window.__cardEditor.draw(); await wait(500);
+    await pinchTo(80, 160); out.ph2 = +st.ph.zoom.toFixed(2);
+    const x0 = st.ph.x; await pinchTo(120, 120, -60); out.panMoved = st.ph.x > x0 + 0.01; out.phKeep = +st.ph.zoom.toFixed(2);
+    await pinchTo(60, 400); out.phMax = +st.ph.zoom.toFixed(2);
+    await pinchTo(400, 20); out.phMin = +st.ph.zoom.toFixed(2);
+    out.viewPhoto = prev.style.transform;
+    root.querySelector('.ce-x').click(); await wait(300); const x = root.querySelector('.ce-x'); if (x) x.click(); await wait(300);
+    return out;
+  });
+  ok('손가락 동작(사진 없음): 두 손가락을 벌리면 카드를 크게 보고, 그 뒤 손을 떼어도 글 고치기가 열리지 않으며, 모으면 원래 크기로 돌아온다', /scale\(/.test(gz.viewOut) && gz.zoomedCls && gz.noEdit && gz.viewIn === '', JSON.stringify(gz));
+  ok('손가락 동작(사진 배경): 벌리면 사진이 확대되고(최대 3배·최소 1배), 두 손가락으로 끌면 사진 위치가 움직인다', gz.ph2 > 1.5 && gz.panMoved && gz.phKeep >= gz.ph2 - 0.01 && gz.phMax === 3 && gz.phMin === 1 && gz.viewPhoto === '', JSON.stringify(gz));
+}
 // ── 글 고치기: 키보드가 올라와도 카드를 밀지 않고 남는 자리에 통째로 맞춘다 (아이폰 키보드는 가짜 visualViewport 로 흉내) ──
 {
   const kb = await page.evaluate(async () => {

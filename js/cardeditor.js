@@ -34,7 +34,7 @@ export function openCardEditor(opts) {
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
     const urls = [];
     let seq = 0, timer = 0, shapeSeq = 0, dirty = false, closed = false, saving = false, truncated = false;
-    let inline = null, lastBox = null, inlineEndedAt = 0, autoOpened = false;
+    let inline = null, lastBox = null, inlineEndedAt = 0, autoOpened = false, viewW = 0;
     const inlineRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => placeInlineSoon()) : null; // 조작판이 접히며 카드 크기가 바뀔 때마다 입력칸 자리를 다시 잡는다
     const placeInlineSoon = () => requestAnimationFrame(() => placeInline()); // 미리보기에서 글 직접 고치기
 
@@ -84,6 +84,7 @@ export function openCardEditor(opts) {
         prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0);
         prev.style.aspectRatio = `${c.width} / ${c.height}`;
         prev.classList.toggle('photo', st.usePhoto && !!st.img);
+        if (view.s > 1 && (hasPh() || prev.offsetWidth !== viewW)) resetView(); viewW = prev.offsetWidth;
         truncated = !!c.__truncated;
         note.hidden = !(truncated || c.__size < 46);
         note.textContent = truncated ? '문장이 길어서 잘렸어요. 문장을 줄이거나 두 장으로 나눠 보세요.' : '글씨가 작아졌어요. 짧게 줄이면 더 보기 좋아요.';
@@ -91,28 +92,83 @@ export function openCardEditor(opts) {
     }
     const touch = () => { dirty = true; };
 
-    // 사진을 손가락으로 끌어 위치 옮기기
-    let drag = null;
+    // ── 손가락 동작: 한 손가락 끌기 = 사진 위치 옮기기 / 두 손가락 모으고 벌리기 = 확대·축소(+두 손가락으로 끌어 이동) ──
+    // 사진 배경이 있으면 사진을 확대·이동하고(저장되는 값), 없으면 카드를 크게 보며 살펴본다(보기만, 저장되지 않음).
+    const ptrs = new Map(); // 지금 화면에 닿아 있는 손가락
+    let drag = null, pinch = null, tapOk = false;
     let tap = null; // 가볍게 누르면 글을 그 자리에서 고친다 (끌면 사진 위치 옮기기)
-    prev.addEventListener('pointerdown', (e) => { tap = { x: e.clientX, y: e.clientY, t: Date.now() }; if (!(st.usePhoto && st.img)) return; drag = { x: e.clientX, y: e.clientY, px: st.ph.x, py: st.ph.y }; prev.setPointerCapture(e.pointerId); });
-    prev.addEventListener('pointermove', (e) => {
-      if (!drag) return;
+    const view = { s: 1, x: 0, y: 0 }; // 사진 없이 크게 볼 때의 확대 배율과 이동
+    const hasPh = () => st.usePhoto && !!st.img;
+    const applyView = () => {
+      const w = prev.offsetWidth, hh = prev.offsetHeight, mx = (view.s - 1) * w / 2, my = (view.s - 1) * hh / 2;
+      view.x = Math.max(-mx, Math.min(mx, view.x)); view.y = Math.max(-my, Math.min(my, view.y));
+      prev.style.transform = view.s > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.s})` : '';
+      prev.classList.toggle('zoomed', view.s > 1);
+    };
+    const resetView = () => { view.s = 1; view.x = 0; view.y = 0; applyView(); };
+    const movePhoto = (base, dx, dy) => { // base: 시작할 때의 사진 위치, dx·dy: 손가락이 움직인 거리(화면 픽셀)
       const [, W, H] = CARD_RATIOS.find((r) => r[0] === st.style.ratio) || CARD_RATIOS[0];
-      const r = prev.getBoundingClientRect(), sc = W / r.width;
-      const iw = st.img.width, ih = st.img.height, k = Math.max(W / iw, H / ih) * Math.max(1, st.ph.zoom);
+      const sc = W / prev.offsetWidth, iw = st.img.width, ih = st.img.height, k = Math.max(W / iw, H / ih) * Math.max(1, st.ph.zoom);
       const ox = iw * k - W, oy = ih * k - H;
-      if (ox > 1) st.ph.x = Math.max(0, Math.min(1, drag.px - (e.clientX - drag.x) * sc / ox));
-      if (oy > 1) st.ph.y = Math.max(0, Math.min(1, drag.py - (e.clientY - drag.y) * sc / oy));
-      touch(); draw(0);
+      if (ox > 1) st.ph.x = Math.max(0, Math.min(1, base.px - dx * sc / ox));
+      if (oy > 1) st.ph.y = Math.max(0, Math.min(1, base.py - dy * sc / oy));
+    };
+    const two = () => { const [a, b] = [...ptrs.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+    prev.addEventListener('pointerdown', (e) => {
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { prev.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+      if (ptrs.size === 2) { // 두 번째 손가락이 닿으면 모으고 벌리기 시작
+        const t = two(); tap = null; drag = null; tapOk = false;
+        pinch = { d0: t.d, mx0: t.mx, my0: t.my, zoom0: st.ph.zoom, px0: st.ph.x, py0: st.ph.y, s0: view.s, vx0: view.x, vy0: view.y, photo: hasPh() };
+        return;
+      }
+      if (ptrs.size > 2) return;
+      tap = { x: e.clientX, y: e.clientY, t: Date.now() };
+      if (hasPh()) drag = { x: e.clientX, y: e.clientY, px: st.ph.x, py: st.ph.y };
     });
-    let tapOk = false; // 가볍게 눌렀는지는 손을 뗄 때 정하고, 글 입력칸은 이어서 오는 click 안에서 연다 (아이폰은 누른 동작 안에서 바로 포커스를 줘야 키보드가 뜬다)
-    prev.addEventListener('pointerup', (e) => {
+    prev.addEventListener('pointermove', (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && ptrs.size >= 2) {
+        const t = two(), ratio = t.d / pinch.d0;
+        if (pinch.photo) {
+          st.ph.zoom = Math.max(1, Math.min(3, pinch.zoom0 * ratio));
+          movePhoto({ px: pinch.px0, py: pinch.py0 }, t.mx - pinch.mx0, t.my - pinch.my0);
+          touch(); draw(0);
+        } else {
+          view.s = Math.max(1, Math.min(4, pinch.s0 * ratio));
+          if (view.s < 1.04) view.s = 1;
+          view.x = pinch.vx0 + (t.mx - pinch.mx0); view.y = pinch.vy0 + (t.my - pinch.my0);
+          applyView();
+        }
+        return;
+      }
+      if (view.s > 1 && ptrs.size === 1 && tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) { // 크게 본 상태에서는 한 손가락으로 끌어 옮긴다
+        if (!view.drag) view.drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+        view.x = view.drag.vx + (e.clientX - view.drag.x); view.y = view.drag.vy + (e.clientY - view.drag.y); applyView(); return;
+      }
+      if (!drag) return;
+      movePhoto(drag, e.clientX - drag.x, e.clientY - drag.y); touch(); draw(0);
+    });
+    const endPtr = (e, cancel) => {
+      const was = ptrs.has(e.pointerId); ptrs.delete(e.pointerId);
+      view.drag = null;
+      if (pinch && ptrs.size < 2) { // 모으고 벌리기가 끝났다: 남은 손가락이 있으면 거기서 이어서 끌 수 있게 기준을 새로 잡는다
+        const photo = pinch.photo; pinch = null; tap = null; tapOk = false;
+        if (photo && ptrs.size === 1) { const [r] = [...ptrs.values()]; drag = { x: r.x, y: r.y, px: st.ph.x, py: st.ph.y }; } else drag = null;
+        if (photo && st.open && st.tab === 'photo') setTab('photo'); // 조작판의 확대 막대 값도 맞춘다
+        return;
+      }
+      if (cancel || !was) { drag = null; return; }
       drag = null;
-      tapOk = !!tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && Date.now() - tap.t < 600;
+      tapOk = !!tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && Date.now() - tap.t < 600 && view.s === 1;
       tap = null;
-    });
+    };
+    // 가볍게 눌렀는지는 손을 뗄 때 정하고, 글 입력칸은 이어서 오는 click 안에서 연다 (아이폰은 누른 동작 안에서 바로 포커스를 줘야 키보드가 뜬다)
+    prev.addEventListener('pointerup', (e) => endPtr(e, false));
+    prev.addEventListener('pointercancel', (e) => endPtr(e, true));
     prev.addEventListener('click', (e) => { if (tapOk) { tapOk = false; startInline({ x: e.clientX, y: e.clientY }); } }); // 누른 자리에 있는 글(본문·출처)부터 고친다
-    prev.addEventListener('pointercancel', () => { drag = null; });
+    prev.addEventListener('dblclick', (e) => { e.preventDefault(); if (view.s > 1) resetView(); }); // 크게 본 상태에서 두 번 누르면 원래 크기로
 
     // ── 미리보기에서 바로 글 고치기: 카드 위에 글 자리 그대로 입력칸을 겹쳐 보여 준다 ──
     const stage = root.querySelector('.ce-stage');
@@ -130,6 +186,7 @@ export function openCardEditor(opts) {
     function startInline(at) {
       if (inline || !lastBox || closed || saving || Date.now() - inlineEndedAt < 500) return;
       closeTray(); // 글을 고칠 때는 조작판을 접어 카드가 화면을 채운다
+      resetView(); // 크게 보던 중이면 원래 크기로 (글 칸이 카드와 어긋나지 않게)
       const box = h('<div class="ce-inline"></div>');
       const ta = h('<textarea rows="1" aria-label="카드 글 고치기" placeholder="글을 입력하세요" spellcheck="false"></textarea>'); ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
       let edited = false;
@@ -372,7 +429,7 @@ export function openCardEditor(opts) {
         r.append(a, seg([['light', '밝게'], ['dark', '어둡게']], st.ph.glassTone, (k) => { st.ph.glassTone = k; touch(); draw(); }));
         ctl.append(r, slider('blur', '흐림', 0, 30, 1), slider('op', '유리 농도', 0, 0.7, 0.02, pct));
       }
-      const zoom = h('<div class="ce-ctl"></div>'); zoom.append(slider('zoom', '사진 확대', 1, 2.2, 0.05, (v) => Math.round(v * 100) + '%'));
+      const zoom = h('<div class="ce-ctl"></div>'); zoom.append(slider('zoom', '사진 확대', 1, 3, 0.05, (v) => Math.round(v * 100) + '%'));
       // 사진 보정: 필터 · 흐려짐 · 대비 강조
       const cur = st.ph.filter || (st.ph.gray ? 'gray' : '');
       const fx = h(`<div class="ce-scroll ce-fx" role="group" aria-label="사진 필터">${PHOTO_FILTER_LIST.map(([k, n]) => `<button class="ce-chip" type="button" data-fx="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`);
