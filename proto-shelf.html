@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>책장 모아보기 시안</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+/* 시안 전용 스타일 (색은 앱과 같은 변수 사용) */
+body { display: flex; flex-direction: column; }
+.scr { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); padding: var(--sat) 0 0; }
+.top { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px 4px; }
+.top h1 { flex: 1; margin: 0; font-size: 22px; letter-spacing: -.02em; }
+.seg { display: flex; background: #ebe7dc; border-radius: 999px; padding: 3px; }
+.seg button { border: 0; background: none; font-size: 13.5px; font-weight: 800; color: var(--ink2); padding: 6px 13px; border-radius: 999px; }
+.seg button[aria-pressed=true] { background: var(--forest); color: #fff; }
+.chips { flex: none; display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 6px 14px 10px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chips button { flex: none; border: 1px solid var(--line); background: var(--paper); font-size: 13.5px; font-weight: 700; color: var(--ink2); padding: 6px 12px; border-radius: 999px; }
+.chips button em { font-style: normal; font-size: 11.5px; margin-left: 3px; opacity: .7; }
+.chips button[aria-pressed=true] { background: var(--forest); border-color: var(--forest); color: #fff; }
+
+/* 책장: 책등을 가로로 세워 둔다. 한 줄이 차면 다음 칸으로 넘어가고, 칸마다 선반 선이 깔린다 */
+.wall { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 14px 120px; }
+.shelf { --row: 268px; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start; row-gap: 0; column-gap: 0;
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--row) - 2px), #d9d4c6 calc(var(--row) - 2px), #d9d4c6 var(--row)); }
+.spine { position: relative; flex: none; height: calc(var(--row) - 52px); margin-bottom: 2px; margin-top: 50px; width: var(--w, 50px); border: 0; padding: 0; background: #fffdf8; color: var(--ink);
+  border: 1px solid #d3cebf; border-bottom: 0; border-radius: 3px 3px 0 0; overflow: hidden; text-align: center; transition: transform .28s cubic-bezier(.3,1.3,.5,1); -webkit-tap-highlight-color: transparent; }
+.spine.mark { transform: translateY(-20px); }
+.spine:active { filter: brightness(.97); }
+/* 읽은 만큼 아래에서 차오른다 */
+.spine .fill { position: absolute; left: 0; right: 0; bottom: 0; height: var(--p, 0%); background: var(--c); transition: height .5s ease; }
+.spine .fill::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: rgba(0,0,0,.10); }
+.spine[data-p="0"] .fill::before, .spine[data-p="100"] .fill::before { display: none; }
+.spine .ttl { position: relative; writing-mode: vertical-rl; text-orientation: upright; font-size: 15px; font-weight: 600; letter-spacing: .12em; line-height: 1; padding-top: 34px; height: 100%; display: block; margin: 0 auto; max-height: 100%; overflow: hidden; }
+.spine .au { position: absolute; left: 0; right: 0; bottom: 8px; font-size: 10px; color: var(--ink2); writing-mode: vertical-rl; margin: 0 auto; width: 1em; letter-spacing: .05em; max-height: 60px; overflow: hidden; display: none; }
+.spine .done { position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%); font-size: 11px; font-weight: 800; color: rgba(0,0,0,.45); }
+/* 북마크: 내가 표시한 책만 위에 리본이 달린다 */
+.spine .rib { position: absolute; top: 0; left: 50%; width: 16px; height: 30px; margin-left: -8px; background: #e3c9a4; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%); opacity: 0; transform: translateY(-8px); transition: opacity .2s, transform .28s; }
+.spine.mark .rib { opacity: 1; transform: none; }
+.spine.mark { border-top: 1px solid #c8bfa8; }
+.empty { padding: 60px 0; text-align: center; color: var(--ink2); font-size: 14px; }
+
+/* 아래에서 올라오는 상세 */
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--paper); border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(30,43,52,.18); padding: 14px 18px calc(18px + var(--sab)); transform: translateY(105%); transition: transform .3s cubic-bezier(.2,.9,.3,1); }
+.sheet.on { transform: none; }
+.sheet .grab { width: 38px; height: 4px; border-radius: 4px; background: #d6d1c3; margin: 0 auto 12px; }
+.sheet h2 { margin: 0; font-size: 18px; }
+.sheet .by { margin: 2px 0 14px; color: var(--ink2); font-size: 13px; }
+.sheet .row { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+.sheet .row b { font-size: 13px; color: var(--ink2); min-width: 44px; }
+.sheet .pct { min-width: 44px; text-align: right; font-weight: 800; font-size: 15px; }
+.sheet input[type=range] { flex: 1; accent-color: var(--forest); }
+.quick { display: flex; gap: 6px; margin: 6px 0 12px; }
+.quick button, .acts button { flex: 1; border: 0; background: #ebe7dc; border-radius: 12px; height: 42px; font-size: 14px; font-weight: 800; color: var(--ink); }
+.acts { display: flex; gap: 8px; margin-top: 6px; }
+.acts .on { background: #e3c9a4; }
+.acts .open { background: var(--forest); color: #fff; }
+.scrim { position: fixed; inset: 0; z-index: 9; background: rgba(20,25,30,.28); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.note { position: fixed; left: 12px; right: 12px; bottom: calc(10px + var(--sab)); z-index: 5; background: rgba(30,43,52,.88); color: #fff; font-size: 12.5px; line-height: 1.5; border-radius: 12px; padding: 9px 12px; }
+.note.hide { display: none; }
+</style>
+</head>
+<body>
+<div class="scr">
+  <div class="top">
+    <h1>내 서재</h1>
+    <div class="seg" role="group" aria-label="보기 방식"><button aria-pressed="false" disabled>목록</button><button aria-pressed="true">책장</button></div>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="wall" id="wall"><div class="shelf" id="shelf"></div></div>
+  <div class="note" id="note">시안입니다. 책등을 눌러 보세요: 읽은 만큼 아래에서 차오르고, 북마크를 켠 책은 위로 올라와 리본이 달려요. (이 화면의 값은 이 기기에만 임시로 저장돼요)</div>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true">
+  <div class="grab"></div>
+  <h2 id="sTitle"></h2><p class="by" id="sBy"></p>
+  <div class="row"><b>읽은 정도</b><input type="range" id="sRange" min="0" max="100" step="5" aria-label="읽은 정도"><span class="pct" id="sPct"></span></div>
+  <div class="quick"><button data-q="0">읽기 전</button><button data-q="50">읽는 중</button><button data-q="100">다 읽음</button></div>
+  <div class="acts"><button id="sMark">🔖 북마크</button><button class="open" id="sOpen">책 열기</button></div>
+</div>
+<script>
+const COLORS = ['#d7e3ea', '#e6dccb', '#dbe6d6', '#ecd6d6', '#e3dcef', '#f0e6bf', '#d3e6e3', '#ecdcc8'];
+const SAMPLE = [
+  ['걸리버 여행기', '조너선 스위프트', 100, 1], ['어린 왕자', '생텍쥐페리', 100, 0], ['이방인', '알베르 카뮈', 60, 1], ['데미안', '헤르만 헤세', 35, 0],
+  ['사피엔스', '유발 하라리', 80, 0], ['채식주의자', '한강', 100, 0], ['작별하지 않는다', '한강', 20, 1], ['토지', '박경리', 5, 0],
+  ['총, 균, 쇠', '재러드 다이아몬드', 0, 0], ['오만과 편견', '제인 오스틴', 45, 0], ['변신', '프란츠 카프카', 100, 0], ['82년생 김지영', '조남주', 0, 0],
+  ['달러구트 꿈 백화점', '이미예', 70, 0], ['노인과 바다', '어니스트 헤밍웨이', 15, 0], ['죄와 벌', '도스토옙스키', 55, 1], ['나의 라임 오렌지나무', 'J. M. 바스콘셀로스', 0, 0],
+  ['호밀밭의 파수꾼', 'J. D. 샐린저', 90, 0], ['그리스인 조르바', '니코스 카잔차키스', 30, 0], ['숨결이 바람 될 때', '폴 칼라니티', 100, 0], ['미움받을 용기', '기시미 이치로', 0, 0],
+];
+let books;
+try { books = JSON.parse(localStorage.getItem('protoShelf') || 'null'); } catch (e) { books = null; }
+if (!books) books = SAMPLE.map(([t, a, p, m], i) => ({ id: i, t, a, p, m: !!m, c: COLORS[i % COLORS.length] }));
+const save = () => { try { localStorage.setItem('protoShelf', JSON.stringify(books)); } catch (e) { /* 무시 */ } };
+let filter = 'all', cur = null;
+const $ = (s) => document.querySelector(s);
+const F = { all: ['전체', () => true], mark: ['🔖 북마크', (b) => b.m], ing: ['읽는 중', (b) => b.p > 0 && b.p < 100], done: ['다 읽음', (b) => b.p === 100], todo: ['읽기 전', (b) => b.p === 0] };
+function chips() {
+  $('#chips').replaceChildren(...Object.entries(F).map(([k, [name, fn]]) => { const b = document.createElement('button'); b.setAttribute('aria-pressed', String(filter === k)); b.innerHTML = `${name}<em>${books.filter(fn).length}</em>`; b.onclick = () => { filter = k; render(); }; return b; }));
+}
+function render() {
+  chips();
+  const list = books.filter(F[filter][1]);
+  $('#shelf').replaceChildren(...(list.length ? list.map((b) => {
+    const s = document.createElement('button'); s.className = 'spine' + (b.m ? ' mark' : '');
+    s.style.setProperty('--c', b.c); s.style.setProperty('--p', b.p + '%'); s.dataset.p = b.p;
+    s.style.setProperty('--w', Math.min(62, 40 + Math.min(b.t.length, 12) * 1.8) + 'px');
+    s.setAttribute('aria-label', `${b.t}, ${b.a}, 읽은 정도 ${b.p}%${b.m ? ', 북마크' : ''}`);
+    s.innerHTML = `<i class="fill"></i><i class="rib"></i><span class="ttl"></span>${b.p === 100 ? '<span class="done">✓</span>' : ''}`;
+    s.querySelector('.ttl').textContent = (b.t.length > 12 ? b.t.slice(0, 11) + '…' : b.t).replace(/[ ,.]/g, '');
+    s.onclick = () => openSheet(b.id); return s;
+  }) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: '이 조건에 맞는 책이 없어요' })]));
+}
+function openSheet(id) {
+  cur = books.find((b) => b.id === id); $('#sTitle').textContent = cur.t; $('#sBy').textContent = cur.a; sync();
+  $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); $('#note').classList.add('hide');
+}
+function sync() { $('#sRange').value = cur.p; $('#sPct').textContent = cur.p + '%'; $('#sMark').classList.toggle('on', cur.m); $('#sMark').textContent = cur.m ? '🔖 북마크 해제' : '🔖 북마크'; }
+function closeSheet() { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); render(); }
+$('#sRange').oninput = (e) => { cur.p = +e.target.value; save(); $('#sPct').textContent = cur.p + '%'; const s = [...document.querySelectorAll('.spine')].find((x) => x.getAttribute('aria-label').startsWith(cur.t + ',')); if (s) { s.style.setProperty('--p', cur.p + '%'); s.dataset.p = cur.p; } };
+document.querySelectorAll('.quick button').forEach((b) => { b.onclick = () => { cur.p = +b.dataset.q; save(); sync(); render(); }; });
+$('#sMark').onclick = () => { cur.m = !cur.m; save(); sync(); render(); };
+$('#sOpen').onclick = () => { closeSheet(); };
+$('#scrim').onclick = closeSheet;
+$('#note').onclick = () => $('#note').classList.add('hide'); setTimeout(() => $('#note').classList.add('hide'), 7000);
+render();
+</script>
+</body>
+</html>
