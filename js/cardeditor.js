@@ -34,7 +34,7 @@ export function openCardEditor(opts) {
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
     const urls = [];
     let seq = 0, timer = 0, shapeSeq = 0, dirty = false, closed = false, saving = false, truncated = false;
-    let inline = null, lastBox = null, inlineEndedAt = 0, autoOpened = false, viewW = 0;
+    let inline = null, lastBox = null, inlineEndedAt = 0, autoOpened = false;
     const inlineRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => placeInlineSoon()) : null; // 조작판이 접히며 카드 크기가 바뀔 때마다 입력칸 자리를 다시 잡는다
     const placeInlineSoon = () => requestAnimationFrame(() => placeInline()); // 미리보기에서 글 직접 고치기
 
@@ -84,7 +84,7 @@ export function openCardEditor(opts) {
         prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0);
         prev.style.aspectRatio = `${c.width} / ${c.height}`;
         prev.classList.toggle('photo', st.usePhoto && !!st.img);
-        if (view.s > 1 && (hasPh() || prev.offsetWidth !== viewW)) resetView(); viewW = prev.offsetWidth;
+        if (view.s > 1) { if (hasPh()) resetView(); else applyView(); } // 크기가 바뀌어도(키보드·비율) 크게 보던 자리를 이어 간다
         truncated = !!c.__truncated;
         note.hidden = !(truncated || c.__size < 46);
         note.textContent = truncated ? '문장이 길어서 잘렸어요. 문장을 줄이거나 두 장으로 나눠 보세요.' : '글씨가 작아졌어요. 짧게 줄이면 더 보기 좋아요.';
@@ -104,6 +104,8 @@ export function openCardEditor(opts) {
       view.x = Math.max(-mx, Math.min(mx, view.x)); view.y = Math.max(-my, Math.min(my, view.y));
       prev.style.transform = view.s > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.s})` : '';
       prev.classList.toggle('zoomed', view.s > 1);
+      root.classList.toggle('zoom', view.s > 1);
+      placeInlineView();
     };
     const resetView = () => { view.s = 1; view.x = 0; view.y = 0; applyView(); };
     const movePhoto = (base, dx, dy) => { // base: 시작할 때의 사진 위치, dx·dy: 손가락이 움직인 거리(화면 픽셀)
@@ -161,7 +163,7 @@ export function openCardEditor(opts) {
       }
       if (cancel || !was) { drag = null; return; }
       drag = null;
-      tapOk = !!tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && Date.now() - tap.t < 600 && view.s === 1;
+      tapOk = !!tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && Date.now() - tap.t < 600;
       tap = null;
     };
     // 가볍게 눌렀는지는 손을 뗄 때 정하고, 글 입력칸은 이어서 오는 click 안에서 연다 (아이폰은 누른 동작 안에서 바로 포커스를 줘야 키보드가 뜬다)
@@ -182,11 +184,46 @@ export function openCardEditor(opts) {
       sep.style.margin = `${34 * sc}px 0 ${25 * sc}px ${b.align === 'left' ? 0 : b.align === 'center' ? 'auto' : 'auto'}`; sep.style.marginLeft = b.align === 'left' ? '0' : 'auto'; sep.style.marginRight = b.align === 'right' ? '0' : 'auto';
       sep.style.width = (84 * sc) + 'px'; sep.style.height = Math.max(2, 5 * sc) + 'px'; sep.style.background = b.accent;
       src.style.font = `${b.weight} ${b.srcSize * sc}px ${b.family}`; src.style.lineHeight = (b.srcSize * 1.4 * sc) + 'px'; src.style.height = (b.srcSize * 1.4 * sc + 4) + 'px'; src.style.textAlign = b.align; src.style.color = b.sub;
+      placeInlineView(); reveal();
+    }
+    // 크게 보는 중이면 입력칸도 카드와 같은 배율·자리로 겹친다 (카드 가운데를 기준으로 같이 확대)
+    function placeInlineView() {
+      if (!inline) return;
+      const { box } = inline;
+      if (view.s > 1) {
+        box.style.transformOrigin = `${prev.offsetLeft + prev.offsetWidth / 2 - box.offsetLeft}px ${prev.offsetTop + prev.offsetHeight / 2 - box.offsetTop}px`;
+        box.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`;
+      } else { box.style.transform = ''; box.style.transformOrigin = ''; }
+    }
+    // 크게 본 채로 글을 쓸 때: 글자를 치는 자리(커서)가 키보드·가장자리에 가리면 화면을 그쪽으로 옮긴다
+    function caretBox() { // 입력칸 안 커서의 자리(확대 전 크기 기준): { el, x, y, h }
+      const { ta, src } = inline;
+      if (document.activeElement === src) {
+        const g = (caretBox.cv || (caretBox.cv = document.createElement('canvas'))).getContext('2d'); g.font = src.style.font || '16px sans-serif';
+        const w = g.measureText(src.value).width, W = src.clientWidth, al = src.style.textAlign;
+        return { el: src, x: Math.min(W, al === 'center' ? (W + w) / 2 : al === 'right' ? W : w), y: 0, h: src.offsetHeight };
+      }
+      const m = document.createElement('div'), mk = document.createElement('span');
+      m.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;white-space:pre-wrap;word-break:keep-all;overflow-wrap:break-word;width:${ta.clientWidth}px;font:${ta.style.font};line-height:${ta.style.lineHeight};text-align:${ta.style.textAlign}`;
+      m.textContent = ta.value.slice(0, ta.selectionStart); mk.textContent = '\u200b'; m.append(mk); document.body.append(m);
+      const r = { el: ta, x: mk.offsetLeft, y: mk.offsetTop, h: parseFloat(ta.style.lineHeight) || mk.offsetHeight }; m.remove();
+      return r;
+    }
+    function reveal() {
+      if (!inline || view.s <= 1 || !inline.box.isConnected) return;
+      if (!root.contains(document.activeElement) || !inline.box.contains(document.activeElement)) return;
+      const c = caretBox(), r = c.el.getBoundingClientRect(), sr = stage.getBoundingClientRect(), s = view.s, M = 14;
+      const top = r.top + c.y * s, bot = top + c.h * s, x = r.left + c.x * s;
+      const lo = sr.top + M, hi = sr.bottom - M - (root.classList.contains('kb') ? 60 : 0);
+      let dy = 0, dx = 0;
+      if (bot > hi) dy = hi - bot; if (top + dy < lo) dy = lo - top;
+      if (x > sr.right - M) dx = sr.right - M - x; else if (x < sr.left + M) dx = sr.left + M - x;
+      if (!dx && !dy) return;
+      view.x += dx; view.y += dy; applyView();
     }
     function startInline(at) {
       if (inline || !lastBox || closed || saving || Date.now() - inlineEndedAt < 500) return;
       closeTray(); // 글을 고칠 때는 조작판을 접어 카드가 화면을 채운다
-      resetView(); // 크게 보던 중이면 원래 크기로 (글 칸이 카드와 어긋나지 않게)
       const box = h('<div class="ce-inline"></div>');
       const ta = h('<textarea rows="1" aria-label="카드 글 고치기" placeholder="글을 입력하세요" spellcheck="false"></textarea>'); ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
       let edited = false;
@@ -196,6 +233,9 @@ export function openCardEditor(opts) {
       inline = { box, ta, sep, src, wasEdited: () => edited };
       const sync = () => { edited = true; st.text = ta.value; st.source = src.value; touch(); st.exSaved = ''; placeInline(); };
       ta.addEventListener('input', sync); src.addEventListener('input', sync);
+      const follow = () => requestAnimationFrame(reveal);
+      for (const el of [ta, src]) { el.addEventListener('focus', follow); el.addEventListener('keyup', follow); el.addEventListener('click', follow); }
+      inline.follow = follow; document.addEventListener('selectionchange', follow);
       box.addEventListener('focusout', () => setTimeout(() => { if (inline && !box.contains(document.activeElement)) endInline(); }, 0));
       placeInline(); // 아직 조작판이 보이는 크기로 먼저 자리를 잡고, 누른 동작 안에서 바로 포커스를 준다
       // 작은 출처 글씨를 눌렀으면 출처 칸에, 그 밖에는 본문 칸에 바로 커서를 둔다
@@ -210,7 +250,7 @@ export function openCardEditor(opts) {
     function endInline() {
       if (!inline) return;
       const { box, ta, src, wasEdited } = inline; if (wasEdited()) { st.text = ta.value; st.source = src.value.trim(); }
-      inline = null; stage.style.transform = ''; inlineEndedAt = Date.now(); box.remove(); root.classList.remove('inl'); if (inlineRO) inlineRO.disconnect();
+      document.removeEventListener('selectionchange', inline.follow); inline = null; stage.style.transform = ''; inlineEndedAt = Date.now(); box.remove(); root.classList.remove('inl'); if (inlineRO) inlineRO.disconnect();
       touch(); if (st.tab === 'text') setTab('text');
       draw(0);
     }
@@ -513,6 +553,7 @@ export function openCardEditor(opts) {
       if (on) { root.style.bottom = 'auto'; root.style.top = vv.offsetTop + 'px'; root.style.height = vv.height + 'px'; root.classList.add('kb'); }
       else { root.style.bottom = ''; root.style.height = ''; root.style.top = ''; root.classList.remove('kb'); }
       requestAnimationFrame(placeInline);
+      setTimeout(reveal, 80);
     };
     const fitKeyboard = () => { if (!fitRaf) fitRaf = requestAnimationFrame(applyKeyboard); };
     if (vv) { vv.addEventListener('resize', fitKeyboard); vv.addEventListener('scroll', fitKeyboard); }

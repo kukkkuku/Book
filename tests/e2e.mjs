@@ -1378,6 +1378,50 @@ console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Lib
   ok('글 고치기: 키보드가 올라오면 카드가 윗줄 아래·키보드 위 막대 위의 남는 자리에 통째로 들어가고, 밀어 올리지 않는다', kb.inl && kb.kb && kb.rootH === kb.vvH && !kb.tf && kb.cardTop >= kb.headBottom - 1 && kb.cardBottom <= kb.limit + 1 && kb.srcBottom <= kb.limit + 1, JSON.stringify(kb));
   ok('글 고치기: 키보드 신호가 연달아 와도 카드 크기·자리가 흔들리지 않고, 키보드가 내려가면 원래대로 돌아온다', kb.stable && kb.kbOff, JSON.stringify(kb));
 }
+// ── 크게 본 채로 글 고치기: 입력칸이 확대된 카드와 같은 배율·자리로 겹치고, 커서가 키보드·가장자리에 가려지지 않는다 ──
+{
+  const zt = await page.evaluate(async () => {
+    const fake = new EventTarget(); fake.height = innerHeight; fake.offsetTop = 0; fake.width = innerWidth; fake.scale = 1;
+    Object.defineProperty(window, 'visualViewport', { value: fake, configurable: true });
+    const m = await import('./js/cardeditor.js'); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    m.openCardEditor({ book: { title: '확대 글 시험', authors: ['저자'] }, text: '생각하지 말고 느껴라.\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n모든 장관을 놓치고 만다.', source: '브루스 리' });
+    await wait(1200);
+    const root = document.querySelector('#cardEditor'), prev = root.querySelector('canvas.ce-prev'), stage = root.querySelector('.ce-stage');
+    const r0 = prev.getBoundingClientRect(), cx = r0.x + r0.width / 2, cy = r0.y + r0.height / 2;
+    const ev = (t, id, x, y) => prev.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }));
+    const pinchTo = async (d0, d1) => { ev('pointerdown', 1, cx - d0 / 2, cy); ev('pointerdown', 2, cx + d0 / 2, cy); for (let i = 1; i <= 5; i++) { const d = d0 + (d1 - d0) * i / 5; ev('pointermove', 1, cx - d / 2, cy); ev('pointermove', 2, cx + d / 2, cy); await wait(20); } ev('pointerup', 1, cx, cy); ev('pointerup', 2, cx, cy); await wait(60); };
+    const out = {};
+    await pinchTo(80, 210); out.zoomed = prev.classList.contains('zoomed');
+    await wait(400); // 확대 직후의 뗌과 구분되도록 잠시 둔다
+    // 확대한 채로 글 위를 가볍게 누른다
+    const rz = prev.getBoundingClientRect(), tx = rz.x + rz.width / 2, ty = rz.y + rz.height * 0.45;
+    ev('pointerdown', 7, tx, ty); ev('pointerup', 7, tx, ty); prev.dispatchEvent(new MouseEvent('click', { clientX: tx, clientY: ty, bubbles: true })); await wait(600);
+    const box = root.querySelector('.ce-inline'); out.inl = root.classList.contains('inl') && !!box; out.stillZoom = prev.classList.contains('zoomed');
+    out.boxTf = box ? box.style.transform : '';
+    out.sameScale = box && prev.style.transform.replace(/\s/g, '') === box.style.transform.replace(/\s/g, '');
+    // 입력칸이 확대된 카드 위, 카드와 같은 자리에 있다(글 첫 줄 왼쪽이 카드 안쪽)
+    const ta = root.querySelector('.ce-inline textarea'), rt = ta.getBoundingClientRect(), rp = prev.getBoundingClientRect();
+    out.inside = rt.left >= rp.left - 2 && rt.right <= rp.right + 2 && rt.top >= rp.top - 2 && rt.bottom <= rp.bottom + 2;
+    out.scaleRatio = +(rt.width / (parseFloat(box.style.width) || 1)).toFixed(2);
+    // 키보드가 올라온다 → 커서(글 맨 끝)가 키보드 위 안전한 자리 안에 있도록 화면이 따라간다
+    const KB = 330; fake.height = innerHeight - KB; fake.dispatchEvent(new Event('resize')); await wait(700);
+    ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); await wait(300);
+    const sr = stage.getBoundingClientRect(), rt2 = ta.getBoundingClientRect(), view = prev.style.transform;
+    const hi = sr.bottom - 60;
+    // 글 끝 줄은 입력칸 맨 아래: 입력칸 아래쪽이 가려질 만큼 확대돼 있어도 커서 줄은 안전 구역 안
+    out.lastLineVisible = rt2.bottom <= hi + 2 || rt2.bottom - (parseFloat(ta.style.lineHeight) * 2.5) <= hi;
+    out.stillInl = root.classList.contains('inl');
+    // 글자를 더 쳐도 입력칸이 확대된 카드와 같은 배율을 유지한다
+    ta.value += '\n새 줄'; ta.dispatchEvent(new Event('input', { bubbles: true })); await wait(400);
+    out.keepScale = box.style.transform.replace(/\s/g, '').includes('scale(') && prev.style.transform.includes('scale(');
+    out.text = window.__cardEditor.st.text.includes('새 줄');
+    root.querySelector('.ce-x').click(); await wait(300); root.querySelector('.ce-x') && root.querySelector('.ce-x').click(); await wait(300);
+    delete window.visualViewport;
+    return out;
+  });
+  ok('확대한 채로 글 고치기: 확대 중에 글을 누르면 확대가 풀리지 않은 채 입력칸이 열리고, 카드와 같은 배율·자리로 겹친다', zt.zoomed && zt.inl && zt.stillZoom && zt.sameScale && zt.inside, JSON.stringify(zt));
+  ok('확대한 채로 글 고치기: 키보드가 올라와도 글 끝 커서가 가려지지 않고, 글을 더 쳐도 배율이 유지된다', zt.lastLineVisible && zt.stillInl && zt.keepScale && zt.text, JSON.stringify(zt));
+}
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} 통과`);
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));

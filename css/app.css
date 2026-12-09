@@ -604,3 +604,6 @@ body.ce-open { background: var(--bg); position: fixed; inset: 0; width: 100%; ov
 
 /* 지금 고치는 칸(본문·출처)은 점선 박스로 보여 준다 */
 #cardEditor .ce-inline textarea:focus, #cardEditor .ce-inline input:focus { outline: 1.5px dashed currentColor; outline-offset: 5px; }
+
+/* 크게 보는 동안 카드가 카드 영역 밖으로 번지지 않게 */
+#cardEditor.zoom .ce-stage { overflow: hidden; }
