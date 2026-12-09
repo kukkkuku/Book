@@ -11,7 +11,7 @@ import { parseToc, tocToText, materialsHash } from './textproc.js';
 import { prettyIsbn } from './isbn.js';
 import { exportBookPdf, DEFAULT_COLOR } from './export.js';
 import { openEditor } from './editor.js';
-import { THEMES, THEME_BY_ID, bookColors } from './themes.js';
+import { THEMES, THEME_BY_ID, bookColors, mixHex } from './themes.js';
 import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
@@ -21,7 +21,7 @@ import { openCardEditor } from './cardeditor.js';
 const S = {
   book: null, items: [], idx: 0, busy: false,
   preview: null, // 인식 중 보여줄 사진 { url }
-  view: 'library', openFolder: '', mode: 'cover',
+  view: 'library', openFolder: '', mode: 'cover', libMode: 'list', shelfFilter: 'all',
   keys: { google: '', kakao: '', nl: '', ai: { provider: 'gemini', key: '', model: '', baseUrl: '' } }, urls: new Map(), lastRecog: null, sheetResolve: null,
 };
 window.__atlas = { S, DB };
@@ -1184,9 +1184,13 @@ async function renderLibrary() {
       ? el('button', { class: 'empty-card', id: 'folderEmpty', onclick: () => startCapture() }, svgEl(folderSvg(active.id, 0).replace('<svg ', '<svg style="width:96px;height:96px;display:block;margin:0 auto 4px" ')), el('b', { text: '이 폴더는 비어 있어요' }), '여기를 눌러 책을 바로 추가하거나, 서재 첫 화면에서 책 카드의 ⋯ 메뉴로 옮겨 담아요.', el('span', { class: 'pill-add', text: '＋ 책 추가' }))
       : (!books.length ? el('button', { class: 'empty-card', id: 'emptyAdd', onclick: () => startCapture() }, el('div', { class: 'big', text: '📚' }), el('b', { text: '아직 책이 없어요' }), '여기를 눌러 표지나 뒷면 바코드를 찍어 보세요.', el('span', { class: 'pill-add', text: '＋ 책 추가' })) : ''));
   } else {
-    const ul = el('ul', { class: 'book-list', id: 'bookList' });
-    for (const b of shown) ul.append(await bookCard(b));
-    parts.push(ul);
+    parts.push(viewBar(shown));
+    if (S.libMode === 'shelf') parts.push(shelfView(shown));
+    else {
+      const ul = el('ul', { class: 'book-list', id: 'bookList' });
+      for (const b of shown) ul.append(await bookCard(b));
+      parts.push(ul);
+    }
   }
   $('#libBody').replaceChildren(...parts.filter(Boolean));
 }
@@ -1525,6 +1529,73 @@ async function runExport(bookId) {
   } catch (e) { showStatus({ kind: 'err', title: 'PDF를 만들지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
 }
 
+// ───────────────────────── 책장 모아보기 · 읽은 정도 · 북마크 ─────────────────────────
+// 책마다 progress(0~100, 읽은 정도)와 marked(북마크) 두 값을 책 정보에 저장한다. 책등은 읽은 만큼 아래에서 차오르고, 색은 표지 색상을 따른다.
+const SHELF_PASTEL = ['#d7e3ea', '#e6dccb', '#dbe6d6', '#ecd6d6', '#e3dcef', '#f0e6bf', '#d3e6e3', '#ecdcc8'];
+const SHELF_ROW = 244;
+const progOf = (b) => Math.max(0, Math.min(100, Math.round(+b.progress || 0)));
+function spineColors(b) {
+  const bc = bookColors(b);
+  if (bc) return [mixHex(bc.c1, '#fffdf8', 0.5), mixHex(bc.c2 || bc.c1, '#fffdf8', 0.5)];
+  const h = [...String(b.id)].reduce((a, ch) => a + ch.charCodeAt(0), 0), c = SHELF_PASTEL[h % SHELF_PASTEL.length];
+  return [c, c];
+}
+const SHELF_FILTERS = [['all', '전체', () => true], ['mark', '🔖 북마크', (b) => !!b.marked], ['ing', '읽는 중', (b) => progOf(b) > 0 && progOf(b) < 100], ['done', '다 읽음', (b) => progOf(b) === 100], ['todo', '읽기 전', (b) => progOf(b) === 0]];
+function viewBar(shown) {
+  const seg = el('div', { class: 'lib-seg', role: 'group', 'aria-label': '보기 방식' }, ...[['list', '목록'], ['shelf', '책장']].map(([k, name]) => el('button', {
+    'data-mode': k, 'aria-pressed': String(S.libMode === k), text: name,
+    onclick: async () => { if (S.libMode === k) return; S.libMode = k; try { await DB.setMeta('libMode', k); } catch (e) { /* 무시 */ } renderLibrary(); },
+  })));
+  const bar = el('div', { class: 'lib-view' }, seg);
+  if (S.libMode === 'shelf') bar.append(el('div', { class: 'sh-chips' }, ...SHELF_FILTERS.map(([k, name, fn]) => el('button', {
+    'data-filter': k, 'aria-pressed': String(S.shelfFilter === k), onclick: () => { S.shelfFilter = k; renderLibrary(); },
+  }, name, el('em', { text: String(shown.filter(fn).length) })))));
+  return bar;
+}
+function shelfView(shown) {
+  const fn = (SHELF_FILTERS.find((f) => f[0] === S.shelfFilter) || SHELF_FILTERS[0])[2];
+  const list = shown.filter(fn);
+  const wall = el('div', { class: 'shelf', id: 'shelf', style: `--row:${SHELF_ROW}px` });
+  if (!list.length) { wall.classList.add('none'); wall.append(el('p', { class: 'empty', text: '이 조건에 맞는 책이 없어요' })); return wall; }
+  for (const b of list) {
+    const p = progOf(b), [c1, c2] = spineColors(b), t = (b.title || '').replace(/[\s,.]/g, '');
+    const chars = [...t], label = chars.length > 11 ? chars.slice(0, 10).join('') + '…' : t;
+    const slot = el('div', { class: 'slot' });
+    slot.style.setProperty('--w', Math.min(62, 40 + Math.min(chars.length, 12) * 1.8) + 'px');
+    const sp = el('button', { class: 'spine' + (b.marked ? ' mark' : ''), 'data-book': b.id, 'data-p': String(p),
+      'aria-label': `${b.title}, 읽은 정도 ${p}%${b.marked ? ', 북마크' : ''}`, onclick: () => progressSheet(b) },
+      el('i', { class: 'fill' }), el('i', { class: 'rib' }), el('span', { class: 'ttl', text: label }), p === 100 ? el('span', { class: 'done', text: '✓' }) : null);
+    sp.style.setProperty('--h', Math.min(SHELF_ROW - 12, Math.max(150, 38 + Math.min(chars.length, 11) * 17 + 44)) + 'px');
+    sp.style.setProperty('--p', p + '%'); sp.style.setProperty('--c1', c1); sp.style.setProperty('--c2', c2);
+    slot.append(sp); wall.append(slot);
+  }
+  return wall;
+}
+// 책을 누르면 아래에서 올라오는 창: 읽은 정도(막대·빠른 버튼)와 북마크
+function progressSheet(book) {
+  let p = progOf(book), m = !!book.marked;
+  const range = el('input', { type: 'range', min: '0', max: '100', step: '5', value: String(p), 'aria-label': '읽은 정도', id: 'pgRange' });
+  const pct = el('span', { class: 'pg-pct', text: p + '%' });
+  const mark = el('button', { class: 'btn sub pg-mark', id: 'pgMark', style: 'flex:1' });
+  const paint = () => {
+    range.value = String(p); pct.textContent = p + '%'; mark.textContent = m ? '🔖 북마크 해제' : '🔖 북마크'; mark.classList.toggle('on', m);
+    const sp = document.querySelector(`.spine[data-book="${book.id}"]`); // 뒤에 보이는 책등도 바로 바꾼다
+    if (sp) { sp.style.setProperty('--p', p + '%'); sp.dataset.p = String(p); sp.classList.toggle('mark', m); }
+  };
+  const save = () => DB.patchBook(book.id, { progress: p, marked: m, progressAt: Date.now() }).catch((e) => console.warn(e));
+  range.addEventListener('input', () => { p = +range.value; paint(); save(); });
+  mark.addEventListener('click', () => { m = !m; paint(); save(); });
+  paint();
+  openSheet([
+    el('h2', { text: book.title }),
+    (book.authors || [])[0] ? el('p', { class: 'hint', text: book.authors.join(', ') }) : null,
+    el('div', { class: 'pg-row' }, el('b', { text: '읽은 정도' }), range, pct),
+    el('div', { class: 'pg-quick' }, ...[['읽기 전', 0], ['읽는 중', 50], ['다 읽음', 100]].map(([name, v]) => el('button', { class: 'btn sub', 'data-q': String(v), text: name, onclick: () => { p = v; paint(); save(); } }))),
+    el('div', { class: 'row', style: 'margin-top:12px;gap:8px' }, mark,
+      el('button', { class: 'btn accent', style: 'flex:1', id: 'pgOpen', text: '책 열기', onclick: () => { closeSheet(true); renderLibrary(); openBookFromLibrary(book.id); } })),
+  ], { onClose: () => { if (S.view === 'library') renderLibrary(); } });
+}
+
 async function bookCard(b) {
   const [cnt, first] = await Promise.all([DB.countItems(b.id), DB.firstItem(b.id)]);
   const th = el('div', { class: 'th' }, '📕');
@@ -1538,7 +1609,7 @@ async function bookCard(b) {
   const li = el('li', { class: 'book-card' + (bcol ? ' colored' : ''), 'data-book': b.id },
     el('button', { class: 'hit', 'aria-label': b.title, onclick: () => openBookFromLibrary(b.id) }),
     th,
-    el('div', {}, el('small', { text: `${fmtDate(b.createdAt)} 추가${(b.authors || [])[0] ? ' · ' + b.authors[0] : ''}` }), el('h3', { text: b.title }), el('span', { class: 'cnt', text: `이미지 ${cnt}장` })),
+    el('div', {}, el('small', { text: `${fmtDate(b.createdAt)} 추가${(b.authors || [])[0] ? ' · ' + b.authors[0] : ''}` }), el('h3', { text: b.title }), el('span', { class: 'cnt', text: `이미지 ${cnt}장` }), (progOf(b) > 0 || b.marked) ? el('span', { class: 'pg-mini', text: `${b.marked ? '🔖 ' : ''}${progOf(b) > 0 ? `읽은 정도 ${progOf(b)}%` : ''}` }) : null),
     el('button', { class: 'more', 'aria-label': `${b.title} 더 보기`, onclick: (e) => { e.stopPropagation(); bookCardMenu(b); }, text: '⋯' }));
   if (bcol) { li.style.setProperty('--bc', bcol.accent); li.style.setProperty('--bc1', bcol.c1); li.style.setProperty('--bc2', bcol.c2 || bcol.c1); }
   return li;
@@ -1583,6 +1654,7 @@ async function moveSheet(book, done) {
 function bookCardMenu(b) {
   openSheet([
     el('h2', { text: b.title }),
+    menuItem('📖 읽은 정도 · 북마크', () => progressSheet(b)),
     menuItem('📁 폴더로 이동', () => moveSheet(b)),
     menuItem('🎨 표지 색상 바꾸기', () => openColorSheet(b, () => renderLibrary())),
     menuItem('📄 모은 자료 전체를 PDF로 저장', () => exportSheet(b.id)),
@@ -1736,6 +1808,7 @@ async function init() {
   // 되돌리기 알림은 다른 곳을 만지면 바로 사라진다
   document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);
   S.openFolder = hashFolder();
+  try { S.libMode = (await DB.getMeta('libMode', 'list')) === 'shelf' ? 'shelf' : 'list'; } catch (e) { S.libMode = 'list'; }
   setMode('cover'); headerForBook(); renderStage();
   try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; S.keys.ai = { provider: 'gemini', key: '', model: '', baseUrl: '', ...(S.keys.ai || {}) }; } catch (e) { /* 무시 */ }
   DB.requestPersistence();
