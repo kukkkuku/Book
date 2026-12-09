@@ -1562,9 +1562,11 @@ function shelfView(shown) {
     const chars = [...t], label = chars.length > 11 ? chars.slice(0, 10).join('') + '…' : t;
     const slot = el('div', { class: 'slot' });
     slot.style.setProperty('--w', Math.min(62, 40 + Math.min(chars.length, 12) * 1.8) + 'px');
-    const sp = el('button', { class: 'spine' + (b.marked ? ' mark' : ''), 'data-book': b.id, 'data-p': String(p),
-      'aria-label': `${b.title}, 읽은 정도 ${p}%${b.marked ? ', 북마크' : ''}`, onclick: () => progressSheet(b) },
-      el('i', { class: 'fill' }), el('i', { class: 'rib' }), el('span', { class: 'ttl', text: label }), p === 100 ? el('span', { class: 'done', text: '✓' }) : null);
+    // 세로쓰기(writing-mode)는 기기마다 달라서, 글자를 한 자씩 위에서 아래로 쌓아 어느 브라우저에서나 똑같이 보이게 한다
+    const sp = el('div', { class: 'spine' + (b.marked ? ' mark' : ''), 'data-book': b.id, 'data-p': String(p), role: 'button', tabindex: '0',
+      'aria-label': `${b.title}, 읽은 정도 ${p}%${b.marked ? ', 북마크' : ''}`, onclick: () => progressSheet(b),
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); progressSheet(b); } } },
+      el('i', { class: 'fill' }), el('i', { class: 'rib' }), el('span', { class: 'ttl', 'aria-hidden': 'true' }, ...[...label].map((ch) => el('i', { text: ch }))), p === 100 ? el('span', { class: 'done', text: '✓' }) : null);
     sp.style.setProperty('--h', Math.min(SHELF_ROW - 12, Math.max(150, 38 + Math.min(chars.length, 11) * 17 + 44)) + 'px');
     sp.style.setProperty('--p', p + '%'); sp.style.setProperty('--c1', c1); sp.style.setProperty('--c2', c2);
     slot.append(sp); wall.append(slot);
