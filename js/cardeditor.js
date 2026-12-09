@@ -230,6 +230,7 @@ export function openCardEditor(opts) {
       const sep = h('<div class="ce-inl-sep"></div>');
       const src = h('<input type="text" aria-label="화자 또는 출처" placeholder="화자·출처 (선택)" spellcheck="false">'); src.value = st.source;
       box.append(ta, sep, src); stage.append(box);
+      enablePan(box);
       inline = { box, ta, sep, src, wasEdited: () => edited };
       const sync = () => { edited = true; st.text = ta.value; st.source = src.value; touch(); st.exSaved = ''; placeInline(); };
       ta.addEventListener('input', sync); src.addEventListener('input', sync);
@@ -254,7 +255,32 @@ export function openCardEditor(opts) {
       touch(); if (st.tab === 'text') setTab('text');
       draw(0);
     }
-    root.addEventListener('pointerdown', (e) => { if (inline && !inline.box.contains(e.target) && document.activeElement && root.contains(document.activeElement)) document.activeElement.blur(); }, true);
+    // 카드 밖(빈 곳)을 가볍게 누르면 글 고치기를 마친다. 크게 보는 중에는 끌어서 화면을 옮기는 손동작과 구분하려고 손을 뗄 때 정한다
+    let blurTap = null;
+    const blurNow = () => { if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur(); };
+    root.addEventListener('pointerdown', (e) => {
+      if (!inline) return;
+      if (blurTap) { blurTap = null; return; } // 두 번째 손가락: 확대·축소 중
+      if (inline.box.contains(e.target)) return;
+      if (view.s > 1) blurTap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() }; else blurNow();
+    }, true);
+    root.addEventListener('pointerup', (e) => {
+      const b = blurTap; if (!b || e.pointerId !== b.id) return; blurTap = null;
+      if (inline && Math.hypot(e.clientX - b.x, e.clientY - b.y) < 8 && Date.now() - b.t < 600) blurNow();
+    }, true);
+    root.addEventListener('pointercancel', () => { blurTap = null; }, true);
+    // 글 쓰는 중에도 입력칸 위에서 끌면 화면을 옮긴다 (가볍게 누르면 그대로 커서 이동)
+    function enablePan(box) {
+      let p = null;
+      box.addEventListener('pointerdown', (e) => { p = view.s > 1 && e.isPrimary !== false ? { id: e.pointerId, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, on: false } : null; });
+      box.addEventListener('pointermove', (e) => {
+        if (!p || e.pointerId !== p.id) return;
+        if (!p.on && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) { p.on = true; try { box.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ } }
+        if (p.on) { view.x = p.vx + (e.clientX - p.x); view.y = p.vy + (e.clientY - p.y); applyView(); }
+      });
+      const end = () => { p = null; };
+      box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    }
     window.addEventListener('resize', placeInline);
 
     // ── 조작판 ──

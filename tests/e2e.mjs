@@ -1415,12 +1415,22 @@ console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Lib
     ta.value += '\n새 줄'; ta.dispatchEvent(new Event('input', { bubbles: true })); await wait(400);
     out.keepScale = box.style.transform.replace(/\s/g, '').includes('scale(') && prev.style.transform.includes('scale(');
     out.text = window.__cardEditor.st.text.includes('새 줄');
+    // 글 쓰는 중에 끌어서 화면 옮기기: 카드 빈 곳·입력칸 위에서 끌어도 글 고치기는 이어지고, 가볍게 빈 곳을 누르면 끝난다
+    const ev2 = (el, t, id, x, y) => el.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: true }));
+    const drag = async (el, id, x, y, dx, dy) => { ev2(el, 'pointerdown', id, x, y); for (let i = 1; i <= 4; i++) { ev2(el, 'pointermove', id, x + dx * i / 4, y + dy * i / 4); await wait(15); } ev2(el, 'pointerup', id, x + dx, y + dy); await wait(80); };
+    const v0 = prev.style.transform; await drag(prev, 21, tx, ty, 30, 0);
+    out.panOutside = prev.style.transform !== v0 && root.classList.contains('inl');
+    const v1 = prev.style.transform, rb = ta.getBoundingClientRect(); await drag(ta, 22, rb.x + rb.width / 2, rb.y + 20, -25, 0);
+    out.panInside = prev.style.transform !== v1 && root.classList.contains('inl') && box.style.transform.replace(/\s/g, '') === prev.style.transform.replace(/\s/g, '');
+    ev2(prev, 'pointerdown', 23, tx, ty); ev2(prev, 'pointerup', 23, tx, ty); await wait(300);
+    out.tapEnds = !root.classList.contains('inl');
     root.querySelector('.ce-x').click(); await wait(300); root.querySelector('.ce-x') && root.querySelector('.ce-x').click(); await wait(300);
     delete window.visualViewport;
     return out;
   });
   ok('확대한 채로 글 고치기: 확대 중에 글을 누르면 확대가 풀리지 않은 채 입력칸이 열리고, 카드와 같은 배율·자리로 겹친다', zt.zoomed && zt.inl && zt.stillZoom && zt.sameScale && zt.inside, JSON.stringify(zt));
   ok('확대한 채로 글 고치기: 키보드가 올라와도 글 끝 커서가 가려지지 않고, 글을 더 쳐도 배율이 유지된다', zt.lastLineVisible && zt.stillInl && zt.keepScale && zt.text, JSON.stringify(zt));
+  ok('확대한 채로 글 고치기: 글 쓰는 중에도 카드 빈 곳이나 입력칸을 끌면 화면이 움직이고(글 고치기 유지), 빈 곳을 가볍게 누르면 끝난다', zt.panOutside && zt.panInside && zt.tapEnds, JSON.stringify(zt));
 }
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} 통과`);
