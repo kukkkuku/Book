@@ -25,9 +25,9 @@ body { display: flex; flex-direction: column; }
 .wall { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 14px 120px; }
 .shelf { --row: 268px; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start; row-gap: 0; column-gap: 0;
   background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--row) - 2px), #d9d4c6 calc(var(--row) - 2px), #d9d4c6 var(--row)); }
-.spine { position: relative; flex: none; height: calc(var(--row) - 52px); margin-bottom: 2px; margin-top: 50px; width: var(--w, 50px); border: 0; padding: 0; background: #fffdf8; color: var(--ink);
-  border: 1px solid #d3cebf; border-bottom: 0; border-radius: 3px 3px 0 0; overflow: hidden; text-align: center; transition: transform .28s cubic-bezier(.3,1.3,.5,1); -webkit-tap-highlight-color: transparent; }
-.spine.mark { transform: translateY(-20px); }
+.slot { flex: none; width: var(--w, 50px); height: var(--row); display: flex; align-items: flex-end; padding-bottom: 2px; box-sizing: border-box; }
+.spine { position: relative; flex: none; height: var(--h, 200px); width: 100%; border: 0; padding: 0; background: #fffdf8; color: var(--ink);
+  border: 1px solid #d3cebf; border-bottom: 0; border-radius: 3px 3px 0 0; overflow: hidden; text-align: center; -webkit-tap-highlight-color: transparent; }
 .spine:active { filter: brightness(.97); }
 /* 읽은 만큼 아래에서 차오른다 */
 .spine .fill { position: absolute; left: 0; right: 0; bottom: 0; height: var(--p, 0%); background: var(--c); transition: height .5s ease; }
@@ -71,7 +71,7 @@ body { display: flex; flex-direction: column; }
   </div>
   <div class="chips" id="chips"></div>
   <div class="wall" id="wall"><div class="shelf" id="shelf"></div></div>
-  <div class="note" id="note">시안입니다. 책등을 눌러 보세요: 읽은 만큼 아래에서 차오르고, 북마크를 켠 책은 위로 올라와 리본이 달려요. (이 화면의 값은 이 기기에만 임시로 저장돼요)</div>
+  <div class="note" id="note">시안입니다. 책등을 눌러 보세요: 읽은 만큼 아래에서 차오르고, 북마크를 켠 책은 위에 리본이 달려요. 책등 높이는 제목 길이에 따라 달라요. (이 화면의 값은 이 기기에만 임시로 저장돼요)</div>
 </div>
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true">
@@ -106,11 +106,11 @@ function render() {
   $('#shelf').replaceChildren(...(list.length ? list.map((b) => {
     const s = document.createElement('button'); s.className = 'spine' + (b.m ? ' mark' : '');
     s.style.setProperty('--c', b.c); s.style.setProperty('--p', b.p + '%'); s.dataset.p = b.p;
-    s.style.setProperty('--w', Math.min(62, 40 + Math.min(b.t.length, 12) * 1.8) + 'px');
+    s.style.setProperty('--h', Math.min(256, Math.max(150, 38 + [...b.t.replace(/[ ,.]/g, '')].slice(0, 11).length * 17 + 44)) + 'px'); const slot = document.createElement('div'); slot.className = 'slot'; slot.style.setProperty('--w', Math.min(62, 40 + Math.min(b.t.length, 12) * 1.8) + 'px');
     s.setAttribute('aria-label', `${b.t}, ${b.a}, 읽은 정도 ${b.p}%${b.m ? ', 북마크' : ''}`);
     s.innerHTML = `<i class="fill"></i><i class="rib"></i><span class="ttl"></span>${b.p === 100 ? '<span class="done">✓</span>' : ''}`;
     s.querySelector('.ttl').textContent = (b.t.length > 12 ? b.t.slice(0, 11) + '…' : b.t).replace(/[ ,.]/g, '');
-    s.onclick = () => openSheet(b.id); return s;
+    s.onclick = () => openSheet(b.id); slot.append(s); return slot;
   }) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: '이 조건에 맞는 책이 없어요' })]));
 }
 function openSheet(id) {
