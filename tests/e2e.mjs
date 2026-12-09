@@ -1289,6 +1289,41 @@ await bctx.unroute('**/js/version.js'); await bctx.unroute('**/version.json*');
 
 ok('콘솔/페이지 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Library 대체 응답 사용:', olFallbacks, '회');
+// ── 글 고치기: 키보드가 올라와도 카드를 밀지 않고 남는 자리에 통째로 맞춘다 (아이폰 키보드는 가짜 visualViewport 로 흉내) ──
+{
+  const kb = await page.evaluate(async () => {
+    const fake = new EventTarget(); fake.height = innerHeight; fake.offsetTop = 0; fake.width = innerWidth; fake.scale = 1;
+    Object.defineProperty(window, 'visualViewport', { value: fake, configurable: true });
+    const m = await import('./js/cardeditor.js');
+    m.openCardEditor({ book: { title: '키보드 시험', authors: ['저자'] }, text: '생각하지 말고 느껴라.\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n모든 장관을 놓치고 만다.', source: '브루스 리' });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await wait(1200);
+    const root = document.querySelector('#cardEditor'), prev = root.querySelector('canvas.ce-prev'), stage = root.querySelector('.ce-stage');
+    const r0 = prev.getBoundingClientRect();
+    prev.dispatchEvent(new PointerEvent('pointerdown', { clientX: r0.x + r0.width / 2, clientY: r0.y + r0.height / 2, bubbles: true, pointerId: 1 }));
+    prev.dispatchEvent(new PointerEvent('pointerup', { clientX: r0.x + r0.width / 2, clientY: r0.y + r0.height / 2, bubbles: true, pointerId: 1 }));
+    prev.dispatchEvent(new MouseEvent('click', { clientX: r0.x + r0.width / 2, clientY: r0.y + r0.height / 2, bubbles: true }));
+    await wait(500);
+    const out = { inl: root.classList.contains('inl') };
+    // 키보드(약 330px)가 올라온다: 크기 변화가 연달아 와도 한 번으로 모인다
+    const KB = 330; fake.height = innerHeight - KB;
+    for (let i = 0; i < 6; i++) { fake.dispatchEvent(new Event('resize')); fake.dispatchEvent(new Event('scroll')); }
+    await wait(700);
+    const top = root.querySelector('.ce-top').getBoundingClientRect(), r1 = prev.getBoundingClientRect(), ta = root.querySelector('.ce-inline textarea').getBoundingClientRect(), sr = root.querySelector('.ce-inline input').getBoundingClientRect();
+    Object.assign(out, { kb: root.classList.contains('kb'), rootH: Math.round(root.getBoundingClientRect().height), vvH: Math.round(fake.height), tf: stage.style.transform, cardTop: Math.round(r1.top), headBottom: Math.round(top.bottom), cardBottom: Math.round(r1.bottom), limit: Math.round(fake.height - 56), taTop: Math.round(ta.top), srcBottom: Math.round(sr.bottom), before: Math.round(r0.height), after: Math.round(r1.height) });
+    // 키보드 값이 그대로인 신호가 더 와도 카드 크기·자리가 변하지 않는다 (출렁임 없음)
+    for (let i = 0; i < 8; i++) { fake.dispatchEvent(new Event('scroll')); await wait(30); }
+    const r2 = prev.getBoundingClientRect(); out.stable = Math.abs(r2.top - r1.top) < 0.5 && Math.abs(r2.height - r1.height) < 0.5;
+    // 키보드가 내려간다
+    fake.height = innerHeight; fake.dispatchEvent(new Event('resize')); await wait(700);
+    out.kbOff = !root.classList.contains('kb') && root.style.height === '';
+    root.querySelector('.ce-x').click(); await wait(300); root.querySelector('.ce-x') && root.querySelector('.ce-x').click(); await wait(300);
+    delete window.visualViewport;
+    return out;
+  });
+  ok('글 고치기: 키보드가 올라오면 카드가 윗줄 아래·키보드 위 막대 위의 남는 자리에 통째로 들어가고, 밀어 올리지 않는다', kb.inl && kb.kb && kb.rootH === kb.vvH && !kb.tf && kb.cardTop >= kb.headBottom - 1 && kb.cardBottom <= kb.limit + 1 && kb.srcBottom <= kb.limit + 1, JSON.stringify(kb));
+  ok('글 고치기: 키보드 신호가 연달아 와도 카드 크기·자리가 흔들리지 않고, 키보드가 내려가면 원래대로 돌아온다', kb.stable && kb.kbOff, JSON.stringify(kb));
+}
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} 통과`);
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));

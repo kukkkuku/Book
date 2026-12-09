@@ -62,6 +62,7 @@ export function openCardEditor(opts) {
       : (opts.canReextract ? '<button class="ce-btn ghost" id="ceRe" type="button">다시 추출</button>' : ''))
       + (editing ? '<button class="ce-btn" data-do="update" type="button" id="cardSave">저장</button>' : '<button class="ce-btn" data-do="new" type="button" id="cardSave">저장</button>')
       + '<button class="x-btn ce-x" type="button" aria-label="닫기">✕</button>';
+    const scrollY0 = window.scrollY; // 편집 중에는 뒤 화면을 고정해 두고(키보드가 올라올 때 화면이 따로 밀리지 않게), 닫을 때 원래 자리로 돌려놓는다
     document.body.append(root); document.body.classList.add('editing', 'ce-open');
     // 뒤에 깔린 책 화면은 숨기고 입력칸·버튼이 선택되지 않게 막는다 (키보드 위쪽 ∧∨ 이동 막대에 뒤 화면의 입력칸이 끼지 않고, 키보드 사이로 뒤 화면이 비치지 않는다)
     const appEl = document.getElementById('app'); const wasInert = appEl ? appEl.inert : false; if (appEl) appEl.inert = true;
@@ -125,9 +126,7 @@ export function openCardEditor(opts) {
       sep.style.margin = `${34 * sc}px 0 ${25 * sc}px ${b.align === 'left' ? 0 : b.align === 'center' ? 'auto' : 'auto'}`; sep.style.marginLeft = b.align === 'left' ? '0' : 'auto'; sep.style.marginRight = b.align === 'right' ? '0' : 'auto';
       sep.style.width = (84 * sc) + 'px'; sep.style.height = Math.max(2, 5 * sc) + 'px'; sep.style.background = b.accent;
       src.style.font = `${b.weight} ${b.srcSize * sc}px ${b.family}`; src.style.lineHeight = (b.srcSize * 1.4 * sc) + 'px'; src.style.height = (b.srcSize * 1.4 * sc + 4) + 'px'; src.style.textAlign = b.align; src.style.color = b.sub;
-      if (typeof shiftForKeyboard === 'function' && !shifting) { shifting = true; try { shiftForKeyboard(); } finally { shifting = false; } }
     }
-    let shifting = false;
     function startInline(at) {
       if (inline || !lastBox || closed || saving || Date.now() - inlineEndedAt < 500) return;
       closeTray(); // 글을 고칠 때는 조작판을 접어 카드가 화면을 채운다
@@ -445,25 +444,20 @@ export function openCardEditor(opts) {
 
     // ── 닫기·저장 ──
     const vv = window.visualViewport;
-    // 글을 고칠 때는 카드가 화면을 가득 채운 채로 두고, 키보드는 그 위로 올라오게 한다.
-    // 입력 중인 글이 키보드에 가려지면 카드를 그만큼만 위로 밀어 올린다.
+    // 글을 고칠 때: 키보드 위에 남는 공간에 카드가 통째로 들어가도록 크기만 맞춘다.
+    // 카드를 밀어 올리거나 겹쳐 가리지 않고, 키보드가 움직이는 동안 들어오는 크기 변화는 한 번으로 모아서 화면이 출렁이지 않게 한다.
     const kbOn = () => !!vv && window.innerHeight - vv.height > 120;
-    const shiftForKeyboard = () => {
-      stage.style.transform = '';
-      if (!kbOn() || !inline) return;
-      const top = root.querySelector('.ce-top').getBoundingClientRect().bottom;
-      const visBottom = vv.offsetTop + vv.height - 56; // 키보드 위 ∧∨✓ 막대 높이만큼 더 비운다
-      const need = inline.src.getBoundingClientRect().bottom + 12 - visBottom; // 출처 줄까지 보이게
-      const room = inline.ta.getBoundingClientRect().top - top - 8; // 글 첫 줄이 윗줄 밑으로 들어가지 않게
-      const dy = Math.max(0, Math.min(need, room));
-      if (dy > 0) stage.style.transform = `translateY(${-Math.round(dy)}px)`;
-    };
-    const fitKeyboard = () => {
-      if (!vv) return;
-      if (kbOn()) { root.style.bottom = 'auto'; root.style.height = window.innerHeight + 'px'; root.style.top = vv.offsetTop + 'px'; root.classList.add('kb'); }
+    let kbKey = '', fitRaf = 0;
+    const applyKeyboard = () => {
+      fitRaf = 0; if (closed) return;
+      const on = kbOn(), key = on ? Math.round(vv.height) + '|' + Math.round(vv.offsetTop) : '';
+      if (key === kbKey) return; // 값이 그대로면 아무것도 바꾸지 않는다
+      kbKey = key;
+      if (on) { root.style.bottom = 'auto'; root.style.top = vv.offsetTop + 'px'; root.style.height = vv.height + 'px'; root.classList.add('kb'); }
       else { root.style.bottom = ''; root.style.height = ''; root.style.top = ''; root.classList.remove('kb'); }
-      requestAnimationFrame(() => { placeInline(); shiftForKeyboard(); });
+      requestAnimationFrame(placeInline);
     };
+    const fitKeyboard = () => { if (!fitRaf) fitRaf = requestAnimationFrame(applyKeyboard); };
     if (vv) { vv.addEventListener('resize', fitKeyboard); vv.addEventListener('scroll', fitKeyboard); }
     function close(result) {
       if (closed) return;
@@ -471,6 +465,7 @@ export function openCardEditor(opts) {
       closed = true; clearTimeout(timer); window.removeEventListener('resize', placeInline);
       urls.forEach((u) => URL.revokeObjectURL(u));
       root.remove(); document.body.classList.remove('ce-open'); if (appEl) appEl.inert = wasInert; if (!document.getElementById('editor')) document.body.classList.remove('editing');
+      try { window.scrollTo(0, scrollY0); } catch (e) { /* 무시 */ }
       resolve(result);
     }
     root.querySelector('.ce-x').addEventListener('click', () => {
