@@ -1432,46 +1432,23 @@ console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Lib
   ok('확대한 채로 글 고치기: 키보드가 올라와도 글 끝 커서가 가려지지 않고, 글을 더 쳐도 배율이 유지된다', zt.lastLineVisible && zt.stillInl && zt.keepScale && zt.text, JSON.stringify(zt));
   ok('확대한 채로 글 고치기: 글 쓰는 중에도 카드 빈 곳이나 입력칸을 끌면 화면이 움직이고(글 고치기 유지), 빈 곳을 가볍게 누르면 끝난다', zt.panOutside && zt.panInside && zt.tapEnds, JSON.stringify(zt));
 }
-// ── 책장 모아보기: 책등이 읽은 정도만큼 차오르고, 북마크는 내가 표시하며, 표지 색상을 따른다 ──
+// ── 읽은 정도 · 북마크: 목록 카드의 ⋯ 메뉴에서 정하고 책 정보에 저장된다 ──
 {
   await toLibrary();
-  const info = await page.evaluate(async () => {
+  const id = await page.evaluate(async () => {
     const DB = await import('./js/db.js');
-    const a = await DB.putBook(DB.newBookRecord({ title: '책장 시험 하나', authors: ['저자'], progress: 40, marked: false, color: '#a0522d' }));
-    const b = await DB.putBook(DB.newBookRecord({ title: '책장 시험 둘', authors: ['저자'] }));
-    const list = await DB.listBooks(); return { a: list.find((x) => x.title === '책장 시험 하나').id, b: list.find((x) => x.title === '책장 시험 둘').id };
+    await DB.putBook(DB.newBookRecord({ title: '읽은 정도 시험', authors: ['저자'] }));
+    return (await DB.listBooks()).find((x) => x.title === '읽은 정도 시험').id;
   });
   await page.reload(); await page.waitForSelector('#bookList');
-  const listFirst = await page.locator('.book-card', { hasText: '책장 시험 하나' }).innerText();
-  await page.click('.lib-seg button[data-mode=shelf]'); await page.waitForSelector('#shelf .spine');
-  const sa = page.locator(`.spine[data-book="${info.a}"]`), sb = page.locator(`.spine[data-book="${info.b}"]`);
-  const g = await page.evaluate(({ a, b }) => {
-    const q = (id) => document.querySelector(`.spine[data-book="${id}"]`), bottom = (id) => Math.round(q(id).getBoundingClientRect().bottom);
-    const fill = (id) => q(id).querySelector('.fill').getBoundingClientRect().height / q(id).getBoundingClientRect().height;
-    return { fa: +fill(a).toFixed(2), fb: +fill(b).toFixed(2), ba: bottom(a), bb: bottom(b), ha: Math.round(q(a).getBoundingClientRect().height), hb: Math.round(q(b).getBoundingClientRect().height), bgA: getComputedStyle(q(a).querySelector('.fill')).backgroundImage, bgB: getComputedStyle(q(b).querySelector('.fill')).backgroundImage, rib: getComputedStyle(q(a).querySelector('.rib')).opacity };
-  }, info);
-  ok('책장 보기: 책등이 읽은 정도(40%)만큼 차오르고 안 읽은 책은 비어 있으며, 모든 책등의 아래가 선반에 나란히 놓인다', Math.abs(g.fa - 0.4) < 0.03 && g.fb === 0 && g.ba === g.bb, JSON.stringify(g));
-  ok('책장 보기: 책등 색은 표지 색상을 따르고(색을 정한 책), 안 정한 책은 기본 색을 쓰며, 북마크가 없으면 리본이 보이지 않는다', /rgb/.test(g.bgA) && g.bgA !== g.bgB && g.rib === '0', JSON.stringify(g));
-  ok('목록 보기에서도 읽은 정도가 작게 보인다', /읽은 정도 40%/.test(listFirst), listFirst);
-  // 책을 눌러 읽은 정도와 북마크를 바꾼다
-  await sb.click(); await page.waitForSelector('#pgRange');
-  await page.locator('.pg-quick button[data-q="100"]').click(); await page.click('#pgMark'); await page.waitForTimeout(300);
-  const after = await page.evaluate(async (id) => { const DB = await import('./js/db.js'); const b = await DB.getBook(id); const q = document.querySelector(`.spine[data-book="${id}"]`); return { p: b.progress, m: b.marked, mark: q.classList.contains('mark'), done: q.dataset.p }; }, info.b);
-  ok('책을 눌러 `다 읽음`과 북마크를 켜면 책 정보에 저장되고 뒤의 책등도 바로 바뀐다', after.p === 100 && after.m === true && after.mark && after.done === '100', JSON.stringify(after));
-  await page.locator('#sheetClose').click(); await page.waitForTimeout(300);
-  const chips = await page.locator('.sh-chips button').allInnerTexts();
-  await page.locator('.sh-chips button[data-filter=mark]').click(); await page.waitForTimeout(300);
-  const onlyMark = await page.locator('#shelf .spine').count(), markIds = await page.locator('#shelf .spine').evaluateAll((els) => els.map((e) => e.dataset.book));
-  await page.locator('.sh-chips button[data-filter=done]').click(); await page.waitForTimeout(300);
-  const onlyDone = await page.locator('#shelf .spine').evaluateAll((els) => els.map((e) => e.dataset.book));
-  await page.locator('.sh-chips button[data-filter=all]').click();
-  ok('책장 걸러 보기: 북마크 · 다 읽음 칩이 맞는 책만 보여 준다', chips.length === 5 && markIds.length === onlyMark && markIds.includes(info.b) && !markIds.includes(info.a) && onlyDone.includes(info.b), JSON.stringify({ chips, markIds, onlyDone }));
-  // 보기 방식은 다시 열어도 기억한다
-  await page.reload(); await page.waitForSelector('#shelf .spine');
-  const keepMode = await page.locator('.lib-seg button[data-mode=shelf]').getAttribute('aria-pressed');
-  ok('책장 보기를 고르면 다시 열어도 책장으로 열린다', keepMode === 'true');
-  await page.click('.lib-seg button[data-mode=list]'); await page.waitForSelector('#bookList');
-  ok('목록으로 돌아오면 기존 책 카드 목록이 그대로 보인다', await page.locator('.book-card').count() >= 3);
+  ok('서재: 책장 보기 전환 단추가 없고 책 목록만 보인다', (await page.locator('.lib-seg, #shelf').count()) === 0);
+  await page.locator('.book-card', { hasText: '읽은 정도 시험' }).locator('.more').click();
+  await page.locator('.menu-item', { hasText: '읽은 정도' }).click(); await page.waitForSelector('#pgRange');
+  await page.locator('.pg-quick button[data-q="50"]').click(); await page.click('#pgMark'); await page.waitForTimeout(300);
+  const after = await page.evaluate(async (bid) => { const DB = await import('./js/db.js'); const b = await DB.getBook(bid); return { p: b.progress, m: b.marked }; }, id);
+  await page.locator('#sheetClose').click(); await page.waitForTimeout(400);
+  const card = await page.locator('.book-card', { hasText: '읽은 정도 시험' }).innerText();
+  ok('책 카드 메뉴에서 읽은 정도와 북마크를 정하면 저장되고 카드에 작게 보인다', after.p === 50 && after.m === true && /읽은 정도 50%/.test(card) && /🔖/.test(card), JSON.stringify({ after, card }));
 }
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} 통과`);
