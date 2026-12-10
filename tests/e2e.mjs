@@ -1432,24 +1432,6 @@ console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Lib
   ok('확대한 채로 글 고치기: 키보드가 올라와도 글 끝 커서가 가려지지 않고, 글을 더 쳐도 배율이 유지된다', zt.lastLineVisible && zt.stillInl && zt.keepScale && zt.text, JSON.stringify(zt));
   ok('확대한 채로 글 고치기: 글 쓰는 중에도 카드 빈 곳이나 입력칸을 끌면 화면이 움직이고(글 고치기 유지), 빈 곳을 가볍게 누르면 끝난다', zt.panOutside && zt.panInside && zt.tapEnds, JSON.stringify(zt));
 }
-// ── 읽은 정도 · 북마크: 목록 카드의 ⋯ 메뉴에서 정하고 책 정보에 저장된다 ──
-{
-  await toLibrary();
-  const id = await page.evaluate(async () => {
-    const DB = await import('./js/db.js');
-    await DB.putBook(DB.newBookRecord({ title: '읽은 정도 시험', authors: ['저자'] }));
-    return (await DB.listBooks()).find((x) => x.title === '읽은 정도 시험').id;
-  });
-  await page.reload(); await page.waitForSelector('#bookList');
-  ok('서재: 책장 보기 전환 단추가 없고 책 목록만 보인다', (await page.locator('.lib-seg, #shelf').count()) === 0);
-  await page.locator('.book-card', { hasText: '읽은 정도 시험' }).locator('.more').click();
-  await page.locator('.menu-item', { hasText: '읽은 정도' }).click(); await page.waitForSelector('#pgRange');
-  await page.locator('.pg-quick button[data-q="50"]').click(); await page.click('#pgMark'); await page.waitForTimeout(300);
-  const after = await page.evaluate(async (bid) => { const DB = await import('./js/db.js'); const b = await DB.getBook(bid); return { p: b.progress, m: b.marked }; }, id);
-  await page.locator('#sheetClose').click(); await page.waitForTimeout(400);
-  const card = await page.locator('.book-card', { hasText: '읽은 정도 시험' }).innerText();
-  ok('책 카드 메뉴에서 읽은 정도와 북마크를 정하면 저장되고 카드에 작게 보인다', after.p === 50 && after.m === true && /읽은 정도 50%/.test(card) && /🔖/.test(card), JSON.stringify({ after, card }));
-}
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} 통과`);
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));

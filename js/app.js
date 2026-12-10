@@ -1528,32 +1528,6 @@ async function runExport(bookId) {
   } catch (e) { showStatus({ kind: 'err', title: 'PDF를 만들지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
 }
 
-// ───────────────────────── 읽은 정도 · 북마크 ─────────────────────────
-// 책마다 progress(0~100, 읽은 정도)와 marked(북마크) 두 값을 책 정보에 저장한다. (책장 모아보기는 시안 proto-shelf.html 에 남겨 둠)
-const progOf = (b) => Math.max(0, Math.min(100, Math.round(+b.progress || 0)));
-// 책을 누르면 아래에서 올라오는 창: 읽은 정도(막대·빠른 버튼)와 북마크
-function progressSheet(book) {
-  let p = progOf(book), m = !!book.marked;
-  const range = el('input', { type: 'range', min: '0', max: '100', step: '5', value: String(p), 'aria-label': '읽은 정도', id: 'pgRange' });
-  const pct = el('span', { class: 'pg-pct', text: p + '%' });
-  const mark = el('button', { class: 'btn sub pg-mark', id: 'pgMark', style: 'flex:1' });
-  const paint = () => {
-    range.value = String(p); pct.textContent = p + '%'; mark.textContent = m ? '🔖 북마크 해제' : '🔖 북마크'; mark.classList.toggle('on', m);
-  };
-  const save = () => DB.patchBook(book.id, { progress: p, marked: m, progressAt: Date.now() }).catch((e) => console.warn(e));
-  range.addEventListener('input', () => { p = +range.value; paint(); save(); });
-  mark.addEventListener('click', () => { m = !m; paint(); save(); });
-  paint();
-  openSheet([
-    el('h2', { text: book.title }),
-    (book.authors || [])[0] ? el('p', { class: 'hint', text: book.authors.join(', ') }) : null,
-    el('div', { class: 'pg-row' }, el('b', { text: '읽은 정도' }), range, pct),
-    el('div', { class: 'pg-quick' }, ...[['읽기 전', 0], ['읽는 중', 50], ['다 읽음', 100]].map(([name, v]) => el('button', { class: 'btn sub', 'data-q': String(v), text: name, onclick: () => { p = v; paint(); save(); } }))),
-    el('div', { class: 'row', style: 'margin-top:12px;gap:8px' }, mark,
-      el('button', { class: 'btn accent', style: 'flex:1', id: 'pgOpen', text: '책 열기', onclick: () => { closeSheet(true); renderLibrary(); openBookFromLibrary(book.id); } })),
-  ], { onClose: () => { if (S.view === 'library') renderLibrary(); } });
-}
-
 async function bookCard(b) {
   const [cnt, first] = await Promise.all([DB.countItems(b.id), DB.firstItem(b.id)]);
   const th = el('div', { class: 'th' }, '📕');
@@ -1567,7 +1541,7 @@ async function bookCard(b) {
   const li = el('li', { class: 'book-card' + (bcol ? ' colored' : ''), 'data-book': b.id },
     el('button', { class: 'hit', 'aria-label': b.title, onclick: () => openBookFromLibrary(b.id) }),
     th,
-    el('div', {}, el('small', { text: `${fmtDate(b.createdAt)} 추가${(b.authors || [])[0] ? ' · ' + b.authors[0] : ''}` }), el('h3', { text: b.title }), el('span', { class: 'cnt', text: `이미지 ${cnt}장` }), (progOf(b) > 0 || b.marked) ? el('span', { class: 'pg-mini', text: `${b.marked ? '🔖 ' : ''}${progOf(b) > 0 ? `읽은 정도 ${progOf(b)}%` : ''}` }) : null),
+    el('div', {}, el('small', { text: `${fmtDate(b.createdAt)} 추가${(b.authors || [])[0] ? ' · ' + b.authors[0] : ''}` }), el('h3', { text: b.title }), el('span', { class: 'cnt', text: `이미지 ${cnt}장` })),
     el('button', { class: 'more', 'aria-label': `${b.title} 더 보기`, onclick: (e) => { e.stopPropagation(); bookCardMenu(b); }, text: '⋯' }));
   if (bcol) { li.style.setProperty('--bc', bcol.accent); li.style.setProperty('--bc1', bcol.c1); li.style.setProperty('--bc2', bcol.c2 || bcol.c1); }
   return li;
@@ -1612,7 +1586,6 @@ async function moveSheet(book, done) {
 function bookCardMenu(b) {
   openSheet([
     el('h2', { text: b.title }),
-    menuItem('📖 읽은 정도 · 북마크', () => progressSheet(b)),
     menuItem('📁 폴더로 이동', () => moveSheet(b)),
     menuItem('🎨 표지 색상 바꾸기', () => openColorSheet(b, () => renderLibrary())),
     menuItem('📄 모은 자료 전체를 PDF로 저장', () => exportSheet(b.id)),
