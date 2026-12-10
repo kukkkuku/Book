@@ -17,6 +17,7 @@ import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
+import { enableBookDrag } from './dragdrop.js';
 
 const S = {
   book: null, items: [], idx: 0, busy: false,
@@ -1138,6 +1139,7 @@ const NEW_FOLDER_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><ellipse c
 const svgEl = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
 
 const libUrls = [];
+let libBooks = [], libFolders = []; // 서재에 지금 보이는 책 · 폴더(끌어 넣기에서 제목 · 폴더 이름을 찾는 데 쓴다)
 const hashFolder = () => { const m = location.hash.match(/^#\/folder\/(.+)$/); return m ? decodeURIComponent(m[1]) : ''; };
 const setHashFolder = (id) => { try { history.replaceState(null, '', id ? `#/folder/${encodeURIComponent(id)}` : location.pathname + location.search); } catch (e) { /* 무시 */ } };
 
@@ -1156,6 +1158,7 @@ async function renderLibrary() {
   const inFolder = (id) => books.filter((b) => b.folderId === id);
   const loose = books.filter((b) => !b.folderId || !folders.some((f) => f.id === b.folderId));
   const shown = active ? inFolder(active.id) : loose;
+  libBooks = books; libFolders = folders;
   const add = el('button', { class: 'btn-main', id: 'btnAddBook', onclick: () => startCapture(), text: '책 추가' });
   const parts = [];
 
@@ -1176,7 +1179,7 @@ async function renderLibrary() {
     }
     grid.append(el('button', { class: 'folder-tile new', id: 'folderNew', onclick: () => newFolder() }, svgEl(NEW_FOLDER_SVG), el('b', { text: '새 폴더' }), el('span', { text: '\u00a0' })));
     parts.push(grid);
-    if (folders.length && loose.length) parts.push(el('h2', { class: 'sec-title', text: `폴더에 넣지 않은 책 ${loose.length}` }));
+    if (folders.length && loose.length) parts.push(el('h2', { class: 'sec-title', text: `폴더에 넣지 않은 책 ${loose.length}` }), el('p', { class: 'drag-hint', id: 'dragHint', text: '책 카드나 책등을 꾹 눌렀다가 위의 폴더로 끌어다 놓으면 폴더에 들어가요' }));
   }
 
   if (!shown.length) {
@@ -1763,6 +1766,26 @@ async function init() {
   // 되돌리기 알림은 다른 곳을 만지면 바로 사라진다
   document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);
   S.openFolder = hashFolder();
+  // 서재: 책 카드를 꾹 눌러 폴더 아이콘으로 끌어 넣기(폴더를 연 화면에서는 폴더 아이콘이 없어 쓰지 않는다)
+  enableBookDrag($('#libBody'), {
+    canDrag: () => S.view === 'library' && !S.openFolder,
+    info: (id) => {
+      const b = libBooks.find((x) => x.id === id);
+      const img = document.querySelector(`.book-card[data-book="${CSS.escape(id)}"] .th img`);
+      return b ? { title: b.title || '', thumb: img ? img.src : '' } : null;
+    },
+    folderName: (fid) => (libFolders.find((f) => f.id === fid) || {}).name || '',
+    onDrop: async (id, to) => {
+      const b = libBooks.find((x) => x.id === id);
+      if (!b) return;
+      if (to === '__new') { await newFolder(id); return; }
+      const f = libFolders.find((x) => x.id === to);
+      if (!f || b.folderId === to) return;
+      try { await DB.patchBook(id, { folderId: to }); } catch (e) { return toast('폴더에 넣지 못했어요'); }
+      await renderLibrary();
+      toast(`「${(b.title || '').length > 24 ? b.title.slice(0, 24) + '…' : b.title}」을(를) 「${f.name}」 폴더에 넣었어요`);
+    },
+  });
   setMode('cover'); headerForBook(); renderStage();
   try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; S.keys.ai = { provider: 'gemini', key: '', model: '', baseUrl: '', ...(S.keys.ai || {}) }; } catch (e) { /* 무시 */ }
   DB.requestPersistence();
