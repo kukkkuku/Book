@@ -642,3 +642,16 @@ body.ce-open { background: var(--bg); position: fixed; inset: 0; width: 100%; ov
 .pg-quick .btn { flex: 1; }
 .pg-mark.on { background: #e3c9a4; }
 .book-card .pg-mini { display: block; margin-top: 4px; font-size: 12px; color: var(--ink2); }
+
+/* ───── 서재: 책을 끌어 폴더에 넣기 ───── */
+.book-card, .spine { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.book-card.dragging, .slot .spine.dragging { opacity: .4; }
+.folder-tile { border-radius: 16px; transition: transform .12s, background .12s; }
+.folder-tile.drop-over { transform: scale(1.05); background: var(--forest-soft); box-shadow: 0 0 0 2px var(--forest); }
+.drag-hint { margin: -4px 0 8px; font-size: 12px; color: var(--ink2); opacity: .8; }
+.drag-ghost { position: fixed; z-index: 90; width: 192px; padding: 6px; border-radius: 16px; border: 2px solid var(--forest); background: var(--paper); box-shadow: 0 12px 30px rgba(0,0,0,.28); pointer-events: none; }
+.drag-ghost .dg-row { display: flex; align-items: center; gap: 8px; }
+.drag-ghost img { width: 44px; height: 62px; object-fit: cover; border-radius: 8px; flex: none; }
+.drag-ghost b { font-size: 13px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: keep-all; overflow-wrap: anywhere; }
+.drag-ghost .dg-label { margin: 6px 0 0; padding: 5px 8px; border-radius: 10px; text-align: center; font-size: 12px; font-weight: 800; background: #eee9dd; color: var(--ink2); }
+.drag-ghost .dg-label.on { background: var(--forest); color: #fff; }
