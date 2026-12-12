@@ -190,9 +190,7 @@ body.busy .act, body.busy .fab-btn, body.busy .btn-main { pointer-events: none; 
 
 #toast { position: fixed; left: 50%; bottom: calc(150px + var(--sab)); transform: translateX(-50%); z-index: 80; background: rgba(32,28,22,.92); color: #fff; padding: 11px 16px; border-radius: 16px; font-size: 14px; max-width: 86vw; text-align: center; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
-@media (min-width: 700px) {
-  #app { max-width: 520px; margin: 0 auto; left: 50%; right: auto; width: 520px; transform: translateX(-50%); }
-}
+
 
 /* ───────── 촬영·책 화면: 검은 바탕 + 금빛 포인트 ───────── */
 #bookView {
@@ -644,4 +642,14 @@ body.ce-open { background: var(--bg); position: fixed; inset: 0; width: 100%; ov
   .folder-tile.new svg [stroke="#3a3330"] { stroke: #c9c4b8; }
   .folder-tile.new svg [fill="#fff"] { fill: #2a2e32; }
   .theme-sw .sw-face, .palette .sw { box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+}
+
+/* ───────── 아이패드처럼 넓은 화면: 서재는 여러 줄로, 책 화면은 크게, 시트는 가운데 ───────── */
+@media (min-width: 700px) {
+  .lib-top, #libBody { padding-left: max(28px, calc(50% - 480px)); padding-right: max(28px, calc(50% - 480px)); }
+  .folder-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 24px 12px; }
+  .book-list { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+  #sheet { max-width: 600px; margin: 0 auto; }
+  #bookView .bar-row { width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
+  #cardEditor .ce-tabs, #editor .ed-bar { width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
 }
