@@ -21,6 +21,22 @@ jobs:
           xcodebuild -project ios/Atlas.xcodeproj -scheme Atlas \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|Compiling|Swift Compilation" | tail -80
+      - name: 시뮬레이터에서 켜 보기 (실행 중 멈추는지 확인 + 첫 화면 사진)
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -path '*Debug-iphonesimulator/Atlas.app' -maxdepth 6 | head -1)
+          DEV=$(xcrun simctl list devices available | grep -m1 'iPhone' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl launch "$DEV" com.kukkkuku.atlas
+          sleep 8
+          xcrun simctl io "$DEV" screenshot launch.png
+          xcrun simctl spawn "$DEV" launchctl list | grep -i atlas || echo "앱 프로세스 없음(멈췄을 수 있음)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-screenshot
+          path: launch.png
       - name: 전체 로그 (실패했을 때)
         if: failure()
         run: grep -nE "error:" build.log | head -60 || true
