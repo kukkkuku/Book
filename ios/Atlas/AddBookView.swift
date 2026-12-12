@@ -40,7 +40,7 @@ struct AddBookView: View {
 
                     HStack {
                         TextField("제목이나 ISBN으로 찾기", text: $query)
-                            .textFieldStyle(.roundedBorder)
+                            .fieldBox()
                             .submitLabel(.search)
                             .onSubmit { Task { await runSearch() } }
                         Button("검색") { Task { await runSearch() } }.softButton()

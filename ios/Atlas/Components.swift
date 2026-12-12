@@ -178,12 +178,19 @@ extension View {
         self.font(.headline)
             .foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 11)
-            .background(Theme.forest, in: Capsule())
+            .background(Theme.forestFill, in: Capsule())
+    }
+    /// 한 줄 입력칸(밝은 · 어두운 화면 모두 카드와 같은 색)
+    func fieldBox() -> some View {
+        self.textFieldStyle(.plain)
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(Theme.paper, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
     }
     func softButton() -> some View {
         self.font(.subheadline.weight(.semibold))
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(Color(red: 0.92, green: 0.91, blue: 0.86), in: Capsule())
+            .background(Theme.soft, in: Capsule())
     }
 }

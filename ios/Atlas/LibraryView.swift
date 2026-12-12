@@ -83,7 +83,7 @@ struct LibraryView: View {
                     Button("책 추가") { showAdd = true }
                         .buttonStyle(.borderedProminent)
                         .buttonBorderShape(.capsule)
-                        .tint(Theme.forest)
+                        .tint(Theme.forestFill)
                         .accessibilityLabel("책 추가")
                 }
             }

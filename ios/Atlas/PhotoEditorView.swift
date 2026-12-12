@@ -188,7 +188,7 @@ struct PhotoEditorView: View {
                         Button(b.0) { brushIndex = i }
                             .font(.footnote.weight(.semibold))
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(i == brushIndex ? Theme.forest : Color(red: 0.92, green: 0.91, blue: 0.86), in: Capsule())
+                            .background(i == brushIndex ? Theme.forestFill : Theme.soft, in: Capsule())
                             .foregroundStyle(i == brushIndex ? Color.white : Theme.ink)
                     }
                 }
@@ -236,7 +236,7 @@ struct PhotoEditorView: View {
         for pt in [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY)] {
             let h = Path(ellipseIn: CGRect(x: pt.x - 9, y: pt.y - 9, width: 18, height: 18))
             d.fill(h, with: .color(.white))
-            d.stroke(h, with: .color(Theme.forest), lineWidth: 2)
+            d.stroke(h, with: .color(Theme.forestFill), lineWidth: 2)
         }
     }
 

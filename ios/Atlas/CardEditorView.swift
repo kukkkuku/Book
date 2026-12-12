@@ -151,7 +151,7 @@ struct CardEditorView: View {
                         .background(Theme.paper, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
                     TextField("화자 · 출처 (선택)", text: $source)
-                        .textFieldStyle(.roundedBorder)
+                        .fieldBox()
 
                     HStack(spacing: 8) {
                         Button { saveToPhotos() } label: { Label("사진에 저장", systemImage: "square.and.arrow.down").primaryButton() }
