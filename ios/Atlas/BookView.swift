@@ -201,6 +201,7 @@ struct PhotoDetailView: View {
     @State private var note = ""
     @State private var cardSeed: CardSeed?
     @State private var showDelete = false
+    @State private var showEditor = false
 
     var body: some View {
         ScrollView {
@@ -246,10 +247,16 @@ struct PhotoDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button { showEditor = true } label: { Image(systemName: "pencil.and.scribble") }
+                    .accessibilityLabel("사진 편집")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button(role: .destructive) { showDelete = true } label: { Image(systemName: "trash") }
             }
         }
         .task { image = UIImage(data: photo.imageData) }
+        .onChange(of: photo.imageData) { _, d in image = UIImage(data: d) }
+        .fullScreenCover(isPresented: $showEditor) { PhotoEditorView(photo: photo, book: book) }
         .sheet(item: $cardSeed) { CardEditorView(book: book, text: $0.text, source: $0.source) }
         .confirmationDialog("이 사진을 지울까요?", isPresented: $showDelete, titleVisibility: .visible) {
             Button("지우기", role: .destructive) {
