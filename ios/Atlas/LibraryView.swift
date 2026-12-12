@@ -52,6 +52,8 @@ struct LibraryView: View {
                                 Text("📚").font(.system(size: 44))
                                 Text("아직 책이 없어요").font(.headline).foregroundStyle(Theme.ink)
                                 Text("여기를 눌러 바코드를 찍거나 제목으로 찾아 보세요").font(.footnote).foregroundStyle(Theme.ink2)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 16)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 30)
@@ -73,7 +75,10 @@ struct LibraryView: View {
             .navigationTitle("서재")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showAdd = true } label: { Text("책 추가").primaryButton() }
+                    Button("책 추가") { showAdd = true }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .tint(Theme.forest)
                         .accessibilityLabel("책 추가")
                 }
             }
