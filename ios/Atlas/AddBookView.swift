@@ -122,20 +122,22 @@ struct AddBookView: View {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
         busy = true; message = ""
-        results = await BookLookup.search(q)
+        let r = await BookLookup.search(q)
+        results = r.books
         busy = false
-        if results.isEmpty { message = "찾지 못했어요. 제목을 다르게 쓰거나 직접 입력해 보세요." }
+        if results.isEmpty { message = "찾지 못했어요. 제목을 다르게 쓰거나 직접 입력해 보세요." + (r.hint.isEmpty ? "" : "\n" + r.hint) }
     }
 
     private func lookup(isbn: String) async {
         busy = true; message = ""
-        if let info = await BookLookup.byISBN(isbn) {
+        let r = await BookLookup.byISBN(isbn)
+        if let info = r.books.first {
             busy = false
             await add(info)
         } else {
             busy = false
             query = isbn
-            message = "ISBN \(isbn) 책 정보를 찾지 못했어요. 직접 입력해 주세요."
+            message = "ISBN \(isbn) 책 정보를 찾지 못했어요. 직접 입력하거나 제목으로 찾아 보세요." + (r.hint.isEmpty ? "" : "\n" + r.hint)
         }
     }
 
@@ -165,12 +167,13 @@ struct AddBookView: View {
             return
         }
         query = lines.prefix(2).joined(separator: " ")
-        results = await BookLookup.search(query)
-        if results.isEmpty {
-            results = await BookLookup.search(first)
+        var r = await BookLookup.search(query)
+        if r.books.isEmpty {
+            r = await BookLookup.search(first)
             query = first
         }
-        message = results.isEmpty ? "표지에서 \"\(first)\"를 읽었지만 책을 찾지 못했어요." : "표지에서 읽은 글자로 찾았어요. 맞는 책을 눌러 주세요."
+        results = r.books
+        message = results.isEmpty ? "표지에서 \"\(first)\"를 읽었지만 책을 찾지 못했어요." + (r.hint.isEmpty ? "" : "\n" + r.hint) : "표지에서 읽은 글자로 찾았어요. 맞는 책을 눌러 주세요."
     }
 
     private func add(_ info: BookInfo) async {

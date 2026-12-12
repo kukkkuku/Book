@@ -35,19 +35,27 @@ enum Keychain {
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var googleKey = ""
+    @State private var kakaoKey = ""
+    @State private var nlKey = ""
     @State private var saved = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
+                    SecureField("카카오 REST API 키", text: $kakaoKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("국립중앙도서관 서지정보 인증키", text: $nlKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     SecureField("Google Books API 키", text: $googleKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } header: {
-                    Text("책 정보 검색")
+                    Text("책 정보 검색 키")
                 } footer: {
-                    Text("비워 두어도 쓸 수 있어요. 키를 넣으면 검색 한도가 넉넉해져요. 키는 이 기기의 키체인에만 저장되고 다른 곳으로 보내지 않아요.")
+                    Text("한국 책은 카카오 도서나 국립중앙도서관 키를 넣으면 훨씬 잘 찾아요. 모두 비워 두어도 쓸 수 있지만(Google Books · Open Library) 한국 책은 못 찾을 수 있어요. 키는 이 기기의 키체인에만 저장되고, 책을 찾을 때 해당 서비스로만 보내요.")
                 }
                 Section("앱 정보") {
                     HStack {
@@ -63,11 +71,17 @@ struct SettingsView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("완료") {
                         Keychain.set("googleBooksKey", googleKey.trimmingCharacters(in: .whitespacesAndNewlines))
+                        Keychain.set("kakaoKey", kakaoKey.trimmingCharacters(in: .whitespacesAndNewlines))
+                        Keychain.set("nlKey", nlKey.trimmingCharacters(in: .whitespacesAndNewlines))
                         dismiss()
                     }
                 }
             }
-            .onAppear { googleKey = Keychain.get("googleBooksKey") }
+            .onAppear {
+                googleKey = Keychain.get("googleBooksKey")
+                kakaoKey = Keychain.get("kakaoKey")
+                nlKey = Keychain.get("nlKey")
+            }
         }
     }
 }
