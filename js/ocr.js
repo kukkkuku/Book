@@ -2,6 +2,7 @@
 import { loadScriptOnce, rotateCanvas, scaleCanvas } from './util.js';
 import { deskew, verticalLines, skewGuess, binarize, horizontalLines, lineSkew, stripEdgeMarks } from './imgproc.js';
 import { findIsbns } from './isbn.js';
+import { isNative, nativeOcr } from './native.js';
 
 const BASE = new URL('../vendor/', import.meta.url).href;
 let workerP = null;
@@ -356,6 +357,13 @@ export function mergeByLine(a, c) {
 // 돌려주는 값: { text, q, tries, low }  (low: 끝까지 해도 믿을 만하지 않음)
 export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = () => false } = {}) {
   const base = scaleCanvas(canvas, 2200);
+  if (isNative) { // 아이폰 앱: 띄어쓰기까지 정확한 애플 글자 인식을 먼저 쓰고, 아무것도 못 읽었을 때만 아래 방법으로 넘어간다
+    onStep('기본');
+    try {
+      const lines = await nativeOcr(base);
+      if (lines.length) return { text: lines.map((l) => l.text).join('\n'), lines, q: 100, tries: [{ label: '아이폰', q: 100 }], low: false };
+    } catch (e) { console.warn('아이폰 글자 인식 실패', e); }
+  }
   const results = [];
   const keep = (label, r, mode = 'col', onGeo = false) => {
     const lines = r.lines.filter((l) => l.conf >= 35 && tidyText(l.text));

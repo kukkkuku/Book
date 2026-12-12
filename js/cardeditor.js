@@ -1,6 +1,6 @@
 // 카드뉴스 편집기: 한 화면(위 미리보기 + 아래 조작판)에서 색·모양·사진 배경·글을 고치고 저장한다.
 // 새로 만들 때와 이미 만든 카드를 다시 고칠 때 같은 화면을 쓴다.
-import { renderCardNews, CARD_THEMES, CARD_RATIOS, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, fontSpec, flowText, PHOTO_FILTER_LIST } from './cardnews.js';
+import { renderCardNews, CARD_THEMES, CARD_RATIOS, COVER_RATIO, ratioOf, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, fontSpec, flowText, PHOTO_FILTER_LIST } from './cardnews.js';
 import { THEMES } from './themes.js';
 import { fileToCanvas, canvasToBlob, rng } from './util.js';
 import { PAINTS } from './paint.js';
@@ -18,10 +18,12 @@ const h = (html) => { const d = document.createElement('div'); d.innerHTML = htm
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => Math.round(v * 100) + '%';
 
-// opts: { book, text, source, style, bgBlob, bookPhotos:[{id, blob, thumb}], editing, toast, onExcerpt(text, source) }
+// cover: true 면 책 표지를 꾸민다(글 = 제목, 출처 = 저자, 비율 3:4 고정)
+// opts: { cover, book, text, source, style, bgBlob, bookPhotos:[{id, blob, thumb}], editing, toast, onExcerpt(text, source) }
 // 돌려주는 값: null(그냥 닫음) | { action:'new'|'update', canvas, text, source, style, bgBlob }
 export function openCardEditor(opts) {
-  const { book, bookPhotos = [], editing = false, toast = () => {} } = opts;
+  const { book, bookPhotos = [], editing = false, cover = false, toast = () => {} } = opts;
+  const TXT = cover ? { body: '제목', src: '저자', srcPh: '저자 (선택)' } : { body: '글', src: '화자 또는 출처', srcPh: '화자·출처 (선택)' };
   return new Promise((resolve) => {
     const st = {
       style: { ...DEFAULT_CARD, ...(opts.style || {}) },
@@ -31,6 +33,8 @@ export function openCardEditor(opts) {
       tab: 'text', open: false, sub: {}, cfam: '', sgrp: '종이', shapePicked: !!opts.shapePicked || editing, showBook: false, showIll: false, illust: '',
     };
     st.style.photo = undefined;
+    if (cover) st.style.ratio = COVER_RATIO[0];
+    if (!Number.isFinite(st.style.seed)) st.style.seed = st.text.length; // 글을 고쳐도 배경 무늬는 그대로
     if (opts.style && opts.style.usePhoto) st.usePhoto = true;
     const urls = [];
     let seq = 0, timer = 0, shapeSeq = 0, dirty = false, closed = false, saving = false, truncated = false;
@@ -41,15 +45,15 @@ export function openCardEditor(opts) {
     const prev = h('<canvas class="ce-prev" aria-label="카드뉴스 미리보기"></canvas>');
     const note = h('<p class="ce-note" hidden></p>');
     const panel = h('<div class="ce-panel"></div>');
-    const root = h(`<div id="cardEditor" role="dialog" aria-label="카드뉴스 ${editing ? '편집' : '만들기'}">
-      <div class="ce-top"><b>${editing ? '카드 편집' : '카드뉴스 만들기'}</b><span class="ce-save"></span></div>
+    const root = h(`<div id="cardEditor" role="dialog" aria-label="${cover ? '표지 편집' : `카드뉴스 ${editing ? '편집' : '만들기'}`}">
+      <div class="ce-top"><b>${cover ? '표지 편집' : editing ? '카드 편집' : '카드뉴스 만들기'}</b><span class="ce-save"></span></div>
       <main class="ce-stage"></main>
       <section class="ce-dock">
         <div class="ce-tabs" role="tablist">
           <button class="ce-tab" role="tab" data-tab="text"><span>✏️</span>글</button>
           <button class="ce-tab" role="tab" data-tab="color"><span>🎨</span>컬러·배경</button>
           <button class="ce-tab" role="tab" data-tab="photo"><span>🖼️</span>사진 배경</button>
-          <button class="ce-tab" role="tab" data-tab="ratio"><span>📐</span>화면비율</button>
+          ${cover ? '' : '<button class="ce-tab" role="tab" data-tab="ratio"><span>📐</span>화면비율</button>'}
         </div>
       </section></div>`);
     root.querySelector('.ce-stage').append(prev);
@@ -57,7 +61,7 @@ export function openCardEditor(opts) {
     root.querySelector('.ce-dock').append(panel);
     const saveBox = root.querySelector('.ce-save');
     // 위 줄: 제목 | (다시 추출 또는 새 카드로) | 저장 | ✕  (사진 편집 화면과 같은 배치)
-    saveBox.innerHTML = (editing
+    saveBox.innerHTML = (cover ? '' : editing
       ? '<button class="ce-btn ghost" data-do="new" type="button">새 카드로</button>'
       : (opts.canReextract ? '<button class="ce-btn ghost" id="ceRe" type="button">다시 추출</button>' : ''))
       + (editing ? '<button class="ce-btn" data-do="update" type="button" id="cardSave">저장</button>' : '<button class="ce-btn" data-do="new" type="button" id="cardSave">저장</button>')
@@ -70,7 +74,7 @@ export function openCardEditor(opts) {
     // ── 그리기 ──
     const rOpts = (extra = {}) => {
       const s = st.style;
-      const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, showBook: s.showBook !== false, fontPct: s.fontPct, inkColor: s.inkColor, align: s.align, ...extra };
+      const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, showBook: s.showBook !== false, fontPct: s.fontPct, inkColor: s.inkColor, align: s.align, vpos: s.vpos, seed: s.seed, cover, ...extra };
       if (!('photo' in extra) && st.usePhoto && st.img) o.photo = { ...st.ph, img: st.img }; // 모양 미리보기는 extra.photo=undefined 로 사진을 빼고 그린다
       return o;
     };
@@ -78,9 +82,11 @@ export function openCardEditor(opts) {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const my = ++seq;
-        const c = await renderCardNews(book, st.text, rOpts(inline ? { hideText: true } : {}));
+        const c = await renderCardNews(book, inline ? typingText() : st.text, rOpts(inline ? { hideText: true } : {}));
         if (my !== seq || closed) return;
-        if (!inline) { lastBox = c.__box || null; if (!st.text.trim() && !autoOpened && lastBox) { autoOpened = true; setTimeout(startInline, 0); } } // 빈 카드는 바로 글 입력칸을 연다
+        lastBox = c.__box || null;
+        if (inline) requestAnimationFrame(placeInline); // 글이 길어지면 카드에 맞게 줄어든 크기·자리로 입력칸도 다시 맞춘다
+        else { if (!cover && !st.text.trim() && !autoOpened && lastBox) { autoOpened = true; setTimeout(startInline, 0); } } // 빈 카드는 바로 글 입력칸을 연다
         prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0);
         prev.style.aspectRatio = `${c.width} / ${c.height}`;
         prev.classList.toggle('photo', st.usePhoto && !!st.img);
@@ -109,7 +115,7 @@ export function openCardEditor(opts) {
     };
     const resetView = () => { view.s = 1; view.x = 0; view.y = 0; applyView(); };
     const movePhoto = (base, dx, dy) => { // base: 시작할 때의 사진 위치, dx·dy: 손가락이 움직인 거리(화면 픽셀)
-      const [, W, H] = CARD_RATIOS.find((r) => r[0] === st.style.ratio) || CARD_RATIOS[0];
+      const [, W, H] = ratioOf(st.style.ratio);
       const sc = W / prev.offsetWidth, iw = st.img.width, ih = st.img.height, k = Math.max(W / iw, H / ih) * Math.max(1, st.ph.zoom);
       const ox = iw * k - W, oy = ih * k - H;
       if (ox > 1) st.ph.x = Math.max(0, Math.min(1, base.px - dx * sc / ox));
@@ -180,7 +186,8 @@ export function openCardEditor(opts) {
       box.style.left = (prev.offsetLeft + b.x * sc) + 'px'; box.style.top = (prev.offsetTop + b.y * sc) + 'px'; box.style.width = (b.w * sc) + 'px';
       const f = `${b.weight} ${b.size * sc}px ${b.family}`;
       ta.style.font = f; ta.style.lineHeight = (b.lh * sc) + 'px'; ta.style.textAlign = b.align; ta.style.color = b.ink; ta.style.caretColor = b.ink;
-      ta.style.height = '0'; ta.style.height = Math.max(b.lh * sc, ta.scrollHeight) + 'px';
+      ta.style.height = '0'; const full = Math.max(b.lh * sc, ta.scrollHeight), room = Math.max(b.lh * sc, b.room * sc);
+      ta.style.height = Math.min(full, room) + 'px'; ta.style.overflowY = full > room + 2 ? 'auto' : 'hidden'; // 아주 긴 글은 카드 밖으로 넘치지 않고 칸 안에서 밀어 본다
       sep.style.margin = `${34 * sc}px 0 ${25 * sc}px ${b.align === 'left' ? 0 : b.align === 'center' ? 'auto' : 'auto'}`; sep.style.marginLeft = b.align === 'left' ? '0' : 'auto'; sep.style.marginRight = b.align === 'right' ? '0' : 'auto';
       sep.style.width = (84 * sc) + 'px'; sep.style.height = Math.max(2, 5 * sc) + 'px'; sep.style.background = b.accent;
       src.style.font = `${b.weight} ${b.srcSize * sc}px ${b.family}`; src.style.lineHeight = (b.srcSize * 1.4 * sc) + 'px'; src.style.height = (b.srcSize * 1.4 * sc + 4) + 'px'; src.style.textAlign = b.align; src.style.color = b.sub;
@@ -221,19 +228,46 @@ export function openCardEditor(opts) {
       if (!dx && !dy) return;
       view.x += dx; view.y += dy; applyView();
     }
+    // 쓰는 중인 글의 크기를 잴 때는 빈 줄도 한 줄로 센다(입력칸에는 빈 줄이 보이므로)
+    const typingText = () => (inline ? inline.ta.value : st.text).split('\n').map((l) => (l.trim() ? l : '\u200b')).join('\n');
+    // 누른 자리의 글자 사이에 커서를 둔다: 입력칸과 똑같은 모양의 글을 잠깐 겹쳐 놓고 몇 번째 글자인지 읽는다
+    function caretAt(el, at) {
+      const end = el.value.length;
+      if (!at || !document.caretRangeFromPoint || !el.value) return end;
+      const m = document.createElement('div');
+      m.style.cssText = `position:absolute;left:${el.offsetLeft}px;top:${el.offsetTop - el.scrollTop}px;z-index:9;opacity:0;-webkit-user-select:text;user-select:text;white-space:pre-wrap;word-break:keep-all;overflow-wrap:break-word;width:${el.clientWidth}px;font:${el.style.font};line-height:${el.style.lineHeight};text-align:${el.style.textAlign}`;
+      m.textContent = el.value; el.parentNode.append(m);
+      const r = document.caretRangeFromPoint(at.x, at.y), ok = r && r.startContainer === m.firstChild;
+      const n = ok ? r.startOffset : end; m.remove();
+      return n;
+    }
+    // 아이폰은 입력칸을 누르면 커서를 낱말 끝으로만 보내서, 붙어 읽힌 글자 사이를 띄울 수 없다. 누른 글자 사이로 직접 옮긴다.
+    // 길게 눌러 끌기 · 두 번 눌러 낱말 고르기는 아이폰 동작 그대로 둔다
+    function tapCaret(el) {
+      let down = null;
+      el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+      el.addEventListener('click', (e) => {
+        const d = down; down = null;
+        if (!d || e.detail > 1 || Date.now() - d.t > 400 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return;
+        const n = caretAt(el, { x: e.clientX, y: e.clientY }), v = el.value;
+        const put = () => { if (document.activeElement === el && el.value === v && el.selectionStart === el.selectionEnd && el.selectionStart !== n) el.setSelectionRange(n, n); };
+        put(); setTimeout(put, 0); setTimeout(put, 80); // 아이폰이 낱말 끝으로 옮긴 뒤에도 다시 맞춘다
+      });
+    }
     function startInline(at) {
       if (inline || !lastBox || closed || saving || Date.now() - inlineEndedAt < 500) return;
       closeTray(); // 글을 고칠 때는 조작판을 접어 카드가 화면을 채운다
       const box = h('<div class="ce-inline"></div>');
-      const ta = h('<textarea rows="1" aria-label="카드 글 고치기" placeholder="글을 입력하세요" spellcheck="false"></textarea>'); ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
+      const ta = h('<textarea rows="1" aria-label="카드 글 고치기" spellcheck="false"></textarea>'); ta.placeholder = `${TXT.body}을 입력하세요`; ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
       let edited = false;
       const sep = h('<div class="ce-inl-sep"></div>');
-      const src = h('<input type="text" aria-label="화자 또는 출처" placeholder="화자·출처 (선택)" spellcheck="false">'); src.value = st.source;
+      const src = h('<input type="text" spellcheck="false">'); src.setAttribute('aria-label', TXT.src); src.placeholder = TXT.srcPh; src.value = st.source;
       box.append(ta, sep, src); stage.append(box);
       enablePan(box);
       inline = { box, ta, sep, src, wasEdited: () => edited };
-      const sync = () => { edited = true; st.text = ta.value; st.source = src.value; touch(); st.exSaved = ''; placeInline(); };
+      const sync = () => { edited = true; st.text = ta.value; st.source = src.value; touch(); st.exSaved = ''; placeInline(); draw(0); };
       ta.addEventListener('input', sync); src.addEventListener('input', sync);
+      tapCaret(ta); tapCaret(src);
       const follow = () => requestAnimationFrame(reveal);
       for (const el of [ta, src]) { el.addEventListener('focus', follow); el.addEventListener('keyup', follow); el.addEventListener('click', follow); }
       inline.follow = follow; document.addEventListener('selectionchange', follow);
@@ -243,7 +277,7 @@ export function openCardEditor(opts) {
       const sr = src.getBoundingClientRect();
       const onSrc = !!at && at.y >= sr.top - 10 && at.y <= sr.bottom + 10 && at.x >= sr.left - 10 && at.x <= sr.right + 10;
       const first = onSrc ? src : ta;
-      first.focus({ preventScroll: true }); first.setSelectionRange(first.value.length, first.value.length);
+      first.focus({ preventScroll: true }); const pos = caretAt(first, at); first.setSelectionRange(pos, pos);
       root.classList.add('inl');
       if (inlineRO) inlineRO.observe(prev);
       draw(0); requestAnimationFrame(placeInline);
@@ -262,6 +296,7 @@ export function openCardEditor(opts) {
       if (!inline) return;
       if (blurTap) { blurTap = null; return; } // 두 번째 손가락: 확대·축소 중
       if (inline.box.contains(e.target)) return;
+      if (e.target.closest('.ce-top button')) return; // 저장 · 닫기: 여기서 키보드를 내리면 아이폰이 이어지는 누름을 버려서 저장이 안 된다
       if (view.s > 1) blurTap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() }; else blurNow();
     }, true);
     root.addEventListener('pointerup', (e) => {
@@ -300,7 +335,8 @@ export function openCardEditor(opts) {
     // 조작판 맨 위 줄: 칩으로 고르면 그 조절 하나만 보인다. items: [[키, 이름, 노드]], actions: [[id, 이름, 누르면 할 일]]
     function subs(tab, items, actions = [], title = '') {
       const cur = items.some((i) => i[0] === st.sub[tab]) ? st.sub[tab] : (items[0] || [])[0];
-      const bar = h(`<div class="ce-subs">${title ? `<b class="ce-ttl">${title}</b>` : ''}<div class="ce-scroll ce-subchips">${items.map(([k, n]) => `<button class="ce-chip ce-sub" type="button" data-sub="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}${actions.map(([id, n]) => `<button class="ce-chip ce-act" type="button" id="${id}">${n}</button>`).join('')}</div><button class="ce-fold" type="button" aria-label="접기">✕</button></div>`);
+      const acts = actions.map(([id, n]) => `<button class="ce-chip ce-act" type="button" id="${id}">${n}</button>`).join('');
+      const bar = h(`<div class="ce-subs">${title ? `<b class="ce-ttl">${title}</b>` : ''}<div class="ce-scroll ce-subchips">${tab === 'text' ? acts : ''}${items.map(([k, n]) => `<button class="ce-chip ce-sub" type="button" data-sub="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}${tab === 'text' ? '' : acts}</div><button class="ce-fold" type="button" aria-label="접기">✕</button></div>`);
       actions.forEach(([id,, fn]) => bar.querySelector('#' + id).addEventListener('click', fn));
       bar.querySelector('.ce-fold').addEventListener('click', closeTray);
       const nodes = items.map(([k,, node]) => { node.dataset.one = k; node.hidden = k !== cur; return node; });
@@ -415,7 +451,7 @@ export function openCardEditor(opts) {
     }
     const ILL = ['wash', 'papercut', 'dusk', 'sunroom', 'mist'].map((id) => [id, PAINTS[id].name]);
     const paintIllust = (key, W, H) => { const c = document.createElement('canvas'); c.width = W; c.height = H; PAINTS[key].draw(c.getContext('2d'), W, H, rng((book.title || 'card') + key)); return c; };
-    const cardSize = () => { const [, W, H] = CARD_RATIOS.find((r) => r[0] === st.style.ratio) || CARD_RATIOS[0]; return [W, H]; };
+    const cardSize = () => { const [, W, H] = ratioOf(st.style.ratio); return [W, H]; };
     async function useIllust(key) { // 일러스트는 사진 배경처럼 쓴다: 위치·확대·필터·글라스 박스를 그대로 고를 수 있다
       const c = paintIllust(key, ...cardSize());
       st.img = c; st.usePhoto = true; st.illust = key; Object.assign(st.ph, { x: 0.5, y: 0.5, zoom: 1, mode: 'orig', dark: 0, filter: '', soft: 0, contrast: 0 }); st.sub.photo = 'pick';
@@ -520,7 +556,7 @@ export function openCardEditor(opts) {
       const swap = h('<button class="ce-chip" type="button" id="ceSwap" aria-label="문장과 출처 서로 바꾸기">⇅ 출처와 바꾸기</button>');
       const setSaved = (on) => { if (!saveEx) return; saveEx.classList.toggle('done', on); saveEx.setAttribute('aria-pressed', on); saveEx.innerHTML = on ? '✓ 저장됨' : '📌 발췌 저장'; };
       setSaved(st.exSaved === st.text.trim() + '\n' + st.source.trim() && !!st.text.trim());
-      const row = h('<div class="ce-actrow"></div>'); row.append(copyBtn); if (saveEx) row.append(saveEx); row.append(swap);
+      const row = h('<div class="ce-actrow"></div>'); row.append(copyBtn); if (cover) swap.textContent = '⇅ 제목 · 저자 바꾸기'; if (saveEx) row.append(saveEx); row.append(swap);
       copyBtn.addEventListener('click', async () => {
         const v = st.text.trim(); if (!v) return toast('복사할 문장이 없어요');
         const full = st.source.trim() ? `${v}\n— ${st.source.trim()}` : v;
@@ -542,6 +578,7 @@ export function openCardEditor(opts) {
       const al = h(`<div class="ce-al" role="group" aria-label="정렬">${['left', 'center', 'right'].map((k) => `<button type="button" data-align="${k}" aria-label="${ALIGN_NAME[k]}" aria-pressed="${(s.align || 'left') === k}">${ALIGN_ICON[k]}</button>`).join('')}</div>`);
       al.addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (!b) return; s.align = b.dataset.align; touch(); al.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
       const alBox = h('<div class="ce-row"></div>'); alBox.append(al);
+      if (cover) { const v = seg([['top', '위'], ['', '가운데'], ['bottom', '아래']], s.vpos || '', (k) => { s.vpos = k; touch(); draw(); }); v.style.flex = '1'; alBox.append(v); }
       // 글자색
       const cur = /^#[0-9a-f]{6}$/i.test(s.inkColor || '') ? s.inkColor.toLowerCase() : '';
       const ink = h(`<div class="ce-inkrow"><span>색</span><div class="ce-scroll" id="ceInk">
@@ -551,7 +588,7 @@ export function openCardEditor(opts) {
       const paintInk = () => ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', (x.dataset.ink || '') === (s.inkColor || '').toLowerCase()));
       ink.addEventListener('click', (e) => { const b = e.target.closest('[data-ink]'); if (!b) return; s.inkColor = b.dataset.ink; touch(); paintInk(); draw(); });
       ink.querySelector('#ceInkCustom').addEventListener('input', (e) => { s.inkColor = e.target.value; touch(); ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(150); });
-      subs('text', [['font', '글꼴', fonts], ['size', '크기', sz], ['align', '정렬', alBox], ['ink', '글자색', ink], ['more', '더 보기', row]]);
+      subs('text', [['font', '글꼴', fonts], ['size', '크기', sz], ['align', '정렬', alBox], ['ink', '글자색', ink], ['more', '더 보기', row]], [['ceWrite', '✎ ' + (cover ? '제목 고치기' : '글 고치기'), () => startInline()]]);
     }
 
     // 화면비율 탭: 비율 + 아래 책 정보
@@ -605,7 +642,7 @@ export function openCardEditor(opts) {
     }
     saveBox.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-do]'); if (!b || saving) return;
-      if (!st.text.trim()) return toast('카드에 넣을 문장을 적어 주세요');
+      if (!st.text.trim() && !(cover && st.usePhoto && st.img)) return toast(cover ? '표지에 넣을 제목을 적어 주세요' : '카드에 넣을 문장을 적어 주세요');
       saving = true; b.disabled = true;
       try {
         clearTimeout(timer);

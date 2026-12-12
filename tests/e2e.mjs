@@ -55,6 +55,7 @@ await ctx.route(/openlibrary\.org\//, async (route) => {
 // 공개 표지 이미지는 이 샌드박스에서 막혀 있으므로 빠르게 실패시킨다(앱은 자동 표지 카드로 대체)
 await ctx.route(/covers\.openlibrary\.org|books\.google\.com\/books\/content/, (r) => r.abort());
 await page.addInitScript(() => {
+  try { localStorage.setItem('atlas.analysis', '1'); } catch (e) { /* 무시 */ } // 숨겨 둔 분석 기능을 시험에서는 켠다
   window.__log = [];
   const t0 = performance.now();
   const rec = () => { const s = document.querySelector('#status'); const h = document.querySelector('#bookTitle'); const sub = document.querySelector('#bookSub');
@@ -522,33 +523,29 @@ ok('폴더를 지워도 책은 지워지지 않고 첫 화면으로 나온다', 
 await shot('21-after-folder-delete');
 
 
-// ── 표지 색상 변경 ──
+// ── 표지: 앨범에서 고르기 → 글씨 · 배경 편집 → 다시 고치기 ──
+const sapCover = () => page.evaluate(async () => { const { DB } = window.__atlas; const b = (await DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await DB.listItems(b.id)).find((x) => x.kind === 'cover'); return { size: it.blob.size, rev: it.rev || 0, from: it.meta && it.meta.from, text: it.meta && it.meta.text, trash: await DB.countTrash(b.id) }; });
+const cov0 = await sapCover();
 await page.locator('.book-card', { hasText: '사피엔스' }).locator('.more').click();
-await page.click('#sheet >> text=표지 색상 바꾸기');
-await page.waitForSelector('#sheet .palette .sw');
-await page.click('#sheet .palette .sw[data-color="#6b2f3a"]');
-await page.waitForFunction(() => { const c = document.querySelector('.book-card.colored'); return c && getComputedStyle(c).getPropertyValue('--bc').trim() === '#6b2f3a'; });
-ok('표지 색을 바꾸면 서재 카드에 그 색이 입혀진다', true);
-const savedColor = await page.evaluate(async () => (await window.__atlas.DB.listBooks()).find((b) => /사피엔스/.test(b.title)).color);
-ok('표지 색은 책에 저장된다', savedColor === '#6b2f3a', savedColor);
-await shot('22-library-colored');
-await page.reload(); await page.waitForSelector('.book-card');
-ok('새로고침 뒤에도 표지 색이 남아 있다', (await page.locator('.book-card.colored').count()) === 1);
-// 색상 카드 추가 → 책 화면에서 보이고, 색을 바꾸면 카드가 다시 그려진다
-await page.locator('.book-card', { hasText: '사피엔스' }).locator('.hit').click();
-await page.waitForSelector('#stage img, #stage canvas', { timeout: 8000 }).catch(() => {});
-await page.click('#btnMenu');
-await page.click('#sheet >> text=표지 색상');
-await page.click('#sheet >> text=표지 카드 추가');
-await page.evaluate(async () => { for (let k = 0; k < 60; k++) { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); if ((await window.__atlas.DB.listItems(b.id)).some((i) => i.meta && i.meta.from === 'generated-card')) return; await new Promise((r) => setTimeout(r, 200)); } });
-const before = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await window.__atlas.DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card'); return it.blob.size; });
-await page.click('#btnMenu');
-await page.click('#sheet >> text=표지 색상');
-await page.click('#sheet .palette .sw[data-color="#1f5c46"]');
-await page.waitForTimeout(1200);
-const after = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await window.__atlas.DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card'); return it.blob.size; });
-ok('색상 표지 카드는 색을 바꾸면 다시 그려진다', before !== after, `${before} → ${after}`);
-await shot('23-book-colored-card');
+await page.click('#sheet >> text=표지 바꾸기');
+await page.waitForSelector('#sheet [data-cover="shoot"]');
+await page.setInputFiles('#inCoverAlbum', path.join(here, '..', 'icons', 'icon-512.png'));
+await page.waitForSelector('#sheet [data-cover="keep"]');
+const cov1 = await sapCover();
+ok('표지를 다른 사진으로 바꾸고, 앞의 표지 사진은 삭제한 사진에 남는다', cov1.from === 'photo' && cov1.rev > cov0.rev && cov1.trash === cov0.trash + (cov0.from === 'generated-card' ? 0 : 1), JSON.stringify([cov0, cov1]));
+await page.click('#sheet [data-cover="design"]');
+await page.waitForSelector('#cardEditor canvas.ce-prev');
+await page.click('#cardEditor [data-tab="text"]'); await page.click('#ceWrite');
+await page.keyboard.type('내 표지'); await page.waitForTimeout(400);
+await page.click('#cardSave'); await page.waitForSelector('#cardEditor', { state: 'detached' });
+await page.waitForFunction(() => /표지를 저장했어요/.test(document.querySelector('#toast').innerText));
+const cov2 = await sapCover();
+ok('표지에 글씨를 넣어 저장한다', cov2.from === 'design' && cov2.text === '내 표지', JSON.stringify(cov2));
+await page.click('#editBtn'); await page.click('#sheet [data-cover="design"]');
+await page.waitForFunction(() => window.__cardEditor && window.__cardEditor.box);
+ok('꾸민 표지를 다시 열면 글과 사진 배경이 그대로 있다', await page.evaluate(() => { const { st } = window.__cardEditor; return st.text === '내 표지' && st.usePhoto && !!st.img; }));
+await page.click('#cardEditor .ce-x');
+await page.waitForSelector('#cardEditor', { state: 'detached' });
 
 // ── PDF 내보내기 ──
 await page.click('#btnMenu');
@@ -1151,33 +1148,9 @@ ok('AI 오류(무료 한도 초과)는 이유와 함께 알리고 ‘AI 없이 �
 await page.unroute('https://generativelanguage.googleapis.com/**');
 await page.evaluate(async () => { const { S, DB } = window.__atlas; S.keys.ai.key = ''; await DB.setMeta('keys', S.keys); });
 
-// ── 색 테마: 표지·서재 카드·카드뉴스가 같은 색 묶음을 쓴다 ──
+// ── 색 테마: 책에 저장된 색이 있으면 카드뉴스도 같은 색으로 시작한다 ──
 const pxOf = (sel) => page.evaluate((q) => { const c = document.querySelector(q); const d = c.getContext('2d').getImageData(4, 4, 1, 1).data; return [d[0], d[1], d[2]]; }, sel);
-await page.click('#btnMenu'); await page.click('#sheet >> text=표지 색상');
-await page.waitForSelector('#sheet .theme-sw');
-ok('표지 색상에 색 테마 35종과 단색 24가지가 있다', (await page.locator('#sheet .theme-sw').count()) === 35 && (await page.locator('#sheet .palette .sw').count()) === 24);
-await page.click('#sheet .theme-sw[data-theme="sunset"]');
-await page.waitForFunction(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); return b && b.theme === 'sunset'; });
-const bk = await page.evaluate(async () => { const b = (await window.__atlas.DB.listBooks()).find((x) => /사피엔스/.test(x.title)); return { theme: b.theme, c1: b.color, c2: b.color2 }; });
-ok('테마를 고르면 책에 테마와 두 색이 저장된다', bk.theme === 'sunset' && bk.c1 === '#c4512b' && bk.c2 === '#de7a3e', JSON.stringify(bk));
-const coverPx = await page.evaluate(async () => {
-  const { DB } = window.__atlas;
-  for (let k = 0; k < 100; k++) { // 표지 카드를 다시 그리는 동안 기다린다 (최대 약 20초)
-    const b = (await DB.listBooks()).find((x) => /사피엔스/.test(x.title)); const it = (await DB.listItems(b.id)).find((i) => i.meta && i.meta.from === 'generated-card');
-    const bmp = await createImageBitmap(it.blob); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const d = g.getImageData(6, 6, 1, 1).data;
-    if (d[0] > 170 && d[1] < 110) return [d[0], d[1], d[2]];
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  return [0, 0, 0];
-});
-ok('색상 표지 카드가 테마 색(노을)으로 다시 그려진다', coverPx[0] > 170 && coverPx[1] < 110 && coverPx[2] < 80, JSON.stringify(coverPx));
-// 책 화면에서 그 표지 카드를 열어 보면 새 색으로 보인다(이전에 본 옛 이미지가 남지 않는다)
-await page.waitForFunction(() => { const S = window.__atlas.S; return S.items.some((i) => i.meta && i.meta.from === 'generated-card' && (i.rev || 0) >= 1); }, null, { timeout: 15000 });
-for (let g = 0; g < 30; g++) { const st = await page.evaluate(() => { const S = window.__atlas.S; return { cur: S.idx, want: S.items.findIndex((i) => i.meta && i.meta.from === 'generated-card') }; }); if (st.cur === st.want) break; await page.click(st.cur < st.want ? '#next' : '#prev'); }
-await page.waitForFunction(() => { const im = document.querySelector('#stageImg'); return im && im.complete && im.naturalWidth > 100; });
-await page.waitForTimeout(300);
-const shownPx = await page.evaluate(() => { const im = document.querySelector('#stageImg'); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(6, 6, 1, 1).data; return [d[0], d[1], d[2]]; });
-ok('책 화면에서 표지 카드를 열면 바꾼 테마 색(노을)으로 보인다', shownPx[0] > 170 && shownPx[1] < 110 && shownPx[2] < 80, JSON.stringify(shownPx));
+await page.evaluate(async () => { const { S, DB } = window.__atlas; const b = (await DB.listBooks()).find((x) => /사피엔스/.test(x.title)); await DB.patchBook(b.id, { theme: 'sunset', color: '#c4512b', color2: '#de7a3e' }); S.book = await DB.getBook(b.id); });
 // 카드뉴스도 같은 테마로 시작한다
 await page.click('#btnMenu'); await page.click('#sheet >> text=발췌한 문장');
 await page.waitForSelector('#sheet .ex-item');

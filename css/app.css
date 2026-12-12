@@ -373,7 +373,7 @@ body.editing #sheet { z-index: 71; }
 #bookView #rowBook { display: flex; align-items: stretch; gap: 6px; }
 #bookView .bgrp { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 #bookView .bgrp small { font-size: 11px; color: var(--txt2, #9d9a90); text-align: center; letter-spacing: .02em; }
-#bookView .bgrp.badd { flex: 2; } #bookView .bgrp.bpg { flex: 3; }
+#bookView .bgrp.badd { flex: 2; } #bookView.no-analysis .bgrp.badd { flex: 1; } #bookView .act[hidden] { display: none; } #bookView .bgrp.bpg { flex: 3; }
 #bookView .brow { display: flex; gap: 6px; flex: 1; }
 #bookView .bsep { width: 1px; background: var(--btn-edge, #3a3a3a); margin: 16px 1px 0; }
 #bookView #rowBook .act { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; min-height: 56px; padding: 6px 0; border-radius: 15px; font-size: 12.5px; font-weight: 800; }
@@ -502,6 +502,7 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-sub { background: var(--mint); border-color: transparent; color: var(--forest, #2d4a5b); font-weight: 700; }
 #cardEditor .ce-sub[aria-pressed=true] { background: var(--forest-fill); color: #fff; }
 #cardEditor .ce-act { background: var(--surface); }
+#cardEditor #ceWrite { border-color: var(--forest); color: var(--forest); font-weight: 800; }
 #cardEditor .ce-fold { flex: none; border: 0; background: var(--tint); width: 28px; height: 28px; border-radius: 50%; font-size: 12px; font-weight: 800; }
 #cardEditor .ce-lab { font-size: 11.5px; color: var(--muted, #6d7780); font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
 #cardEditor .ce-lab b { color: var(--ink); font-weight: 800; }

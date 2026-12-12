@@ -1,7 +1,8 @@
 import UIKit
+import Vision
 import WebKit
 
-/// 웹 화면(js/native.js)이 부르는 아이폰 기능: 공유 창(파일 저장 · 사진 저장 · 인스타그램) · 복사.
+/// 웹 화면(js/native.js)이 부르는 아이폰 기능: 공유 창(파일 저장 · 사진 저장 · 인스타그램) · 복사 · 사진 속 글자 읽기.
 /// 파일은 조각으로 나눠 받아 임시 폴더에 모은다(큰 백업 · PDF도 메모리를 많이 쓰지 않게).
 final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var files: [Int: URL] = [:]
@@ -31,6 +32,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                 try h.write(contentsOf: d)
                 replyHandler(true, nil)
             } catch { replyHandler(nil, error.localizedDescription) }
+        case "ocr":
+            guard let d = Data(base64Encoded: body["data"] as? String ?? "") else { return replyHandler(nil, "bad image") }
+            Self.readText(d, replyHandler)
         case "share":
             share(body["ids"] as? [Int] ?? [], text: body["text"] as? String ?? "", from: message.webView, replyHandler)
         default:
@@ -48,6 +52,33 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
         files[id] = url
         return id
+    }
+
+    /// 사진 속 글줄을 애플 글자 인식으로 읽는다(기기 안에서만). 한글 띄어쓰기가 웹용 엔진보다 훨씬 정확하다.
+    /// 돌려주는 값: [{ text, conf, x0, x1, y, yb, h }] (사진 픽셀 기준, h 는 글줄의 높이)
+    private static func readText(_ data: Data, _ reply: @escaping (Any?, String?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            var lines: [[String: Any]] = [], failed: String?
+            if let cg = UIImage(data: data)?.cgImage {
+                let W = CGFloat(cg.width), H = CGFloat(cg.height)
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.recognitionLanguages = ["ko-KR", "en-US"]
+                request.usesLanguageCorrection = true
+                do {
+                    try VNImageRequestHandler(cgImage: cg).perform([request])
+                    for o in request.results ?? [] {
+                        guard let t = o.topCandidates(1).first else { continue }
+                        // 기울어진 줄도 글자 높이를 바로 재도록 네 꼭짓점으로 계산한다
+                        let h = hypot((o.topLeft.x - o.bottomLeft.x) * W, (o.topLeft.y - o.bottomLeft.y) * H)
+                        let mid = (1 - o.boundingBox.midY) * H
+                        lines.append(["text": t.string, "conf": Double(t.confidence) * 100, "x0": Double(o.boundingBox.minX * W), "x1": Double(o.boundingBox.maxX * W),
+                                      "y": Double(mid - h / 2), "yb": Double(mid + h / 2), "h": Double(h)])
+                    }
+                } catch { failed = error.localizedDescription }
+            } else { failed = "bad image" }
+            DispatchQueue.main.async { if let failed { reply(nil, failed) } else { reply(lines, nil) } }
+        }
     }
 
     private func share(_ ids: [Int], text: String, from web: UIView?, _ reply: @escaping (Any?, String?) -> Void) {

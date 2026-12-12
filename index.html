@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="독서 아틀라스">
-<meta name="description" content="책 표지나 바코드를 찍으면 제목을 읽고, 한 장짜리 분석 이미지로 책별 보관해 주는 독서 앱">
+<meta name="description" content="책 표지나 바코드를 찍으면 제목을 읽고, 사진과 문장을 책별로 보관해 주는 독서 앱">
 <title>독서 아틀라스</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -110,6 +110,9 @@
 <input id="inAdd1" type="file" accept="image/*" hidden>
 <input id="inAdd" type="file" accept="image/*" multiple hidden>
 <input id="inReplace" type="file" accept="image/*" hidden>
+<!-- 표지 다시 찍기 · 앨범에서 고르기 -->
+<input id="inReshoot" type="file" accept="image/*" capture="environment" hidden>
+<input id="inCoverAlbum" type="file" accept="image/*" hidden>
 <input id="inText" type="file" accept="image/*" hidden>
 
 <script type="module" src="js/app.js"></script>

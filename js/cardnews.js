@@ -16,6 +16,8 @@ export const CARD_COLORS = [
   '#c4512b', '#5d4b9e', '#e58fb0', '#5bbfae', '#e0b43c', '#7a8f3f', '#4f94d6', '#efe3c6',
 ];
 export const CARD_RATIOS = [['4:5', 1080, 1350], ['1:1', 1080, 1080], ['9:16', 1080, 1920]];
+export const COVER_RATIO = ['3:4', 1080, 1440]; // 책 표지
+export const ratioOf = (r) => [...CARD_RATIOS, COVER_RATIO].find((x) => x[0] === r) || CARD_RATIOS[0];
 export const CARD_FONTS = [['gothic', '고딕'], ['batang', '고운바탕'], ['dodum', '고운돋움'], ['hand', '싱글데이'], ['yeon', '연성'], ['gamja', '감자꽃']];
 // 글꼴마다 굵기·크기·줄 간격이 달라서 한꺼번에 정해 둔다 (fam: 캔버스 글꼴 목록, w: 굵기, size/min: 본문 크기 범위, src: 화자 크기)
 export const CARD_FONT_SPEC = {
@@ -62,7 +64,7 @@ export async function renderCardNews(book, text, opts = {}) {
   await ensureFonts();
   const o = { ...DEFAULT_CARD, ...opts };
   await loadCardFont(o.font);
-  const [, W, H] = o.size ? [0, o.size[0], o.size[1]] : (CARD_RATIOS.find((r) => r[0] === o.ratio) || CARD_RATIOS[0]); // size: 비율표 밖의 크기(표지 등)
+  const [, W, H] = o.size ? [0, o.size[0], o.size[1]] : ratioOf(o.ratio); // size: 비율표 밖의 크기(표지 등)
   const c = newCanvas(W, H), g = c.getContext('2d');
   const okc = (v) => /^#[0-9a-f]{6}$/i.test(v || '');
   const col = okc(o.color) ? o.color : DEFAULT_CARD.color;
@@ -70,7 +72,7 @@ export async function renderCardNews(book, text, opts = {}) {
   const acc = okc(o.accent) ? o.accent : col;       // 선·따옴표·테두리
   const lightBg = (lum(col) + lum(col2 || col)) / 2 > 0.6;
   const M = 96;
-  const rand = rng((book.title || 'card') + text.length);
+  const rand = rng((book.title || 'card') + (Number.isFinite(o.seed) ? o.seed : text.length)); // seed: 글을 고치는 동안 배경 무늬가 바뀌지 않게 정해 둔 값
 
   // ── 배경과 글자색 ──
   let ink = '#fff', sub = 'rgba(255,255,255,.78)', accent = 'rgba(255,255,255,.28)', rule = 'rgba(255,255,255,.35)';
@@ -310,11 +312,12 @@ export async function renderCardNews(book, text, opts = {}) {
   const align = ['left', 'center', 'right'].includes(o.align) ? o.align : 'left';
   const ax = align === 'left' ? M : align === 'center' ? W / 2 : W - M; // 글이 놓이는 기준 x
   g.font = fontOf(260, 800, FONT_UI); g.fillStyle = accent; g.textAlign = align; g.textBaseline = 'top';
-  g.fillText('“', align === 'left' ? M - 8 : align === 'right' ? W - M + 8 : W / 2, qy);
+  if (!o.cover) g.fillText('“', align === 'left' ? M - 8 : align === 'right' ? W - M + 8 : W / 2, qy);
   const fInk = ink, fSub = sub;
 
   // ── 아래쪽: 책 이름·저자 ──
-  const showBook = o.showBook !== false; // 책 이름·저자·앱 이름 영역은 넣고 뺄 수 있다
+  const showBook = !o.cover && o.showBook !== false; // 표지에는 제목·저자만 있다.
+  // 책 이름·저자·앱 이름 영역은 넣고 뺄 수 있다
   const footH = 150;
   const footY = H - M - footH + 40;
   if (showBook) {
@@ -329,8 +332,8 @@ export async function renderCardNews(book, text, opts = {}) {
   shade(false);
 
   // ── 본문 ──
-  const top = (o.theme === 'split' && !ph ? bandH + 70 : qy + 230);
-  const bottom = showBook ? footY - 70 : H - M - 10;
+  const top = (o.theme === 'split' && !ph ? bandH + 70 : o.cover ? M + 40 : qy + 230);
+  const bottom = showBook ? footY - 70 : H - M - (o.cover ? 40 : 10);
   const maxH = Math.max(200, bottom - top);
   const fs = fontSpec(o.font);
   const family = fs.fam;
@@ -342,7 +345,7 @@ export async function renderCardNews(book, text, opts = {}) {
   const srcSize = Math.round(fs.src * Math.max(0.8, Math.min(1.2, fpct)));
   if (srcText) {
     g.font = fontOf(srcSize, fs.w, family);
-    const sl = wrapLines(g, '— ' + srcText, W - M * 2);
+    const sl = wrapLines(g, (o.cover ? '' : '— ') + srcText, W - M * 2);
     const lines = sl.slice(0, 2); if (sl.length > 2) lines[1] = lines[1].replace(/.{0,2}$/, '…');
     srcLay = { size: srcSize, lines, h: lines.length * srcSize * 1.4, lh: srcSize * 1.4 };
     srcH = srcLay.h + 70; // 글과 화자 사이 간격(구분 선 포함)
@@ -351,7 +354,7 @@ export async function renderCardNews(book, text, opts = {}) {
   const blockH = lay.h + srcH;
   const glassMode = !!ph && ph.mode === 'glass';
   const slack = Math.max(0, maxH - blockH);
-  let y0 = top + (glassMode ? (ph.pos === 'top' ? Math.min(slack, 40) : ph.pos === 'bottom' ? Math.max(0, slack - 40) : slack / 2) : slack / 2);
+  let y0 = top + (glassMode ? (ph.pos === 'top' ? Math.min(slack, 40) : ph.pos === 'bottom' ? Math.max(0, slack - 40) : slack / 2) : o.vpos === 'top' ? 0 : o.vpos === 'bottom' ? slack : slack / 2); // vpos: 표지 글이 놓이는 높이
   if (glassMode) {
     const bx = M - 40, bw = W - bx * 2, by = y0 - 44, bh = blockH + 88;
     // 뒤 사진을 작게 줄였다 늘려 흐리게 만들어 상자 안에만 보여 준다 (캔버스 blur 필터가 없는 브라우저에서도 같은 모양)
@@ -386,6 +389,6 @@ export async function renderCardNews(book, text, opts = {}) {
   }
   shade(false);
   c.__truncated = !!lay.truncated; c.__size = lay.size;
-  c.__box = { W, H, x: M, y: y0, w: W - M * 2, n: lay.lines.length, size: lay.size, lh: lay.lh, srcSize, align, ink, sub, accent, family, weight: fs.w };
+  c.__box = { W, H, x: M, y: y0, w: W - M * 2, n: lay.lines.length, size: lay.size, lh: lay.lh, srcSize, align, ink, sub, accent, family, weight: fs.w, room: Math.max(lay.lh, top + maxH - srcH - y0) }; // room: 글이 쓸 수 있는 높이
   return c;
 }

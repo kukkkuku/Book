@@ -18,3 +18,5 @@ Xcode(16 이상) → `ios/Atlas.xcodeproj` 열기 → Signing & Capabilities 에
 
 ## 빌드 확인
 `ios/` 를 고쳐 올리면 GitHub Actions `ios-build` 가 맥에서 서명 없이 빌드해 컴파일 오류가 없는지 확인합니다.
+
+문장 추출은 앱에서 아이폰의 글자 인식(Vision)을 씁니다. 한글 띄어쓰기가 웹 버전(Tesseract)보다 정확하고 사진이 폰 밖으로 나가지 않습니다.

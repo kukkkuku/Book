@@ -22,6 +22,12 @@ async function sendFile(blob, name) {
   return id;
 }
 
+// 사진 속 글자를 아이폰의 글자 인식으로 읽는다: 위에서 아래 순서의 글줄 [{ text, conf, x0, x1, y, yb, h }]
+export async function nativeOcr(canvas) {
+  const lines = await call('ocr', { data: await toBase64(await canvasToBlob(canvas, 'image/jpeg', 0.92)) });
+  return lines.map((l) => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter((l) => l.text).sort((a, b) => (a.y + a.yb) - (b.y + b.yb));
+}
+
 if (isNative) {
   const share = async ({ files = [], text = '' } = {}) => {
     const ids = [];

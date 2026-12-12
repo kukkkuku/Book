@@ -6,12 +6,12 @@ import { scanIsbn, scanBars, hasBarPattern, estimateTextLines } from './barcode.
 import { lookupByIsbn, searchCandidates, wikiSearch, parseIsbnInput, mergeAll } from './lookup.js';
 import { decide, evidenceChips, norm, plausible } from './match.js';
 import { COMMANDS, CMD_BY_ID, buildModel } from './analysis.js';
-import { renderAnalysis, renderCoverCard } from './render.js';
+import { renderAnalysis, renderCoverCard, coverCardColors } from './render.js';
 import { parseToc, tocToText, materialsHash } from './textproc.js';
 import { prettyIsbn } from './isbn.js';
-import { exportBookPdf, DEFAULT_COLOR } from './export.js';
+import { exportBookPdf } from './export.js';
 import { openEditor } from './editor.js';
-import { THEMES, THEME_BY_ID, bookColors } from './themes.js';
+import { THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
@@ -28,6 +28,8 @@ const S = {
   keys: { google: '', kakao: '', nl: '', ai: { provider: 'gemini', key: '', model: '', baseUrl: '' } }, urls: new Map(), lastRecog: null, sheetResolve: null,
 };
 window.__atlas = { S, DB };
+// 분석 기능은 우선 숨겨 둔다(만들어 둔 분석 이미지와 자료는 그대로 있다). 다시 켜려면 이 값을 true 로 바꾼다. 시험에서는 atlas.analysis = 1 로 켠다
+const ANALYSIS = (() => { try { return localStorage.getItem('atlas.analysis') === '1'; } catch (e) { return false; } })();
 
 // ───────────────────────── 작은 도구 ─────────────────────────
 let toastTimer = 0;
@@ -173,7 +175,7 @@ function renderStage() {
       el('h3', { text: '이미지를 열 수 없어요' }),
       el('p', { text: `${itemLabel(it)} · ${it.status === 'missing' ? '보관된 파일이 비어 있어요' : '파일이 손상되었거나 읽을 수 없어요'}.\n같은 페이지에 원본 사진을 다시 넣을 수 있어요.` , style: 'white-space:pre-line' }),
       el('button', { onclick: () => $('#inReplace').click(), text: '원본 사진 다시 넣기' }),
-      ...(it.kind === 'analysis' ? [el('button', { class: 'btn sub', onclick: () => regenerateAnalysis(it), text: '분석 다시 만들기' })] : []),
+      ...(ANALYSIS && it.kind === 'analysis' ? [el('button', { class: 'btn sub', onclick: () => regenerateAnalysis(it), text: '분석 다시 만들기' })] : []),
     );
     pgTools(false);
   };
@@ -541,7 +543,7 @@ function openManual({ ctx = {}, query = '', isbn = '', note = '' } = {}) {
   const saveTyped = (code) => el('button', { class: 'btn sub block', onclick: async () => {
     const t = input.value.trim();
     const title = parseIsbnInput(t) ? (ctx.ocrTitle || '') : t;
-    const name = await askText('책 제목', title, '입력한 제목으로 책을 만들고, 분석 자료는 직접 넣을 수 있어요.');
+    const name = await askText('책 제목', title, '입력한 제목으로 책을 만들어요.');
     if (!name) return;
     closeSheet(true); setBusy(true);
     try { await createBookFrom({ title: name, authors: [], isbn: code || parseIsbnInput(t) || '' }, { ...ctx, idSource: '직접 입력', evidence: ['직접 입력'] }); } finally { setBusy(false); }
@@ -672,7 +674,7 @@ function openMaterials(forType) {
   toc.addEventListener('input', upd); upd();
   const wikiBox = el('div', { class: 'list' });
   const ocrInto = (ta) => () => { S.ocrTarget = ta; $('#inText').click(); };
-  const need = forType === 'chaptermap' ? '장별 지도는 목차가 필요해요. 목차를 붙여넣거나 목차 페이지를 사진으로 읽어 넣어 주세요.' : (forType ? '분석에 쓸 문장이 더 필요해요. 책 소개·서평·메모를 몇 문장 넣거나 목차를 넣어 주세요.' : '넣은 자료에서만 분석 이미지를 만들어요. 확인하지 못한 장 제목이나 내용은 지어내지 않아요.');
+  const need = forType === 'chaptermap' ? '장별 지도는 목차가 필요해요. 목차를 붙여넣거나 목차 페이지를 사진으로 읽어 넣어 주세요.' : (forType ? '분석에 쓸 문장이 더 필요해요. 책 소개·서평·메모를 몇 문장 넣거나 목차를 넣어 주세요.' : ANALYSIS ? '넣은 자료에서만 분석 이미지를 만들어요. 확인하지 못한 장 제목이나 내용은 지어내지 않아요.' : '여기에 적은 소개 · 목차 · 메모는 PDF로 저장할 때 함께 담겨요.');
   const wq = el('input', { type: 'text', value: b.title, 'aria-label': '위키백과 검색어' });
   const doWiki = async () => {
     wikiBox.replaceChildren(el('p', { class: 'hint', text: '위키백과에서 찾는 중…' }));
@@ -685,9 +687,9 @@ function openMaterials(forType) {
     } catch (e) { wikiBox.replaceChildren(el('div', { class: 'note warn', text: String(e.message || e) })); }
   };
   openSheet([
-    el('h2', { text: '분석 자료 입력' }),
+    el('h2', { text: ANALYSIS ? '분석 자료 입력' : '목차 · 메모' }),
     el('p', { class: 'hint', text: need }),
-    pageItems().length ? el('p', { class: 'hint', style: 'margin-top:-4px', text: `📷 찍어 둔 페이지 ${pageItems().length}장의 글자도 분석에 자동으로 써요. (분석하기를 누를 때 글자를 읽어요)` }) : null,
+    ANALYSIS && pageItems().length ? el('p', { class: 'hint', style: 'margin-top:-4px', text: `📷 찍어 둔 페이지 ${pageItems().length}장의 글자도 분석에 자동으로 써요. (분석하기를 누를 때 글자를 읽어요)` }) : null,
     el('button', { class: 'btn sub block', id: 'refreshInfo', style: 'margin-bottom:4px', onclick: () => { closeSheet(true); refreshBookInfo({ reopenMaterials: forType || true }); }, text: '🔄 공개 책 정보 다시 받아오기 (소개글·목차)' }),
     el('label', {}, '책 소개 · 줄거리'), desc,
     el('label', {}, '목차 ', tocCount), toc,
@@ -758,12 +760,12 @@ async function openMenu() {
     el('h3', { class: 'menu-h', text: '책 정보' }),
     el('div', { class: 'tiles c2' },
       tile('✏️', '정보 수정', editBookInfo),
-      tile('🎨', '표지 색상', () => openColorSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); await reloadItems(currentItem() && currentItem().id); renderStage(); headerForBook(); })),
+      tile('📷', '표지 바꾸기', () => coverSheet()),
       tile('📁', '폴더 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })),
       tile('🔄', '공개 정보 다시 받기', () => refreshBookInfo())),
     el('h3', { class: 'menu-h', text: '내 자료' }),
     el('div', { class: 'tiles' },
-      tile('📝', '분석 자료 입력', () => openMaterials()),
+      tile('📝', ANALYSIS ? '분석 자료 입력' : '목차 · 메모', () => openMaterials()),
       tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
       tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
     el('h3', { class: 'menu-h', text: '내보내기 · 정리' }),
@@ -1064,7 +1066,7 @@ async function openSettings() {
     el('h2', { text: '설정 · 도서 조회 키' }),
     el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기의 이 브라우저에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }),
     box,
-    aiBox,
+    ANALYSIS ? aiBox : null,
     backupBox(),
     el('div', { class: 'note', text: isNative ? `보관 공간: ${est || '확인할 수 없어요'}\n자료는 이 아이폰의 앱 안에만 있어요. 앱을 지우면 함께 지워지니 가끔 백업 파일을 만들어 두세요.` : `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 가끔 백업 파일을 만들어 두세요.`, style: 'white-space:pre-line' }),
     versionRow(),
@@ -1259,8 +1261,14 @@ async function addExcerpt(bookId, text, itemId = '', source = '') {
 async function editCurrent() {
   const it = currentItem();
   if (it && it.kind === 'card' && !S.busy && !S.preview) return editCard(it);
+  if (it && it.kind === 'cover') return coverSheet();
+  return editPhoto();
+}
+// 사진 편집: 자르기 · 형광펜 · 문장 추출
+async function editPhoto() {
+  const it = currentItem();
   if (!it || S.busy || S.preview) return;
-  if (!EDITABLE.includes(it.kind)) return toast('분석 이미지는 위 ⋯ 메뉴의 ‘분석 자료 입력’에서 고쳐요');
+  if (!EDITABLE.includes(it.kind)) return toast('분석 이미지는 고칠 수 없어요');
   if (!(it.blob instanceof Blob) || !it.blob.size) return toast('이 사진 파일을 열 수 없어서 편집할 수 없어요');
   const bookId = S.book.id;
   setBusy(true);
@@ -1274,6 +1282,7 @@ async function editCurrent() {
           it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = 'image/jpeg'; it.w = canvas.width; it.h = canvas.height;
           it.status = 'ok'; it.rev = (it.rev || 0) + 1;
           it.meta = { ...(it.meta || {}), edited: true }; delete it.meta.ocrText; delete it.meta.ocrAt;
+          if (it.kind === 'cover') { delete it.meta.style; it.meta.from = 'photo'; it.bg = null; }
           await DB.putItem(it); dropUrls(it.id + ':');
           await reloadItems(it.id);
         } else {
@@ -1307,7 +1316,7 @@ async function excerptsSheet(bookId) {
       } })))) : [el('p', { class: 'hint', text: '아직 없어요. 사진 편집 → 문장 추출에서 읽은 문장을 저장하면 여기에 모여요.' })];
   openSheet([
     el('h2', { text: `발췌한 문장 (${list.length})` }),
-    el('p', { class: 'hint', text: '분석을 만들 때 내가 넣은 자료로 쓰이고, PDF에도 담겨요.' }),
+    el('p', { class: 'hint', text: ANALYSIS ? '분석을 만들 때 내가 넣은 자료로 쓰이고, PDF에도 담겨요.' : '카드로 만들 수 있고, PDF에도 담겨요.' }),
     ...rows,
     el('div', { class: 'row', style: 'margin-top:12px' },
       el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } })),
@@ -1430,7 +1439,7 @@ async function cardSheet(bookId, text, { back = false, source = '', onExcerpt = 
   closeSheet(true);
   const r = await openCardEditor({ book, text, source, style, onExcerpt, canReextract: reextract, bookPhotos: await bookPhotoList(bookId), toast });
   if (!r) { if (back) excerptsSheet(bookId); return false; }
-  try { const keep = { ...r.style }; delete keep.photo; delete keep.usePhoto; delete keep.fontPct; delete keep.inkColor; await DB.setMeta('cardStyle', keep); } catch (e) { /* 무시 */ }
+  try { const keep = { ...r.style }; delete keep.photo; delete keep.usePhoto; delete keep.fontPct; delete keep.inkColor; delete keep.seed; await DB.setMeta('cardStyle', keep); } catch (e) { /* 무시 */ }
   const rec = await saveCardItem(bookId, r);
   if (S.book && S.book.id === bookId) { await reloadItems(rec.id); renderStage(); }
   toast('카드뉴스를 페이지로 추가했어요');
@@ -1469,67 +1478,83 @@ async function editCard(it) {
   }
 }
 
-// ───────────────────────── 표지 색상 ─────────────────────────
-const PALETTE = [
-  ['#2d4a5b', '바다'], ['#1f5c46', '숲'], ['#6b2f3a', '와인'], ['#8a5a1f', '호박'], ['#3b3a73', '남보라'], ['#5b3a6e', '자두'],
-  ['#8c3b2a', '벽돌'], ['#2b2b2b', '먹색'], ['#2f6f73', '청록'], ['#7a6a2c', '올리브'], ['#a14a6a', '장미'], ['#4a5a2e', '이끼'],
-  ['#c4512b', '주황'], ['#e0605a', '코랄'], ['#e58fb0', '분홍'], ['#8e7cc3', '연보라'], ['#4f94d6', '하늘'], ['#5bbfae', '민트'],
-  ['#e0b43c', '노랑'], ['#9bb26b', '연두'], ['#efe3c6', '크림'], ['#8f8f8a', '회색'], ['#0f1c2e', '남색'], ['#ffffff', '흰색'],
-];
-// fields: { theme, color, color2 } — 테마를 고르면 세 값이 함께 바뀌고, 단색을 고르면 테마와 보조색이 비워진다
-async function applyCoverStyle(book, fields) {
-  await DB.patchBook(book.id, fields);
-  Object.assign(book, fields);
-  const b = await DB.getBook(book.id);
-  // 앱이 만든 표지 카드는 새 색으로 다시 그린다 (내가 찍은 사진은 그대로 둔다)
-  const cards = (await DB.listItems(book.id)).filter((x) => x.kind === 'cover' && x.meta && x.meta.from === 'generated-card');
-  for (const it of cards) {
-    const c = await renderCoverCard(b);
-    const blob = await canvasToBlob(c, 'image/png');
-    it.blob = blob; it.thumb = await makeThumb(c, 320); it.w = c.width; it.h = c.height; it.mime = blob.type;
-    it.rev = (it.rev || 0) + 1; // 책 화면이 불러 둔 옛 이미지를 계속 쓰지 않게 한다
-    await DB.putItem(it); dropUrls(it.id + ':');
-  }
-  return cards.length;
-}
-const themeSwatch = (t) => `background:linear-gradient(135deg,${t.c1},${t.c2})`;
-function openColorSheet(book, done) {
-  const bc = bookColors(book);
-  const curTheme = bc ? bc.theme : '', cur = bc && !bc.theme ? bc.c1 : '';
-  const finish = async () => { closeSheet(true); if (done) await done(); };
-  const pick = async (fields, label) => {
-    const n = await applyCoverStyle(book, fields);
-    toast(label ? `표지를 ‘${label}’로 바꿨어요${n ? ' (색상 표지 카드도 새로 그렸어요)' : ''}` : '표지 색을 원래대로 돌렸어요');
-    await finish();
-  };
-  const custom = el('input', { type: 'color', value: cur || DEFAULT_COLOR, 'aria-label': '직접 색 고르기', class: 'color-custom' });
+// ───────────────────────── 표지 바꾸기 · 편집 ─────────────────────────
+const coverItem = () => { const it = currentItem(); return it && it.kind === 'cover' ? it : S.items.find((x) => x.kind === 'cover') || null; };
+const okBlob = (it) => !!it && it.blob instanceof Blob && it.blob.size > 0;
+const isShot = (it) => okBlob(it) && !(it.meta && (it.meta.from === 'generated-card' || it.meta.style)); // 앱이 그린 표지가 아니라 사진인 표지
+
+// 표지로 할 수 있는 일: 다시 찍기 · 앨범에서 고르기 · 글씨와 배경 편집 · (사진이면) 자르기
+function coverSheet() {
+  if (!S.book || S.busy || S.preview) return;
+  const it = coverItem();
+  const item = (key, label, sub, fn) => el('button', { class: 'menu-item', 'data-cover': key, onclick: () => { closeSheet(true); fn(); } }, el('span', {}, label, el('small', { text: sub })));
   openSheet([
-    el('h2', { text: '표지 색상' }),
-    el('p', { class: 'hint', text: '서재 카드·PDF 표지·카드뉴스에 같은 색이 쓰이고, 앱이 만든 색상 표지 카드는 이 색으로 다시 그려요. 내가 찍은 표지 사진은 바뀌지 않아요.' }),
-    el('h3', { class: 'menu-h', text: '테마' }),
-    el('div', { class: 'theme-grid' }, ...THEMES.map((t) => el('button', {
-      class: 'theme-sw' + (t.id === curTheme ? ' on' : ''), 'data-theme': t.id, onclick: () => pick({ theme: t.id, color: t.c1, color2: t.c2 }, t.name),
-    }, el('span', { class: 'sw-face', style: themeSwatch(t) }), el('span', { class: 'sw-name', text: t.name })))),
-    el('h3', { class: 'menu-h', text: '단색' }),
-    el('div', { class: 'palette' }, ...PALETTE.map(([c, name]) => el('button', {
-      class: 'sw' + (c === cur ? ' on' : ''), style: `background:${c}`, 'data-color': c, 'aria-label': name, title: name, onclick: () => pick({ theme: '', color: c, color2: '' }, name),
-    }))),
-    el('div', { class: 'row', style: 'margin-top:12px;align-items:center;gap:10px' },
-      el('label', { class: 'custom-wrap' }, '직접 고르기 ', custom),
-      el('button', { class: 'btn', text: '이 색으로', onclick: () => pick({ theme: '', color: custom.value, color2: '' }, '직접 고른 색') })),
-    el('div', { class: 'row', style: 'margin-top:10px' },
-      el('button', { class: 'btn', text: '🖼️ 이 색의 표지 카드 추가', onclick: async () => {
-        closeSheet(true);
-        const b = await DB.getBook(book.id);
-        if (!bookColors(b)) await DB.patchBook(book.id, { color: DEFAULT_COLOR });
-        const card = await renderCoverCard(await DB.getBook(book.id));
-        const rec = await saveCanvasItem(book.id, card, { kind: 'cover', mime: 'image/png', meta: { from: 'generated-card' } });
-        if (S.book && S.book.id === book.id) { S.book = await DB.getBook(book.id); await reloadItems(rec.id); renderStage(); }
-        else if (done) await done();
-        toast('색상 표지 카드를 추가했어요');
-      } }),
-      bc ? el('button', { class: 'btn', text: '원래대로', onclick: () => pick({ theme: '', color: '', color2: '' }, '') }) : null),
+    el('h2', { text: '표지' }),
+    el('div', { class: 'menu-list' },
+      item('shoot', '📷 다시 찍기', '새로 찍은 사진으로 표지를 바꿔요', () => $('#inReshoot').click()),
+      item('album', '🖼️ 앨범에서 고르기', '갖고 있는 사진으로 표지를 바꿔요', () => $('#inCoverAlbum').click()),
+      item('design', '🎨 글씨 · 배경 편집', '제목과 저자를 고치고 글꼴 · 색 · 배경을 골라요', () => designCover()),
+      isShot(it) ? item('crop', '✂️ 자르기 · 형광펜', '사진에서 표지만 남기고 잘라요', () => { goTo(S.items.indexOf(it)); editPhoto(); }) : null),
   ]);
+}
+// 바꾸기 전의 표지 사진은 ‘삭제한 사진’에 남겨 두어 되돌릴 수 있게 한다
+async function keepOldCover(it) {
+  if (!isShot(it)) return;
+  const rec = await DB.addItem(it.bookId, { kind: 'cover', blob: it.blob, thumb: it.thumb, w: it.w, h: it.h, mime: it.mime, meta: { ...(it.meta || {}) } });
+  await DB.trashItem(rec.id);
+}
+// 표지 자리에 그림을 넣는다. 표지가 없던 책이면 맨 앞에 새로 만든다
+async function putCover(it, canvas, meta, bg = null) {
+  const bookId = S.book.id;
+  if (!it) {
+    const first = S.items[0];
+    it = await saveCanvasItem(bookId, canvas, { kind: 'cover', meta });
+    if (first) it.seq = first.seq - 1;
+  } else {
+    await keepOldCover(it);
+    it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = it.blob.type; it.w = canvas.width; it.h = canvas.height;
+  }
+  it.meta = meta; it.bg = bg; it.status = 'ok'; it.rev = (it.rev || 0) + 1;
+  await DB.putItem(it); dropUrls(it.id + ':');
+  await reloadItems(it.id); renderStage();
+  return it;
+}
+async function reshootCover(file) {
+  if (!S.book || !file || S.busy) return;
+  setBusy(true);
+  try {
+    showStatus({ kind: 'busy', title: '표지 바꾸는 중…' });
+    await putCover(coverItem(), await fileToCanvas(file, 2200), { from: 'photo' });
+    hideStatus();
+  } catch (e) { return showStatus({ kind: 'err', title: '표지를 바꾸지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
+  openSheet([
+    el('h2', { text: '표지를 바꿨어요' }),
+    el('p', { class: 'menu-note', text: '앞의 표지 사진은 메뉴 → 삭제한 사진에 30일 동안 남아 있어요.' }),
+    el('div', { class: 'menu-list' },
+      el('button', { class: 'menu-item', 'data-cover': 'keep', onclick: () => closeSheet(true) }, el('span', {}, '✓ 이대로 쓰기')),
+      el('button', { class: 'menu-item', 'data-cover': 'crop', onclick: () => { closeSheet(true); editPhoto(); } }, el('span', {}, '✂️ 자르기', el('small', { text: '사진에서 표지만 남겨요' }))),
+      el('button', { class: 'menu-item', 'data-cover': 'design', onclick: () => { closeSheet(true); designCover(); } }, el('span', {}, '🎨 글씨 넣기', el('small', { text: '사진 위에 제목을 얹어요' })))),
+  ]);
+}
+// 카드 편집기를 표지 모드로 연다. 꾸민 표지는 글 · 색 · 배경이 저장돼 있어 다시 고칠 수 있다
+async function designCover() {
+  if (!S.book || S.busy) return;
+  const it = coverItem(), m = (it && it.meta) || {}, b = S.book;
+  let text = b.title || '', source = (b.authors || []).join(', '), style, bgBlob = null;
+  if (m.style) { ({ style } = m); text = m.text || ''; source = m.source || ''; bgBlob = it.bg || null; }
+  else if (isShot(it)) { // 사진 표지: 사진이 그대로 배경이 되고, 글은 비워 두었다가 원할 때 얹는다
+    text = ''; source = ''; bgBlob = it.blob;
+    style = { align: 'center', usePhoto: true, photo: { mode: 'orig', dark: 0 } };
+  } else { const c = coverCardColors(b); style = { align: 'center', theme: 'gradient', color: c.c1, color2: c.c2, accent: c.accent, tid: c.theme }; }
+  setBusy(true);
+  let r;
+  try { r = await openCardEditor({ cover: true, editing: true, book: b, text, source, style, bgBlob, bookPhotos: await bookPhotoList(b.id), toast }); } finally { setBusy(false); }
+  if (!r) return;
+  try {
+    await putCover(it, r.canvas, { from: 'design', text: r.text, source: r.source, style: r.style }, r.bgBlob || null);
+    if (bookColors(b) && !r.style.usePhoto) { await DB.patchBook(b.id, { theme: r.style.tid || '', color: r.style.color, color2: r.style.color2 || '' }); S.book = await DB.getBook(b.id); } // 전에 책 색을 골라 둔 책은 서재 카드 색도 새 표지를 따라간다
+    toast('표지를 저장했어요');
+  } catch (e) { toast('표지를 저장하지 못했어요: ' + (e.message || e)); }
 }
 
 // ───────────────────────── PDF로 내보내기 ─────────────────────────
@@ -1547,7 +1572,7 @@ async function exportSheet(bookId) {
       el('li', { text: `${has(book.title)} 책 정보 (제목·저자·출판사·ISBN)` }),
       el('li', { text: `${has(book.description)} 책 소개 · ${(book.toc || []).length ? '✓' : '—'} 목차 · ${has(book.notes)} 내 메모` }),
       el('li', { text: `${photos.length ? '✓' : '—'} 찍은 페이지 사진 ${photos.length}장${needOcr ? ` (글자를 아직 안 읽은 ${needOcr}장은 같이 읽어 담아요)` : ''}` }),
-      el('li', { text: `이미지 전체 ${items.length}장 (표지·분석 포함)` })),
+      el('li', { text: `이미지 전체 ${items.length}장` })),
     el('div', { class: 'row', style: 'margin-top:14px' },
       el('button', { class: 'btn accent', id: 'pdfGo', text: 'PDF 만들기', onclick: () => runExport(book.id) })),
   ]);
@@ -1641,7 +1666,7 @@ function bookCardMenu(b) {
   openSheet([
     el('h2', { text: b.title }),
     menuItem('📁 폴더로 이동', () => moveSheet(b)),
-    menuItem('🎨 표지 색상 바꾸기', () => openColorSheet(b, () => renderLibrary())),
+    menuItem('📷 표지 바꾸기 · 편집', async () => { await openBookFromLibrary(b.id); coverSheet(); }),
     menuItem('📄 모은 자료 전체를 PDF로 저장', () => exportSheet(b.id)),
     menuItem('🗑️ 서재에서 지우기', async () => { if (!confirm(`‘${b.title}’과(와) 저장한 이미지를 모두 삭제할까요?`)) return; await DB.deleteBook(b.id); renderLibrary(); }, { danger: true }),
   ]);
@@ -1763,6 +1788,8 @@ function bindInputs() {
   pick('#inAdd1', (f) => addPhotos(f, 'photo'));
   pick('#inAdd', (f) => addPhotos(f, 'photo'));
   pick('#inReplace', (f) => replaceCurrent(f[0]));
+  pick('#inReshoot', (f) => reshootCover(f[0]));
+  pick('#inCoverAlbum', (f) => reshootCover(f[0]));
   pick('#inText', (f) => ocrTextPhoto(f[0]));
   $('#actCover').onclick = () => { setMode('cover'); $('#inCover').click(); };
   $('#actBarcode').onclick = () => { setMode('barcode'); $('#inBarcode').click(); };
@@ -1770,6 +1797,7 @@ function bindInputs() {
   $('#manualBtn').onclick = () => openManual({});
   $('#actAdd').onclick = () => $('#inAdd1').click();
   $('#actAnalyze').onclick = () => toggleAnalyzeMenu();
+  $('#actAnalyze').hidden = !ANALYSIS; $('#bookView').classList.toggle('no-analysis', !ANALYSIS);
   $('#menuBack').onclick = () => closeAnalyzeMenu();
   $('#btnSettings').onclick = openSettings;
   $('#btnBack').onclick = leaveBook;

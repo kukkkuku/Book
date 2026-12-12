@@ -470,6 +470,14 @@ function mixHex(hex, to, t) {
   const a = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), b = [1, 3, 5].map((i) => parseInt(to.slice(i, i + 2), 16));
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`;
 }
+// 앱이 만든 표지 카드의 색을 카드 편집기가 쓰는 값(#rrggbb)으로 돌려준다: 편집을 열었을 때 같은 색으로 시작한다
+export function coverCardColors(book) {
+  const bc = bookColors(book);
+  if (bc) return { c1: bc.c1, c2: bc.c2 || '', accent: bc.accent || '', theme: bc.theme || '' };
+  const hues = [210, 160, 20, 280, 340], r = rng(book.title || 'book'), hh = hues[Math.floor(r() * hues.length)];
+  const hex = (h, s, l) => { const a = s * Math.min(l, 1 - l), f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); };
+  return { c1: hex(hh, 0.45, 0.26), c2: hex(hh + 24, 0.5, 0.14), accent: '', theme: '' };
+}
 export async function renderCoverCard(book) {
   await ensureFonts();
   const w = 900, h = 1200;
