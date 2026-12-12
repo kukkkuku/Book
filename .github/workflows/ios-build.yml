@@ -1,0 +1,26 @@
+name: ios-build
+
+# 아이폰 앱(ios/)이 맥에서 빌드되는지 확인한다. 서명 없이 시뮬레이터용으로만 빌드한다. (웹 배포와는 별개)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 버전
+        run: xcodebuild -version
+      - name: 빌드 (서명 없음, 시뮬레이터)
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/Atlas.xcodeproj -scheme Atlas \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|Compiling|Swift Compilation" | tail -80
+      - name: 전체 로그 (실패했을 때)
+        if: failure()
+        run: grep -nE "error:" build.log | head -60 || true
