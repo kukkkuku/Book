@@ -8,6 +8,7 @@ struct LibraryView: View {
     @Query(sort: \Book.createdAt, order: .reverse) private var books: [Book]
 
     @State private var showAdd = false
+    @State private var showSettings = false
     @State private var showNewFolder = false
     @State private var folderName = ""
     @State private var bookToDelete: Book?
@@ -74,6 +75,10 @@ struct LibraryView: View {
             .background(Theme.bg)
             .navigationTitle("서재")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("설정")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("책 추가") { showAdd = true }
                         .buttonStyle(.borderedProminent)
@@ -85,6 +90,7 @@ struct LibraryView: View {
             .navigationDestination(for: Shelf.self) { ShelfView(shelf: $0) }
             .navigationDestination(for: Book.self) { BookView(book: $0) }
             .sheet(isPresented: $showAdd) { AddBookView(shelf: nil) }
+            .sheet(isPresented: $showSettings) { SettingsView() }
             .alert("새 폴더", isPresented: $showNewFolder) {
                 TextField("폴더 이름", text: $folderName)
                 Button("만들기") {

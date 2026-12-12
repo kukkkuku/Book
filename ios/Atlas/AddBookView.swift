@@ -15,6 +15,7 @@ struct AddBookView: View {
     @State private var busy = false
     @State private var showScanner = false
     @State private var showManual = false
+    @State private var showCamera = false
     @State private var pickerItem: PhotosPickerItem?
 
     var body: some View {
@@ -27,11 +28,14 @@ struct AddBookView: View {
                                 Label("바코드 스캔", systemImage: "barcode.viewfinder").primaryButton()
                             }
                         }
+                        Button { showCamera = true } label: {
+                            Label("표지 찍기", systemImage: "camera").softButton()
+                        }
                         PhotosPicker(selection: $pickerItem, matching: .images) {
-                            Label("사진으로 찾기", systemImage: "photo").softButton()
+                            Label("앨범", systemImage: "photo").softButton()
                         }
                     }
-                    Text("뒷표지 바코드를 찍거나, 바코드가 안 읽히면 표지 사진에서 제목을 읽어 찾아요.")
+                    Text("뒷표지 바코드를 스캔하거나, 표지·뒷면을 찍으면 바코드나 제목 글자를 읽어 책을 찾아요.")
                         .font(.footnote).foregroundStyle(Theme.ink2)
 
                     HStack {
@@ -96,6 +100,9 @@ struct AddBookView: View {
                     .padding(16)
                 }
             }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraPicker { img in Task { await handleImage(img) } }.ignoresSafeArea()
+            }
             .sheet(isPresented: $showManual) {
                 ManualBookForm { title, authors, publisher in
                     let b = Book(title: title, authors: authors, publisher: publisher, shelf: shelf)
@@ -139,6 +146,13 @@ struct AddBookView: View {
             message = "사진을 열지 못했어요"
             return
         }
+        await handleImage(img)
+    }
+
+    /// 사진 한 장에서 ISBN 바코드를 먼저 찾고, 없으면 표지 글자로 검색한다
+    private func handleImage(_ img: UIImage) async {
+        busy = true; message = ""
+        defer { busy = false }
         if let isbn = await OCR.findISBN(img) {
             busy = false
             await lookup(isbn: isbn)

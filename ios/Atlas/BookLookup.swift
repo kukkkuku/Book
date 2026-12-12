@@ -40,6 +40,8 @@ enum BookLookup {
     private static func google(query: String) async -> [BookInfo] {
         var comps = URLComponents(string: "https://www.googleapis.com/books/v1/volumes")!
         comps.queryItems = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "maxResults", value: "10")]
+        let key = Keychain.get("googleBooksKey")
+        if !key.isEmpty { comps.queryItems?.append(URLQueryItem(name: "key", value: key)) }
         guard let url = comps.url,
               let (data, _) = try? await URLSession.shared.data(from: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
