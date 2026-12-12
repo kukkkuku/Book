@@ -1,9 +1,9 @@
 // 독서 아틀라스 서비스 워커: 앱 파일은 설치 때 저장, 글자 인식 엔진은 처음 쓸 때 저장 → 이후 오프라인에서도 열림
-const VERSION = 'atlas-v2';
+const VERSION = 'atlas-v3';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/util.js', './js/db.js', './js/ocr.js', './js/imgproc.js', './js/barcode.js', './js/isbn.js',
-  './js/lookup.js', './js/match.js', './js/textproc.js', './js/analysis.js', './js/draw.js', './js/render.js', './js/pdf.js', './js/export.js', './js/editor.js', './js/cardnews.js', './js/cardeditor.js', './js/themes.js', './js/version.js', './js/insta.js', './js/ai.js', './js/dragdrop.js',
+  './js/lookup.js', './js/match.js', './js/textproc.js', './js/analysis.js', './js/draw.js', './js/render.js', './js/pdf.js', './js/export.js', './js/editor.js', './js/cardnews.js', './js/cardeditor.js', './js/themes.js', './js/version.js', './js/insta.js', './js/ai.js', './js/dragdrop.js', './js/native.js', './js/backup.js',
   './fonts/SingleDay.ttf', './fonts/GowunBatang-Bold.woff2', './fonts/GowunDodum-Regular.woff2', './fonts/YeonSung-Regular.woff2', './fonts/GamjaFlower-Regular.woff2', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './vendor/zxing/zxing.min.js', './vendor/tesseract/tesseract.min.js', './vendor/tesseract/worker.min.js',
 ];

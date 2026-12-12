@@ -18,6 +18,8 @@ import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles 
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
 import { enableBookDrag } from './dragdrop.js';
+import { isNative, nativeBuiltAt, moveLegacy } from './native.js';
+import { makeBackup, restoreBackup } from './backup.js';
 
 const S = {
   book: null, items: [], idx: 0, busy: false,
@@ -933,6 +935,8 @@ async function reloadToLatest() {
   location.reload();
 }
 function versionRow() {
+  // 아이폰 앱은 맥에서 다시 설치할 때 최신으로 바뀐다(새로고침으로는 바뀌지 않는다)
+  if (isNative) return el('div', { class: 'ver-row' }, el('div', {}, el('div', { class: 'ver-title' }, '아이폰 앱 ', el('b', { text: nativeBuiltAt })), el('small', { text: '맥에서 다시 설치하면 최신 버전으로 바뀌어요' })));
   const status = el('small', { class: 'ver-status', text: '최신 버전 확인 중…' });
   const btn = el('button', { class: 'ver-btn', text: '최신 버전으로 새로고침' });
   let latest = null;
@@ -957,9 +961,58 @@ function versionRow() {
 }
 // 앱을 연 뒤 한 번, 새 버전이 올라와 있으면 알려 준다
 async function checkVersionOnce() {
-  if (isDev() || !navigator.onLine) return;
+  if (isNative || isDev() || !navigator.onLine) return;
   const latest = await fetchLatestVersion();
   if (latest && latest.sha !== VERSION.sha) toast('새 버전이 나왔어요', 12000, { label: '새로고침', run: reloadToLatest });
+}
+
+// ───────────────────────── 백업 · 옮기기 ─────────────────────────
+function backupBox() {
+  const msg = el('p', { class: 'hint', style: 'margin:8px 0 0', 'aria-live': 'polite' });
+  const say = (text, cls = '') => { msg.textContent = text; msg.className = ('hint ' + cls).trim(); };
+  const out = el('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' });
+  const file = el('input', { type: 'file', hidden: true, id: 'backupFile' });
+  let working = false;
+  const run = async (fn) => {
+    if (working) return;
+    working = true;
+    try { await fn(); } catch (e) { say('× ' + (e.message || e), 'err'); } finally { working = false; }
+  };
+  const make = () => run(async () => {
+    out.replaceChildren(); say('백업 파일 만드는 중…');
+    const r = await makeBackup((n, t) => say(`백업 파일 만드는 중… ${n} / ${t}`));
+    if (!r.books) return say('아직 담은 책이 없어요');
+    const d = new Date(), p = (x) => String(x).padStart(2, '0');
+    const name = `독서아틀라스-백업-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.atlas`;
+    const f = new File([r.blob], name, { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(r.blob); libUrls.push(url);
+    say(`✓ 책 ${r.books}권 · 이미지 ${r.items}장 (${(r.blob.size / 1048576).toFixed(1)}MB)`, 'ok');
+    out.append(...[
+      el('button', { class: 'btn accent', id: 'backupShare', type: 'button', text: '파일로 저장·보내기', onclick: async () => {
+        try {
+          if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] });
+          else out.querySelector('#backupDl').click();
+        } catch (e) { if (e.name !== 'AbortError') say('× 보내지 못했어요: ' + (e.message || e), 'err'); }
+      } }),
+      isNative ? null : el('a', { class: 'btn sub', id: 'backupDl', href: url, download: name, text: '내려받기' }),
+    ].filter(Boolean));
+  });
+  file.addEventListener('change', () => {
+    const f = file.files[0]; file.value = '';
+    if (f) run(async () => {
+      out.replaceChildren(); say('백업 가져오는 중…');
+      const r = await restoreBackup(f, (n, t) => say(`백업 가져오는 중… ${n} / ${t}권`));
+      await renderLibrary();
+      say(`✓ 새로 담은 책 ${r.added}권${r.merged ? ` · 이미 있어 합친 책 ${r.merged}권` : ''}`, 'ok');
+    });
+  });
+  return el('div', { class: 'ai-box', id: 'backupBox' },
+    el('h3', { class: 'menu-h', style: 'margin-top:0', text: '백업 · 다른 곳으로 옮기기' }),
+    el('p', { class: 'hint', style: 'margin:0 0 8px', text: '폴더·책·사진·발췌를 파일 하나로 만들어요. 다른 기기나 아이폰 앱의 이 화면에서 ‘백업 가져오기’로 열면 그대로 들어와요. 조회 키와 삭제한 사진은 담지 않아요.' }),
+    el('div', { class: 'row', style: 'flex-wrap:wrap' },
+      el('button', { class: 'btn sub', id: 'backupMake', type: 'button', text: '백업 파일 만들기', onclick: make }),
+      el('button', { class: 'btn sub', id: 'backupLoad', type: 'button', text: '백업 가져오기', onclick: () => file.click() })),
+    file, msg, out);
 }
 
 async function openSettings() {
@@ -1012,7 +1065,8 @@ async function openSettings() {
     el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기의 이 브라우저에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }),
     box,
     aiBox,
-    el('div', { class: 'note', text: `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 중요한 이미지는 PNG로 저장해 두세요.`, style: 'white-space:pre-line' }),
+    backupBox(),
+    el('div', { class: 'note', text: isNative ? `보관 공간: ${est || '확인할 수 없어요'}\n자료는 이 아이폰의 앱 안에만 있어요. 앱을 지우면 함께 지워지니 가끔 백업 파일을 만들어 두세요.` : `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 가끔 백업 파일을 만들어 두세요.`, style: 'white-space:pre-line' }),
     versionRow(),
     el('button', { class: 'btn accent block', onclick: async () => {
       for (const i of box.querySelectorAll('input[data-key]')) S.keys[i.dataset.key] = i.value.trim();
@@ -1037,7 +1091,7 @@ async function downloadItem(it) {
     const a = el('a', { href: URL.createObjectURL(blob), download: itemFileName(it) });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 20000);
-    toast('PNG로 저장했어요 (다운로드 폴더/파일 앱)');
+    if (!isNative) toast('PNG로 저장했어요 (다운로드 폴더/파일 앱)');
   } catch (e) { toast('PNG를 만들지 못했어요: ' + (e.message || e)); }
 }
 async function shareItem(it) {
@@ -1762,10 +1816,16 @@ async function init() {
   setMode('cover'); headerForBook(); renderStage();
   try { const k = await DB.getMeta('keys', null); const g = await DB.getMeta('googleKey', ''); S.keys = { google: g || '', kakao: '', nl: '', ...(k || {}) }; S.keys.ai = { provider: 'gemini', key: '', model: '', baseUrl: '', ...(S.keys.ai || {}) }; } catch (e) { /* 무시 */ }
   DB.requestPersistence();
+  let moved = 0, moveFailed = false;
+  if (isNative) {
+    try { moved = await moveLegacy(); const k = await DB.getMeta('keys', null); if (k) Object.assign(S.keys, { google: k.google || S.keys.google, kakao: k.kakao || S.keys.kakao, nl: k.nl || S.keys.nl }); } catch (e) { moveFailed = true; console.warn('예전 자료 옮기기 실패', e); }
+  }
   try { await DB.purgeOldTrash(30); } catch (e) { /* 무시 */ }
   try { await DB.migrateBlobs(); } catch (e) { console.warn('이미지 저장 방식 이전 실패', e); }
   try { await renderLibrary(); } catch (e) { console.warn(e); }
   showView('library');
+  if (moved) toast(`예전 앱에 있던 책 ${moved}권을 옮겨 왔어요`, 7000);
+  if (moveFailed) toast('예전 앱의 책을 다 옮기지 못했어요. 예전 자료는 그대로 있으니 앱을 다시 열면 이어서 옮겨요', 9000);
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

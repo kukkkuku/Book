@@ -256,6 +256,31 @@ export async function purgeOldTrash(days = 30) {
   return keys.length;
 }
 
+// 책과 이미지를 한 번에 저장한다(순서대로 seq 를 매긴다). 하나라도 실패하면 아무것도 남지 않는다
+export async function putBookWithItems(book, items) {
+  const encoded = [];
+  for (const it of items) encoded.push(await encodeItem(it));
+  const recs = encoded.map((e, i) => ({ id: uid(), status: 'ok', ...e, bookId: book.id, seq: i }));
+  await rawPutBook({ ...book, nextSeq: recs.length }, recs);
+}
+
+// ── 백업용: 이미지를 바이트 그대로 읽고 쓴다 ──
+export async function rawItemKeys() {
+  const db = await open();
+  return wrap(db.transaction('items').objectStore('items').getAllKeys());
+}
+export async function rawItem(id) {
+  const db = await open();
+  return wrap(db.transaction('items').objectStore('items').get(id));
+}
+export async function rawPutBook(book, items) {
+  const db = await open();
+  const tx = db.transaction(['books', 'items'], 'readwrite');
+  tx.objectStore('books').put(book);
+  for (const it of items) tx.objectStore('items').put(it);
+  await txDone(tx);
+}
+
 export async function firstItem(bookId) {
   const db = await open();
   return new Promise((res, rej) => {
