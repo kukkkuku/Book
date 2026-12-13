@@ -6,6 +6,7 @@
 ## 구조
 - `Atlas.xcodeproj` 의 「www (웹 버전)」 복사 단계가 `../index.html · css · js · fonts · icons · vendor` 를 앱 안 `www` 폴더에 넣는다. 따로 복사해 둘 파일은 없다. **루트에 새 폴더를 만들면 이 단계에도 넣어야 한다.**
 - `WebScreen` 앱 화면(WKWebView), `AppSchemeHandler` `app://localhost/` 주소로 파일 내어 주기, `NativeBridge` 공유 창 · 복사
+- `NativeBridge.swift`의 `turn`은 사진을 몇 도 돌려야 글자가 바로 서는지, `album`은 앨범을 바로 열어 고른 사진을 돌려준다.
 - `js/native.js` 앱 안에서만 켜지는 부분: `navigator.share` · 복사 · 내려받기를 아이폰 공유 창으로 잇는다.
 - `LegacyStore` · `Models` 예전 앱(1.0)에 담은 책 · 사진 · 발췌 · 폴더 · 조회 키를 처음 열 때 한 번 옮긴다(`moveLegacy`). 예전 자료는 지우지 않는다. `Models` 의 이름 · 항목은 바꾸면 안 된다.
 

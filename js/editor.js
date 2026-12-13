@@ -1,5 +1,6 @@
 // 사진 편집: 자르기 · 형광펜 · 문장 추출 (모두 기기 안에서 처리)
-import { el, fileToCanvas, scaleCanvas } from './util.js';
+import { el, fileToCanvas, scaleCanvas, rotateCanvas } from './util.js';
+import { icon } from './icons.js';
 import { readTextBlockQ } from './ocr.js';
 import { highlightRegions, whitenHighlights, isolateHighlighted } from './imgproc.js';
 import { reflowOcr } from './textproc.js';
@@ -172,7 +173,7 @@ export async function openEditor(item, ctx) {
     const panelX = el('button', { class: 'x-btn ed-panel-x', type: 'button', 'aria-label': '닫기', text: '✕', onclick: () => { panel.hidden = true; } });
     const setPanel = (...nodes) => panel.replaceChildren(panelX, ...nodes); // 글자 읽기 결과 창도 같은 ✕로 닫는다
     const saveBtn = el('button', { class: 'ed-save', text: '저장', onclick: () => askSave() });
-    const undoBtn = el('button', { class: 'ed-undo', text: '↶ 되돌리기', onclick: () => undo() });
+    const undoBtn = el('button', { class: 'ed-ic ed-undo', 'aria-label': '되돌리기', title: '되돌리기', onclick: () => undo() }); undoBtn.innerHTML = icon('undo');
     const root = el('div', { id: 'editor', role: 'dialog', 'aria-label': '사진 편집' },
       el('div', { class: 'ed-top' }, el('b', { text: '사진 편집' }), el('div', { class: 'ed-top-r' }, saveBtn, el('button', { class: 'x-btn ed-close', type: 'button', 'aria-label': '닫기', text: '✕', onclick: () => close() }))),
       stage, panel, bar);
@@ -305,27 +306,27 @@ export async function openEditor(item, ctx) {
     function refresh() {
       saveBtn.disabled = !dirty() || busy;
       undoBtn.disabled = !dirty() || busy;
-      const act = (icon, label, key, onclick, gold = false) => el('button', { class: 'ed-act' + (gold ? ' gold' : ''), 'data-act': key, onclick, disabled: busy }, el('span', { class: 'ed-act-ic', text: icon }), label);
+      const ib = (ic, name, onclick, attrs = {}) => { const b = el('button', { class: 'ed-ic', 'aria-label': name, title: name, onclick, ...attrs }); b.innerHTML = icon(ic); return b; };
+      const act = (ic, label, key, onclick, gold = false) => { const b = el('button', { class: 'ed-act' + (gold ? ' gold' : ''), 'data-act': key, onclick, disabled: busy }); b.innerHTML = icon(ic); b.append(label); return b; };
       if (tool === 'crop') {
         // 들어오면 영역이 먼저 보이고, 그 영역에 자르기 / 문장 추출을 한다
         const hl = hlFound();
-        const opts = [undoBtn];
+        const opts = [];
         if (strokes.length) opts.push(btn('🖍 내가 칠한 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height), { skipSplit: true })));
         if (hl.length) opts.push(btn(`🟨 사진 속 형광 읽기 (${hl.length}곳)`, () => extract(hl, { skipSplit: true, isolate: true })));
         bar.replaceChildren(
-          el('p', { class: 'ed-hint', text: '영역을 끌어 옮기고, 모서리를 끌어 크기를 맞춘 뒤 아래 버튼을 눌러요' }),
-          el('div', { class: 'ed-row' }, ...opts),
+          ...(opts.length ? [el('div', { class: 'ed-row' }, ...opts)] : []),
           el('div', { class: 'ed-acts' },
-            act('✂️', '자르기', 'crop', () => applyCrop(), true),
-            act('🔤', '문장 추출하기', 'extract', () => extract(sel ? [{ ...sel }] : [{ x: 0, y: 0, w: base.width, h: base.height }])),
-            act('🖍', '형광펜', 'mark', () => setTool('mark'))));
+            undoBtn, ib('turn', '오른쪽으로 돌리기', () => turn(), { 'data-act': 'turn', disabled: busy }),
+            act('crop', '자르기', 'crop', () => applyCrop(), true),
+            act('extract', '문장 추출', 'extract', () => extract(sel ? [{ ...sel }] : [{ x: 0, y: 0, w: base.width, h: base.height }])),
+            act('marker', '형광펜', 'mark', () => setTool('mark'))));
       } else {
         bar.replaceChildren(
-          el('p', { class: 'ed-hint', text: '글줄을 따라 손가락으로 칠해 보세요 (거의 직선이면 곧게 펴져요)' }),
           el('div', { class: 'ed-row one' },
             ...HL_COLORS.map(([c, name]) => el('button', { class: 'ed-dot' + (c === color ? ' on' : ''), style: `background:${c}`, 'aria-label': name, onclick: () => { color = c; refresh(); } })),
             ...BRUSHES.map(([name], i) => el('button', { class: 'ed-chip' + (i === brushIdx ? ' on' : ''), text: name, onclick: () => { brushIdx = i; refresh(); } }))),
-          el('div', { class: 'ed-row' }, undoBtn, btn('모두 지우기', () => { if (!strokes.length) return; snap(); strokes = []; redraw(); refresh(); }, { disabled: !strokes.length }), btn('✓ 칠하기 끝', () => setTool('crop'), { class: 'ed-btn gold' })));
+          el('div', { class: 'ed-row' }, undoBtn, ib('trash', '모두 지우기', () => { if (!strokes.length) return; snap(); strokes = []; redraw(); refresh(); }, { disabled: !strokes.length }), btn('✓ 다 칠했어요', () => setTool('crop'), { class: 'ed-btn gold' })));
       }
     }
 
@@ -338,6 +339,16 @@ export async function openEditor(item, ctx) {
       strokes = strokes.map((s) => ({ ...s, pts: s.pts.map((p) => ({ x: p.x - r.x, y: p.y - r.y })) }));
       sel = defaultSel(); layout(); refresh();
       ctx.toast('잘랐어요. 저장을 눌러야 보관돼요');
+    }
+
+    // 오른쪽으로 90도: 칠한 형광펜도 같이 돌린다
+    function turn() {
+      if (busy) return;
+      snap();
+      const H = base.height;
+      base = rotateCanvas(base, 90);
+      strokes = strokes.map((s) => ({ ...s, pts: s.pts.map((p) => ({ x: H - p.y, y: p.x })) }));
+      sel = defaultSel(); layout(); refresh();
     }
 
     async function extract(regions, { skipSplit = false, isolate = false } = {}) {

@@ -1,5 +1,5 @@
 // 독서 아틀라스 — 화면 흐름: 촬영 → 제목 인식 → 도서 확인 → 분석 이미지 → 책별 보관
-import { $, $$, el, uid, sleep, fileToCanvas, canvasToBlob, makeThumb, fmtDate, safeFileName, scaleCanvas } from './util.js';
+import { $, $$, el, uid, sleep, fileToCanvas, canvasToBlob, makeThumb, fmtDate, safeFileName, scaleCanvas, rotateCanvas } from './util.js';
 import * as DB from './db.js';
 import { readCover, readTextBlock, warmUpOcr, setOcrProgress } from './ocr.js';
 import { scanIsbn, scanBars, hasBarPattern, estimateTextLines } from './barcode.js';
@@ -18,8 +18,11 @@ import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles 
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
 import { enableBookDrag } from './dragdrop.js';
-import { isNative, nativeBuiltAt, moveLegacy } from './native.js';
+import { isNative, nativeBuiltAt, moveLegacy, uprightPhoto, openAlbum } from './native.js';
 import { makeBackup, restoreBackup } from './backup.js';
+
+// 새로 받은 사진: 크기를 줄이고, 옆으로 누웠으면 세운다
+const photoCanvas = async (file, side = 2200) => uprightPhoto(await fileToCanvas(file, side));
 
 const S = {
   book: null, items: [], idx: 0, busy: false,
@@ -189,6 +192,7 @@ function renderStage() {
   }
   pager.hidden = S.items.length <= 0;
   $('#pagerText').textContent = `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}`;
+  $('#turnBtn').hidden = !url || !canTurn(it);
   $('#prev').disabled = S.idx <= 0; $('#next').disabled = S.idx >= S.items.length - 1;
   updateFab();
 }
@@ -325,7 +329,7 @@ async function runRecognition(files, mode) {
     renderStage();
     setHeader({ title: '독서 아틀라스', sub: '사진을 확인하는 중' });
     const shots = [];
-    for (const f of files.slice(0, 6)) shots.push({ canvas: await fileToCanvas(f, 2000), kind: 'unknown' });
+    for (const f of files.slice(0, 6)) shots.push({ canvas: await (mode === 'barcode' ? fileToCanvas : photoCanvas)(f, 2000), kind: 'unknown' });
 
     // 책 본문 페이지(줄무늬 없이 글줄이 빽빽한 사진)는 표지·바코드 찾기에서 따로 알아본다
     for (const s of shots) s.pageLike = !hasBarPattern(s.canvas) && estimateTextLines(s.canvas) >= 12;
@@ -481,8 +485,8 @@ function retake() {
   if (S.preview) { try { URL.revokeObjectURL(S.preview.url); } catch (e) { /* 무시 */ } S.preview = null; }
   S.book = null; S.items = []; S.idx = 0;
   headerForBook(); renderStage();
-  const input = { cover: '#inCover', barcode: '#inBarcode', pick: '#inPick1' }[S.mode] || '#inCover'; // 한 장 고르기: 여러 장 선택 화면(‘n장 선택됨 ✓’)을 거치지 않는다
-  $(input).click();
+  if (S.mode === 'pick') return openAlbum($('#inPick1'), (f) => runRecognition(f, 'pick'));
+  $(S.mode === 'barcode' ? '#inBarcode' : '#inCover').click();
 }
 const retakeBtn = () => el('button', { class: 'btn accent block', id: 'retakeBtn', style: 'margin-top:12px', onclick: () => retake(), text: '📷 다시 찍기' });
 
@@ -764,7 +768,8 @@ async function openMenu() {
       tile('📁', '폴더 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })),
       tile('🔄', '공개 정보 다시 받기', () => refreshBookInfo())),
     el('h3', { class: 'menu-h', text: '내 자료' }),
-    el('div', { class: 'tiles' },
+    el('div', { class: 'tiles c2' },
+      tile('🖼️', '사진 여러 장 추가', () => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true)),
       tile('📝', ANALYSIS ? '분석 자료 입력' : '목차 · 메모', () => openMaterials()),
       tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
       tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
@@ -1114,28 +1119,29 @@ async function addPhotos(files, kind) {
     for (const f of files) {
       n++;
       showStatus({ kind: 'busy', title: '사진 저장 중…', sub: `${n} / ${files.length}장` });
-      const canvas = await fileToCanvas(f, 2200);
+      const canvas = await photoCanvas(f);
       const rec = await saveCanvasItem(S.book.id, canvas, { kind, meta: { from: kind === 'page' ? 'camera' : 'album', name: f.name || '' } });
       lastId = rec.id;
     }
     await reloadItems(lastId); renderStage();
-    showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 4500 });
-    if (files.length === 1) afterAddSheet(); // 사진 한 장을 넣었으면 바로 이어서 편집할 수 있게 묻는다
+    showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 1800 }); // 더 묻지 않는다: 방금 넣은 사진이 보이고, 이어서 찍거나 편집할 수 있다
     // 확대 보기에서 추가했다면 방금 추가한 사진을 그 자리에서 바로 보여 준다
   } catch (e) { showStatus({ kind: 'err', title: '사진을 저장하지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
 }
 
-// 사진을 한 장 추가한 직후: 그대로 두거나, 자르기·문장 추출 편집으로 바로 이어 간다
-function afterAddSheet() {
-  openSheet([
-    el('h2', { text: '사진을 추가했어요' }),
-    el('p', { class: 'menu-note', text: '이어서 할 일을 고르세요. 나중에 아래 ✎ 편집으로도 할 수 있어요.' }),
-    el('div', { class: 'menu-list' },
-      el('button', { class: 'menu-item', 'data-add-keep': '1', onclick: () => closeSheet(true) }, el('span', {}, '✓ 그대로 두기', el('small', { text: '책에 보관만 해요' }))),
-      el('button', { class: 'menu-item', 'data-add-more': '1', onclick: () => { closeSheet(true); $('#inAdd1').click(); } }, el('span', {}, '＋ 한 장 더 추가', el('small', { text: '앨범에서 한 장 고르면 바로 담겨요' }))),
-      el('button', { class: 'menu-item', 'data-add-many': '1', onclick: () => { closeSheet(true); $('#inAdd').click(); } }, el('span', {}, '＋＋ 여러 장 한꺼번에 추가', el('small', { text: '여러 장을 고른 뒤 오른쪽 위 ✓를 눌러요' }))),
-      el('button', { class: 'menu-item', 'data-add-edit': '1', onclick: () => { closeSheet(true); editCurrent(); } }, el('span', {}, '✎ 편집하기', el('small', { text: '영역을 잡아 자르기 · 문장 추출 · 형광펜' })))),
-  ]);
+// 보고 있는 사진을 오른쪽으로 90도 돌려 바로 저장한다
+const canTurn = (it) => !!it && EDITABLE.includes(it.kind) && okBlob(it) && (it.kind !== 'cover' || isShot(it));
+async function turnCurrent() {
+  const it = currentItem();
+  if (!canTurn(it) || S.busy || S.preview) return;
+  setBusy(true);
+  try {
+    const c = rotateCanvas(await fileToCanvas(it.blob, 4096), 90);
+    it.blob = await canvasToBlob(c, 'image/jpeg', 0.95); it.thumb = await makeThumb(c, 320); it.mime = 'image/jpeg'; it.w = c.width; it.h = c.height;
+    it.rev = (it.rev || 0) + 1; it.meta = { ...(it.meta || {}) }; delete it.meta.ocrText; delete it.meta.ocrAt;
+    await DB.putItem(it); dropUrls(it.id + ':');
+    await reloadItems(it.id); renderStage();
+  } catch (e) { toast('사진을 돌리지 못했어요: ' + (e.message || e)); } finally { setBusy(false); }
 }
 
 async function replaceCurrent(file) {
@@ -1143,7 +1149,7 @@ async function replaceCurrent(file) {
   setBusy(true);
   try {
     showStatus({ kind: 'busy', title: '사진 저장 중…', sub: '같은 페이지에 원본 사진을 다시 넣는 중' });
-    const canvas = await fileToCanvas(file, 2200);
+    const canvas = await photoCanvas(file);
     it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = 'image/jpeg'; it.w = canvas.width; it.h = canvas.height;
     it.status = 'ok'; it.rev = (it.rev || 0) + 1; it.meta = { ...(it.meta || {}), replaced: Date.now() };
     await DB.putItem(it);
@@ -1158,7 +1164,7 @@ async function ocrTextPhoto(file) {
   ta.disabled = true; ta.value = prev + (prev ? '\n' : '') + '(글자를 읽는 중…)';
   setOcrProgress((m) => { if (m.status === 'recognizing text') ta.value = prev + (prev ? '\n' : '') + `(글자를 읽는 중… ${Math.round(m.progress * 100)}%)`; });
   try {
-    const canvas = await fileToCanvas(file, 2200);
+    const canvas = await photoCanvas(file);
     const text = await readTextBlock(canvas);
     ta.value = prev + (prev ? '\n' : '') + text;
     ta.dispatchEvent(new Event('input'));
@@ -1524,7 +1530,7 @@ async function reshootCover(file) {
   setBusy(true);
   try {
     showStatus({ kind: 'busy', title: '표지 바꾸는 중…' });
-    await putCover(coverItem(), await fileToCanvas(file, 2200), { from: 'photo' });
+    await putCover(coverItem(), await photoCanvas(file), { from: 'photo' });
     hideStatus();
   } catch (e) { return showStatus({ kind: 'err', title: '표지를 바꾸지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
   openSheet([
@@ -1769,6 +1775,7 @@ function bindStage() {
   st.addEventListener('wheel', (e) => { if ($('#stageImg').hidden) return; e.preventDefault(); const r = st.getBoundingClientRect(); zZoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
   $('#dlBtn').onclick = () => toggleImageMenu();
+  $('#turnBtn').onclick = () => turnCurrent();
   $('#editBtn').onclick = () => editCurrent();
   $('#delBtn').onclick = () => deleteCurrent();
   window.addEventListener('resize', () => zFit());
@@ -1785,6 +1792,7 @@ function bindInputs() {
   pick('#inBarcode', (f) => runRecognition(f, 'barcode'));
   pick('#inPick1', (f) => runRecognition(f, 'pick'));
   pick('#inPick', (f) => runRecognition(f, 'pick'));
+  pick('#inShoot', (f) => addPhotos(f, 'photo'));
   pick('#inAdd1', (f) => addPhotos(f, 'photo'));
   pick('#inAdd', (f) => addPhotos(f, 'photo'));
   pick('#inReplace', (f) => replaceCurrent(f[0]));
@@ -1793,9 +1801,10 @@ function bindInputs() {
   pick('#inText', (f) => ocrTextPhoto(f[0]));
   $('#actCover').onclick = () => { setMode('cover'); $('#inCover').click(); };
   $('#actBarcode').onclick = () => { setMode('barcode'); $('#inBarcode').click(); };
-  $('#actPick').onclick = () => { setMode('pick'); $('#inPick1').click(); };
+  $('#actPick').onclick = () => { setMode('pick'); openAlbum($('#inPick1'), (f) => runRecognition(f, 'pick')); };
   $('#manualBtn').onclick = () => openManual({});
-  $('#actAdd').onclick = () => $('#inAdd1').click();
+  $('#actShoot').onclick = () => $('#inShoot').click();
+  $('#actAdd').onclick = () => openAlbum($('#inAdd1'), (f) => addPhotos(f, 'photo'));
   $('#actAnalyze').onclick = () => toggleAnalyzeMenu();
   $('#actAnalyze').hidden = !ANALYSIS; $('#bookView').classList.toggle('no-analysis', !ANALYSIS);
   $('#menuBack').onclick = () => closeAnalyzeMenu();

@@ -308,7 +308,10 @@ button.empty-card:active { background: var(--press); }
 #editor .ed-save:disabled { opacity: .35; }
 #editor .ed-acts { display: flex; gap: 8px; }
 #editor .ed-act { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 2px 8px; border-radius: 16px; background: #2b2c25; box-shadow: inset 0 0 0 1.5px #4a4b44; color: #ebe7da; font-weight: 800; font-size: 14px; }
-#editor .ed-act .ed-act-ic { font-size: 21px; line-height: 1.2; }
+svg.ln { display: block; width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#editor .ed-ic { flex: none; width: 46px; min-height: 46px; padding: 0; display: grid; place-items: center; border-radius: 14px; background: #2b2c25; box-shadow: inset 0 0 0 1.5px #4a4b44; color: #ebe7da; }
+#editor .ed-acts .ed-ic { height: auto; border-radius: 16px; }
+#editor .ed-ic:disabled { opacity: .35; }
 #editor .ed-act.gold { background: #e8d39a; color: #1b1b18; box-shadow: none; }
 #editor .ed-act:disabled { opacity: .4; }
 #editor .ed-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
@@ -318,9 +321,9 @@ button.empty-card:active { background: var(--press); }
 #editor .ed-hint { margin: 0; color: #a9a593; font-size: 13px; line-height: 1.45; text-align: center; }
 #editor .ed-row { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
 #editor .ed-col { display: grid; gap: 8px; }
-#editor .ed-btn, #editor .ed-undo { padding: 12px 16px; min-height: 46px; border-radius: 14px; background: #2b2c25; box-shadow: inset 0 0 0 1.5px #4a4b44; color: #ebe7da; font-weight: 700; font-size: 14.5px; }
+#editor .ed-btn { padding: 12px 16px; min-height: 46px; border-radius: 14px; background: #2b2c25; box-shadow: inset 0 0 0 1.5px #4a4b44; color: #ebe7da; font-weight: 700; font-size: 14.5px; }
 #editor .ed-btn.gold { background: #e8d39a; color: #1b1b18; box-shadow: none; }
-#editor .ed-btn:disabled, #editor .ed-undo:disabled { opacity: .35; }
+#editor .ed-btn:disabled { opacity: .35; }
 #editor .ed-row.one { flex-wrap: nowrap; gap: 6px; }
 #editor .ed-row.one .ed-dot { width: 34px; height: 34px; border-radius: 17px; flex: none; }
 #editor .ed-row.one .ed-chip { padding: 8px 10px; font-size: 13px; flex: none; }
@@ -371,12 +374,18 @@ body.editing #sheet { z-index: 71; }
 #bookView #rowBook { display: flex; align-items: stretch; gap: 6px; }
 #bookView .bgrp { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 #bookView .bgrp small { font-size: 11px; color: var(--txt2, #9d9a90); text-align: center; letter-spacing: .02em; }
-#bookView .bgrp.badd { flex: 2; } #bookView.no-analysis .bgrp.badd { flex: 1; } #bookView .act[hidden] { display: none; } #bookView .bgrp.bpg { flex: 3; }
+#bookView .bgrp.badd { flex: 2; } #bookView.no-analysis .bgrp.badd { flex: 2.4; } #bookView .act[hidden] { display: none; } #bookView .bgrp.bpg { flex: 3; }
 #bookView .brow { display: flex; gap: 6px; flex: 1; }
 #bookView .bsep { width: 1px; background: var(--btn-edge, #3a3a3a); margin: 16px 1px 0; }
 #bookView #rowBook .act { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; min-height: 56px; padding: 6px 0; border-radius: 15px; font-size: 12.5px; font-weight: 800; }
 #bookView #rowBook .act .ic { font-size: 19px; line-height: 1.15; }
 #bookView #rowBook .act.danger { color: #f2907a; }
+#bookView #rowBook .act .ic svg { display: block; width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* 가장 자주 쓰는 사진 찍기는 넓고 눈에 띄게 */
+#bookView #rowBook .act.shoot { flex: 1.5 1 0; background: var(--gold); color: var(--gold-ink); box-shadow: none; }
+#pager #turnBtn { display: grid; place-items: center; border-left: 1px solid rgba(255,255,255,.2); border-radius: 0 19px 19px 0; }
+#pager #turnBtn[hidden] { display: none; }
+#turnBtn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #bookView #rowBook .act.on { background: var(--gold); color: var(--gold-ink); box-shadow: none; }
 
 /* 책 메뉴: 묶음별 타일 */
@@ -486,21 +495,17 @@ body.editing #sheet { z-index: 71; }
 #cardEditor.inl .ce-note { display: none; }
 #cardEditor .ce-note { margin: 0; font-size: 12px; color: var(--amber); text-align: center; }
 #cardEditor .ce-dock { flex: none; position: relative; z-index: 6; background: var(--paper, #fffcf4); border-top: 1px solid var(--line); display: flex; flex-direction: column; }
-#cardEditor .ce-tabs { flex: none; display: flex; padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 3px; }
-#cardEditor .ce-tab { flex: 1; min-width: 0; border: 0; background: none; border-radius: 10px; padding: 5px 1px 4px; font-size: 12px; white-space: nowrap; color: var(--muted, #6d7780); display: flex; flex-direction: column; align-items: center; gap: 1px; }
-#cardEditor .ce-tab span { font-size: 17px; line-height: 1.2; }
+#cardEditor .ce-tabs { flex: none; display: flex; padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px)); gap: 4px; }
+#cardEditor .ce-tab { flex: 1; min-width: 0; min-height: 42px; border: 0; background: none; border-radius: 12px; padding: 4px; font-size: 14px; font-weight: 700; white-space: nowrap; color: var(--muted, #6d7780); display: flex; align-items: center; justify-content: center; gap: 6px; }
 #cardEditor .ce-tab[aria-selected=true] { background: var(--mint); color: var(--forest, #2d4a5b); font-weight: 800; }
 /* 도구 줄은 늘 보이고, 조작판은 눌렀을 때만 그 위로 올라온다 */
 #cardEditor .ce-panel { position: absolute; left: 0; right: 0; bottom: 100%; max-height: min(46vh, 380px); background: var(--paper, #fffcf4); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(30,43,52,.18); padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; transform: translateY(24px); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .22s ease, opacity .18s ease, visibility 0s linear .22s; }
 #cardEditor.tray .ce-panel { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition: transform .22s ease, opacity .18s ease, visibility 0s; }
 #cardEditor [hidden] { display: none !important; }
 #cardEditor .ce-subs { flex: none; display: flex; align-items: center; gap: 6px; }
-#cardEditor .ce-ttl { flex: none; font-size: 14px; padding-left: 2px; }
-#cardEditor .ce-subchips { flex: 1; min-width: 0; padding: 2px 1px; gap: 6px; }
-#cardEditor .ce-sub { background: var(--mint); border-color: transparent; color: var(--forest, #2d4a5b); font-weight: 700; }
-#cardEditor .ce-sub[aria-pressed=true] { background: var(--forest-fill); color: #fff; }
-#cardEditor .ce-act { background: var(--surface); }
-#cardEditor #ceWrite { border-color: var(--forest); color: var(--forest); font-weight: 800; }
+#cardEditor .ce-subchips { flex: 1; min-width: 0; display: flex; gap: 2px; }
+#cardEditor .ce-sub { flex: 1; min-width: 0; max-width: 76px; border: 0; background: none; border-radius: 10px; padding: 4px 1px 3px; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; white-space: nowrap; color: var(--muted, #6d7780); }
+#cardEditor .ce-sub[aria-pressed=true] { background: var(--mint); color: var(--forest, #2d4a5b); font-weight: 800; }
 #cardEditor .ce-fold { flex: none; border: 0; background: var(--tint); width: 28px; height: 28px; border-radius: 50%; font-size: 12px; font-weight: 800; }
 #cardEditor .ce-lab { font-size: 11.5px; color: var(--muted, #6d7780); font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
 #cardEditor .ce-lab b { color: var(--ink); font-weight: 800; }
@@ -540,8 +545,7 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-shape[aria-pressed=true] { color: var(--ink); font-weight: 800; }
 #cardEditor .ce-grp { flex: none; align-self: center; width: 26px; text-align: center; font-size: 10.5px; color: var(--ink3); line-height: 1.2; }
 #cardEditor .ce-src { display: flex; gap: 7px; align-items: center; }
-#cardEditor .ce-pbtn { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 11px; height: 44px; padding: 0 11px; font-size: 12.5px; display: flex; align-items: center; gap: 4px; }
-#cardEditor .ce-pbtn span { font-size: 17px; }
+#cardEditor .ce-pbtn { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; height: 52px; padding: 0 2px; font-size: 11.5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 #cardEditor .ce-pbtn[aria-pressed=true] { outline: 2px solid var(--forest, #2d4a5b); }
 #cardEditor .ce-off { margin-left: auto; }
 #cardEditor .ce-bookphotos { padding-bottom: 2px; }
@@ -551,15 +555,16 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-seg button { flex: 1; border: 0; background: none; border-radius: 8px; padding: 7px 2px; font-size: 13px; color: var(--muted, #6d7780); white-space: nowrap; }
 #cardEditor .ce-iseg button { display: flex; align-items: center; justify-content: center; padding: 5px 2px; }
 #cardEditor .ce-seg button[aria-pressed=true] { background: var(--surface); color: var(--ink); font-weight: 800; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-#cardEditor .ce-sl { display: grid; grid-template-columns: 78px 1fr 36px; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #6d7780); }
+#cardEditor .ce-sl { display: grid; grid-template-columns: 40px 1fr 36px; align-items: center; gap: 8px; min-height: 32px; font-size: 12px; color: var(--muted, #6d7780); }
+#cardEditor .ce-sl input { min-width: 0; width: 100%; }
+#cardEditor .ce-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#cardEditor .ce-two .ce-sl { grid-template-columns: auto 1fr 34px; gap: 6px; }
 #cardEditor .ce-sl output { text-align: right; color: var(--ink); font-weight: 800; font-size: 12px; }
 #cardEditor input[type=range] { width: 100%; accent-color: var(--forest, #2d4a5b); margin: 0; }
 #cardEditor textarea, #cardEditor .ce-inp { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); resize: none; font-size: 14px; color: var(--ink); }
 #cardEditor .ce-hint { margin: 0; font-size: 11.5px; color: var(--muted, #6d7780); }
 
 /* 카드 편집기: 글 탭 · 화면비율 탭 */
-#cardEditor .ce-actrow { display: flex; gap: 6px; flex-wrap: wrap; }
-#cardEditor .ce-actrow .ce-chip { padding: 6px 11px; font-size: 13.5px; }
 #cardEditor .ce-textrow { display: flex; gap: 8px; align-items: stretch; }
 #cardEditor .ce-textrow textarea { flex: 1; min-width: 0; min-height: 78px; line-height: 1.4; }
 #cardEditor .ce-sidecol { flex: none; width: 62px; display: flex; flex-direction: column; gap: 6px; }
@@ -572,22 +577,21 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-mini { flex: none; width: 40px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; font-size: 16px; }
 #cardEditor #ceFonts { padding: 2px 2px; }
 #cardEditor .ce-szrow { display: flex; align-items: center; gap: 10px; }
-#cardEditor .ce-sz { flex: 1; min-width: 0; display: grid; grid-template-columns: 28px 1fr 38px; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, #6d7780); }
-#cardEditor .ce-sz output { text-align: right; color: var(--ink); font-weight: 800; font-size: 12px; }
-#cardEditor .ce-al { flex: none; display: flex; background: var(--seg); border-radius: 10px; padding: 3px; gap: 2px; }
-#cardEditor .ce-al button { border: 0; background: none; border-radius: 8px; width: 38px; height: 30px; display: grid; place-items: center; color: var(--muted, #6d7780); }
-#cardEditor .ce-al button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-#cardEditor .ce-inkrow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #6d7780); }
-#cardEditor .ce-inkrow > span { flex: none; width: 28px; }
-#cardEditor .ce-inkrow .ce-scroll { flex: 1; min-width: 0; padding: 3px 3px; gap: 9px; }
+#cardEditor .ce-sz { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto 44px; align-items: center; gap: 8px; min-height: 36px; }
+#cardEditor .ce-sz input { min-width: 0; width: 100%; }
+#cardEditor .ce-sz i { font-style: normal; font-weight: 800; line-height: 1; } #cardEditor .ce-sz i.s { font-size: 13px; } #cardEditor .ce-sz i.l { font-size: 23px; }
+#cardEditor .ce-sz output { text-align: right; color: var(--ink); font-weight: 800; font-size: 14px; }
+#cardEditor .ce-ic { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: var(--seg); color: var(--ink); display: grid; place-items: center; }
+#cardEditor .ce-ic.done { background: var(--forest-fill); color: #fff; }
+#cardEditor .ce-inks { flex: 1; min-width: 0; padding: 4px 4px; gap: 9px; }
 #cardEditor .ce-ink { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 3px solid #fff; outline: 1px solid var(--line); padding: 0; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: #fff; color: var(--ink); }
 #cardEditor .ce-ink.auto { background: repeating-linear-gradient(135deg, #fff 0 5px, #eee 5px 10px); }
 #cardEditor .ce-ink[aria-pressed=true] { outline: 2.5px solid var(--forest, #2d4a5b); }
 #cardEditor .ce-inkcust { overflow: hidden; background: conic-gradient(#f66, #fd5, #8d6, #5cf, #86f, #f6c, #f66); }
 #cardEditor .ce-inkcust input { opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 #cardEditor .ce-ratios { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-#cardEditor .ce-rt { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; }
-#cardEditor .ce-rt i { display: block; height: 62px; border-radius: 5px; background: var(--grab); }
+#cardEditor .ce-rt { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 4px 6px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; }
+#cardEditor .ce-rt i { display: block; height: 44px; border-radius: 5px; background: var(--grab); }
 #cardEditor .ce-rt b { font-size: 12.5px; }
 #cardEditor .ce-rt[aria-pressed=true] { border-color: var(--forest, #2d4a5b); outline: 2px solid var(--forest, #2d4a5b); }
 #cardEditor .ce-rt[aria-pressed=true] i { background: var(--forest-fill); }

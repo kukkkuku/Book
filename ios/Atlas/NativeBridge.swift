@@ -1,4 +1,7 @@
+import ImageIO
+import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
 import Vision
 import WebKit
 
@@ -7,6 +10,7 @@ import WebKit
 final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var files: [Int: URL] = [:]
     private var nextId = 1
+    private var album: AlbumPicker?
     private let dir = FileManager.default.temporaryDirectory.appending(path: "share")
 
     override init() {
@@ -35,6 +39,12 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "ocr":
             guard let d = Data(base64Encoded: body["data"] as? String ?? "") else { return replyHandler(nil, "bad image") }
             Self.readText(d, replyHandler)
+        case "turn":
+            guard let d = Data(base64Encoded: body["data"] as? String ?? "") else { return replyHandler(nil, "bad image") }
+            Self.textTurn(d, replyHandler)
+        case "album":
+            guard album == nil, let top = Self.topViewController() else { return replyHandler([String](), nil) }
+            album = AlbumPicker(many: body["many"] as? Bool ?? false, from: top) { [weak self] photos in self?.album = nil; replyHandler(photos, nil) }
         case "share":
             share(body["ids"] as? [Int] ?? [], text: body["text"] as? String ?? "", from: message.webView, replyHandler)
         default:
@@ -81,6 +91,31 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    /// 글자가 바로 서려면 사진을 시계 방향으로 몇 도(0 · 90 · 180 · 270) 돌려야 하는지. 글자가 적거나 방향이 섞이면 0
+    private static func textTurn(_ data: Data, _ reply: @escaping (Any?, String?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            var votes = [0.0, 0.0, 0.0, 0.0]
+            if let cg = UIImage(data: data)?.cgImage {
+                let W = CGFloat(cg.width), H = CGFloat(cg.height)
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.recognitionLanguages = ["ko-KR", "en-US"]
+                request.usesLanguageCorrection = false
+                try? VNImageRequestHandler(cgImage: cg).perform([request])
+                for o in request.results ?? [] {
+                    guard let t = o.topCandidates(1).first else { continue }
+                    let letters = t.string.filter { $0.isLetter || $0.isNumber }.count
+                    // 글줄이 시작하는 쪽에서 끝나는 쪽으로 향하는 방향
+                    let angle = atan2((o.topRight.y - o.topLeft.y) * H, (o.topRight.x - o.topLeft.x) * W) * 180 / .pi
+                    votes[(Int((angle / 90).rounded()) + 4) % 4] += Double(letters) * Double(t.confidence)
+                }
+            }
+            let best = votes.indices.max { votes[$0] < votes[$1] } ?? 0
+            let sure = votes[best] >= 5 && votes[best] >= votes.reduce(0, +) * 0.65
+            DispatchQueue.main.async { reply(sure ? best * 90 : 0, nil) }
+        }
+    }
+
     private func share(_ ids: [Int], text: String, from web: UIView?, _ reply: @escaping (Any?, String?) -> Void) {
         var items: [Any] = ids.compactMap { files[$0] }
         if items.isEmpty, !text.isEmpty { items = [text] }
@@ -107,5 +142,47 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             .flatMap(\.windows).first { $0.isKeyWindow }?.rootViewController
         while let next = vc?.presentedViewController, !next.isBeingDismissed { vc = next }
         return vc
+    }
+}
+
+/// 앨범을 바로 연다(웹 파일 선택이 띄우는 ‘사진 보관함 · 사진 찍기 · 파일 선택’ 메뉴를 거치지 않게).
+/// 고른 사진을 똑바로 세운 긴 변 2400px JPEG(base64)로 돌려준다. 사진 접근 권한은 필요 없다(고른 사진만 받는다).
+final class AlbumPicker: NSObject, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
+    private var finish: (([String]) -> Void)?
+
+    init(many: Bool, from top: UIViewController, finish: @escaping ([String]) -> Void) {
+        self.finish = finish
+        super.init()
+        var config = PHPickerConfiguration()
+        config.filter = .images
+        config.selectionLimit = many ? 20 : 1
+        config.selection = many ? .ordered : .default
+        let vc = PHPickerViewController(configuration: config)
+        vc.delegate = self
+        vc.presentationController?.delegate = self
+        top.present(vc, animated: true)
+    }
+
+    func presentationControllerDidDismiss(_ p: UIPresentationController) { done([]) } // 아래로 끌어 닫았을 때
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        Task { @MainActor in
+            var photos: [String] = []
+            for r in results { if let s = await Self.load(r.itemProvider) { photos.append(s) } }
+            done(photos)
+        }
+    }
+
+    @MainActor private func done(_ photos: [String]) { finish?(photos); finish = nil }
+
+    private static func load(_ item: NSItemProvider) async -> String? {
+        await withCheckedContinuation { c in
+            item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 2400]
+                guard let data, let src = CGImageSourceCreateWithData(data as CFData, nil), let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary) else { return c.resume(returning: nil) }
+                c.resume(returning: UIImage(cgImage: cg).jpegData(compressionQuality: 0.92)?.base64EncodedString())
+            }
+        }
     }
 }

@@ -1,7 +1,7 @@
 // 아이폰 앱(ios/) 안에서 열렸을 때만 쓰는 기능: 공유 창 · 파일 저장 · 복사, 예전 앱 자료 옮기기.
 // 사파리 · 홈 화면 웹앱에서는 아무 일도 하지 않는다.
 import * as DB from './db.js';
-import { fileToCanvas, canvasToBlob, makeThumb } from './util.js';
+import { fileToCanvas, canvasToBlob, makeThumb, scaleCanvas, rotateCanvas } from './util.js';
 import { renderCoverCard } from './render.js';
 
 const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.atlas;
@@ -26,6 +26,26 @@ async function sendFile(blob, name) {
 export async function nativeOcr(canvas) {
   const lines = await call('ocr', { data: await toBase64(await canvasToBlob(canvas, 'image/jpeg', 0.92)) });
   return lines.map((l) => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter((l) => l.text).sort((a, b) => (a.y + a.yb) - (b.y + b.yb));
+}
+
+// 앨범에서 사진 고르기: 아이폰 앱은 앨범을 바로 열고, 웹은 파일 선택(input)을 누른 것과 같다
+export async function openAlbum(input, use, many = false) {
+  if (!isNative) return input.click();
+  const photos = await call('album', { many }).catch(() => null);
+  if (!photos) return input.click();
+  if (!photos.length) return;
+  use(await Promise.all(photos.map(async (b64, i) => new File([await (await fetch('data:image/jpeg;base64,' + b64)).blob()], `photo-${i + 1}.jpg`, { type: 'image/jpeg' }))));
+}
+
+// 책을 위에서 내려다보고 찍으면 아이폰이 방향을 잘못 알아서 사진이 옆으로 눕는다. 사진 속 글자가 놓인 방향을 보고 바로 세운다.
+// 글자가 거의 없거나 방향이 섞여 있으면 그대로 둔다(그때는 ⟳ 버튼으로 돌린다)
+export async function uprightPhoto(canvas) {
+  if (!isNative) return canvas;
+  try {
+    const small = await canvasToBlob(scaleCanvas(canvas, 1400), 'image/jpeg', 0.85);
+    const deg = await Promise.race([toBase64(small).then((data) => call('turn', { data })), new Promise((r) => setTimeout(r, 6000, 0))]);
+    return deg ? rotateCanvas(canvas, deg) : canvas;
+  } catch (e) { return canvas; }
 }
 
 if (isNative) {

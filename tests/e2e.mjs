@@ -11,17 +11,20 @@ const OUT = path.join(here, 'out');
 const BASE = process.env.BASE || 'http://localhost:8080';
 fs.mkdirSync(OUT, { recursive: true });
 const fx = (n) => path.join(here, 'fixtures', n);
-// 사진을 한 장 추가하면 ‘이어서 할 일’ 시트가 뜬다: 기본은 그대로 두기, ‘edit’면 편집하기를 눌러 편집 화면이 열리는지 확인하고 닫는다
+// 사진을 추가하면 더 묻지 않고 바로 그 사진이 보인다. ‘edit’면 이어서 아래 편집 버튼으로 편집 화면이 열리는지 확인하고 닫는다
 const addOne = async (file, choice = 'keep') => {
+  const n = await page.evaluate(() => window.__atlas.S.items.length);
   await page.setInputFiles('#inAdd', file);
-  await page.waitForSelector('#sheet:not([hidden]) [data-add-keep]', { timeout: 60000 });
+  await page.waitForFunction((k) => window.__atlas.S.items.length > k && !window.__atlas.S.busy, n, { timeout: 60000 });
+  ok('사진을 추가한 뒤 고르는 창이 뜨지 않는다', await page.locator('#sheet').isHidden());
   if (choice === 'edit') {
-    await page.click('#sheet [data-add-edit]'); await page.waitForSelector('#editor .ed-over');
-    ok('사진을 추가한 직후 ‘편집하기’를 누르면 사진 편집 화면이 바로 열린다', await page.locator('#editor .ed-act[data-act="extract"]').isVisible());
+    await page.click('#editBtn'); await page.waitForSelector('#editor .ed-over');
+    ok('사진을 추가한 직후 ‘편집’을 누르면 사진 편집 화면이 바로 열린다', await page.locator('#editor .ed-act[data-act="extract"]').isVisible());
     await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { state: 'detached' });
-  } else await page.click('#sheet [data-add-keep]');
-  await page.waitForSelector('#sheet', { state: 'hidden' });
+  }
 };
+// 카드 편집기: 배경 탭을 열고 그 안의 조절(색 pal · 모양 shape · 사진 photo · 흐리기 fade · 글 상자 glass · 보정 fx)을 고른다
+const bgSub = (k) => page.evaluate((sub) => { const r = document.querySelector('#cardEditor'), b = r.querySelector('.ce-tab[data-tab="bg"]'); if (b.getAttribute('aria-selected') !== 'true') b.click(); r.querySelector(`[data-sub="${sub}"]`).click(); }, k);
 const results = [];
 const ok = (name, cond, detail = '') => { results.push({ name, pass: !!cond, detail }); console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
 
@@ -139,8 +142,8 @@ for (const t of types.filter((x) => x !== 'chaptermap')) {
   await shot('06-' + t);
   ok(`/${t} 분석 이미지가 생성·보관됨`, (await curType()) === t);
 }
-// 아래 버튼은 사진 추가 / 분석하기 두 개, 분석하기를 누르면 목록이 펼쳐진다
-ok('책 화면 아래 버튼은 두 묶음이다: 책에 더하기(사진 추가·분석하기) / 이 페이지(편집·저장·공유·삭제)', (await page.locator('#rowBook .act:visible').count()) === 5 && /책에 더하기/.test(await page.locator('#rowBook .badd small').innerText()) && /이 페이지/.test(await page.locator('#pgGroup small').innerText()) && /사진 추가/.test(await page.locator('#actAdd').innerText()) && /분석하기/.test(await page.locator('#actAnalyze').innerText()) && /편집/.test(await page.locator('#editBtn').innerText()) && /저장·공유/.test(await page.locator('#dlBtn').innerText()) && /삭제/.test(await page.locator('#delBtn').innerText()));
+// 아래 버튼은 사진 찍기(카메라 바로) / 앨범 / 분석하기, 분석하기를 누르면 목록이 펼쳐진다
+ok('책 화면 아래 버튼은 두 묶음이다: 책에 더하기(사진 찍기·앨범·분석하기) / 이 페이지(편집·저장·공유·삭제)', (await page.locator('#rowBook .act:visible').count()) === 6 && /책에 더하기/.test(await page.locator('#rowBook .badd small').innerText()) && /이 페이지/.test(await page.locator('#pgGroup small').innerText()) && /사진 찍기/.test(await page.locator('#actShoot').innerText()) && /앨범/.test(await page.locator('#actAdd').innerText()) && /분석하기/.test(await page.locator('#actAnalyze').innerText()) && /편집/.test(await page.locator('#editBtn').innerText()) && /저장·공유/.test(await page.locator('#dlBtn').innerText()) && /삭제/.test(await page.locator('#delBtn').innerText()));
 // ‘사진 추가’·‘사진 선택’은 한 장만 고르는 입력칸을 연다 (여러 장 입력칸은 아이폰이 ‘n장 선택됨 + 확인’ 화면을 띄운다)
 {
   const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#actAdd')]);
@@ -653,29 +656,28 @@ await page.waitForSelector('#cardEditor canvas.ce-prev', { timeout: 120000 });
 const exText = await page.evaluate(() => window.__cardEditor.st.text);
 ok('문장 추출: 중간 화면 없이 바로 카드 편집기가 열리고 읽은 글자가 글 칸에 들어 있다', /[가-힣]{2,}/.test(exText) && (await page.locator('#editor textarea.ed-text').count()) === 0, exText.replace(/\n/g, ' / ').slice(0, 60));
 const tabNames = await page.locator('#cardEditor .ce-tab').allInnerTexts();
-ok('카드 편집기: 도구 줄은 글 · 컬러·배경 · 사진 배경 · 화면비율 순서이고, 처음에는 조작판이 접혀 카드만 크게 보인다', tabNames.map((t) => t.replace(/\s+/g, '').replace(/[^가-힣·]/g, '')).join('|') === '글|컬러·배경|사진배경|화면비율' && !(await page.locator('#cardEditor .ce-panel').isVisible()) && (await page.locator('#cardEditor.tray').count()) === 0, tabNames.join('|'));
+ok('카드 편집기: 도구 줄은 글 · 배경 · 비율 순서이고, 처음에는 조작판이 접혀 카드만 크게 보인다', tabNames.map((t) => t.replace(/\s+/g, '').replace(/[^가-힣·]/g, '')).join('|') === '글|배경|비율' && !(await page.locator('#cardEditor .ce-panel').isVisible()) && (await page.locator('#cardEditor.tray').count()) === 0, tabNames.join('|'));
 const stageBox = await page.evaluate(() => { const c = document.querySelector('#cardEditor canvas.ce-prev').getBoundingClientRect(), d = document.querySelector('#cardEditor .ce-dock').getBoundingClientRect(); return { w: Math.round(c.width), h: Math.round(c.height), gap: Math.round(d.top - c.bottom), vw: window.innerWidth }; });
 ok('미리보기가 화면 폭 대부분을 쓰고 도구 줄 바로 위까지 내려온다', stageBox.w >= stageBox.vw * 0.8 && stageBox.h >= 400, JSON.stringify(stageBox));
 await shot('26-editor-extract');
 await page.click('#cardEditor [data-tab="text"]'); await page.waitForSelector('#cardEditor.tray .ce-panel');
-ok('글 도구를 누르면 조작판이 올라오고 글꼴만 먼저 보인다', (await page.locator('#cardEditor [data-font="batang"]').isVisible()) && !(await page.locator('#ceSize').isVisible()) && !(await page.locator('#ceCopy').isVisible()));
+ok('글 도구를 누르면 조작판에 크기·글꼴·정렬·복사가 한꺼번에 보인다', (await page.locator('#cardEditor [data-font="batang"]').isVisible()) && (await page.locator('#ceSize').isVisible()) && (await page.locator('#ceAlign').isVisible()) && (await page.locator('#ceCopy').isVisible()));
 await page.click('#cardEditor [data-tab="text"]'); await page.waitForTimeout(350);
 ok('같은 도구를 다시 누르면 조작판이 접힌다', !(await page.locator('#cardEditor .ce-panel').isVisible()));
 await page.click('#cardEditor [data-tab="text"]'); await page.click('#cardEditor .ce-fold'); await page.waitForTimeout(350);
 ok('조작판의 ✕를 누르면 접힌다', !(await page.locator('#cardEditor .ce-panel').isVisible()));
 await page.click('#cardEditor [data-tab="text"]'); await page.waitForSelector('#cardEditor.tray .ce-panel');
-await page.click('#cardEditor [data-sub="more"]');
 await page.click('#ceExcerpt');
 await page.waitForFunction(() => (window.__atlas.S.book.excerpts || []).length === 1);
-ok('글 탭의 ‘발췌 저장’으로 읽은 문장을 발췌로 저장하면 책에 남는다', (await page.textContent('#ceExcerpt')).includes('저장됨'));
+ok('글 탭의 ‘발췌 저장’으로 읽은 문장을 발췌로 저장하면 책에 남는다', (await page.getAttribute('#ceExcerpt', 'aria-pressed')) === 'true');
 // 복사 버튼, 글씨 크기·글자색·정렬
 await page.evaluate(() => { window.__copied = ''; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
 await page.click('#ceCopy');
 ok('문장 칸 옆 복사 버튼이 문장을 클립보드로 복사한다', (await page.evaluate(() => window.__copied)).trim() === exText.trim(), await page.evaluate(() => window.__copied));
 const px0 = await page.evaluate(() => { const o = window.__cardEditor.st.style; return { pct: o.fontPct, ink: o.inkColor, align: o.align }; });
-await page.click('#cardEditor [data-sub="size"]'); await page.fill('#ceSize', '70'); await page.waitForTimeout(350);
-await page.click('#cardEditor [data-sub="ink"]'); await page.click('#ceInk [data-ink="#ff6b5b"]');
-await page.click('#cardEditor [data-sub="align"]'); await page.click('#cardEditor [data-align="center"]'); await page.waitForTimeout(500);
+await page.fill('#ceSize', '70'); await page.waitForTimeout(350);
+await page.click('#ceInk [data-ink="#ff6b5b"]');
+await page.click('#ceAlign'); await page.waitForTimeout(500);
 const px1 = await page.evaluate(() => { const o = window.__cardEditor.st.style; return { pct: o.fontPct, ink: o.inkColor, align: o.align }; });
 ok('글씨 크기·글자색·정렬을 바꾸면 값이 반영된다', px0.align === 'left' && px1.pct === 70 && px1.ink === '#ff6b5b' && px1.align === 'center', JSON.stringify([px0, px1]));
 const rnd = await page.evaluate(async () => {
@@ -860,10 +862,10 @@ await page.waitForSelector('#cardEditor canvas.ce-prev');
 await page.waitForFunction(() => { const c = document.querySelector('#cardEditor canvas.ce-prev'); return c && c.width === 1080 && c.height === 1350; });
 ok('카드뉴스 미리보기가 4:5 카드로 그려진다', true);
 // 모양을 고르기 전에는 색 조합의 추천 모양이 적용되고, 직접 고른 뒤에는 색 조합을 바꿔도 모양이 그대로다
-await page.click('#cardEditor [data-tab="color"]');
+await bgSub('pal');
 await page.click('#cardEditor [data-cf="빨강·노랑"]');
 await page.click('#cardEditor [data-theme-id="sunset"]');
-const shapeAuto = await page.locator('#cardEditor .ce-shape[aria-pressed=true]').first().getAttribute('data-theme');
+const shapeAuto = await page.evaluate(() => window.__cardEditor.st.style.theme);
 await page.click('#cardEditor [data-sub="shape"]');
 await page.click('#cardEditor [data-gf="종이"]');
 await page.click('#cardEditor .ce-shape[data-theme="kraft"]');
@@ -872,10 +874,10 @@ await page.click('#cardEditor [data-cf="보라·분홍"]');
 await page.click('#cardEditor [data-theme-id="lilac"]');
 await page.click('#cardEditor [data-cf="초록"]');
 await page.click('#cardEditor [data-theme-id="mint"]');
-const shapeKept = await page.locator('#cardEditor .ce-shape[aria-pressed=true]').first().getAttribute('data-theme');
+const shapeKept = await page.evaluate(() => window.__cardEditor.st.style.theme);
 ok('배경 모양을 고른 뒤 색 조합을 바꿔도 모양은 그대로 둔다', shapeAuto === 'gradient' && shapeKept === 'kraft', shapeAuto + ' → ' + shapeKept);
 // 일러스트는 사진 배경 탭에서 사진처럼 고른다
-await page.click('#cardEditor [data-tab="photo"]');
+await bgSub('photo');
 await page.click('#ceIll');
 const illIds = await page.$$eval('#cardEditor [data-ill]', (b) => b.map((x) => x.dataset.ill));
 await page.click('#cardEditor [data-ill="papercut"]');
@@ -883,7 +885,7 @@ await page.waitForFunction(() => window.__cardEditor.st.usePhoto && window.__car
 await page.waitForTimeout(500);
 const illOk = await page.evaluate(() => { const c = document.querySelector('#cardEditor canvas.ce-prev'); const d = c.getContext('2d').getImageData(c.width * 0.7, c.height * 0.18, 1, 1).data; const st = window.__cardEditor.st; return { w: c.width, rgb: [...d].slice(0, 3), mode: st.ph.mode, blob: !!st.bgBlob, imgW: st.img.width }; });
 ok('사진 배경 탭 ‘일러스트’에서 5종을 고르면 사진 배경으로 쓰이고(원본 그대로, 위치·확대·필터 가능) 저장용 그림도 만들어진다', illIds.join() === 'wash,papercut,dusk,sunroom,mist' && illOk.w === 1080 && illOk.rgb[0] > 200 && illOk.mode === 'orig' && illOk.blob && illOk.imgW === 1080, JSON.stringify({ illIds, illOk }));
-ok('모양 탭의 목록에는 이제 일러스트 묶음이 없다 (사진 배경으로 옮김)', await (async () => { await page.click('#cardEditor [data-tab="color"]'); await page.click('#cardEditor [data-sub="shape"]'); return (await page.locator('#cardEditor [data-gf="일러스트"]').count()) === 0; })());
+ok('모양 탭의 목록에는 이제 일러스트 묶음이 없다 (사진 배경으로 옮김)', await (async () => { await bgSub('pal'); await page.click('#cardEditor [data-sub="shape"]'); return (await page.locator('#cardEditor [data-gf="일러스트"]').count()) === 0; })());
 await page.click('#cardEditor [data-gf="장식"]');
 await page.click('#cardEditor .ce-shape[data-theme="marker"]');
 await page.click('#cardEditor [data-sub="pal"]');
@@ -922,22 +924,22 @@ ok('카드 편집기가 저장된 카드의 글·비율 그대로 열리고 ‘�
 await page.click('#cardEditor [data-tab="text"]');
 ok('저장해 둔 문장이 입력칸에 그대로 들어 있다', /예시용/.test(await page.evaluate(() => window.__cardEditor.st.text)));
 await page.click('#cardEditor [data-font="batang"]');
-await page.click('#cardEditor [data-tab="photo"]');
+await bgSub('photo');
 await page.setInputFiles('#ceFile', fx('pageBees1.jpg'));
 await page.waitForFunction(() => document.querySelector('#cardEditor canvas.ce-prev.photo'), null, { timeout: 15000 });
 // 사진 배경 상태에서 컬러·배경 탭으로 가도 모양 썸네일은 사진이 아니라 각자 모양대로 그려진다
-await page.click('#cardEditor [data-tab="color"]'); await page.waitForSelector('#cardEditor .ce-shape canvas', { state: 'attached' }); await page.waitForTimeout(1800);
+await bgSub('shape'); await page.waitForSelector('#cardEditor .ce-shape canvas', { state: 'attached' }); await page.waitForTimeout(1800);
 const thumbs = await page.evaluate(() => [...document.querySelectorAll('#cardEditor .ce-shape canvas')].map((c) => c.toDataURL().length));
 ok('사진 배경에서 컬러·배경 탭으로 가도 모양 썸네일이 사진으로 덮이지 않는다', thumbs.length >= 3 && new Set(thumbs).size > 2, JSON.stringify(thumbs));
-await page.click('#cardEditor [data-cf="초록"]'); await page.click('#cardEditor [data-theme-id]'); await page.waitForTimeout(300);
+await bgSub('pal'); await page.click('#cardEditor [data-cf="초록"]'); await page.click('#cardEditor [data-theme-id]'); await page.waitForTimeout(300);
 const offPh = await page.evaluate(() => window.__cardEditor.st.usePhoto);
-await page.click('#cardEditor [data-tab="photo"]'); await page.waitForTimeout(300);
-const backPh = await page.evaluate(() => ({ use: window.__cardEditor.st.usePhoto, prev: document.querySelector('#cardEditor canvas.ce-prev').classList.contains('photo'), ctl: document.querySelectorAll('#cardEditor [data-k="glass"]').length }));
+await bgSub('photo'); await page.waitForTimeout(300);
+const backPh = await page.evaluate(() => ({ use: window.__cardEditor.st.usePhoto, prev: document.querySelector('#cardEditor canvas.ce-prev').classList.contains('photo'), ctl: document.querySelectorAll('#cardEditor [data-sub="glass"]').length }));
 ok('컬러·배경을 골랐다가 사진 배경 탭으로 돌아오면 쓰던 사진 배경이 그대로 살아난다', offPh === false && backPh.use && backPh.ctl === 1, JSON.stringify({ offPh, ...backPh }));
 ok('사진을 고른 뒤 ‘불러오는 중’ 안내가 남아 있지 않다', await page.evaluate(() => document.querySelector('#cardEditor .ce-busy').hidden));
-await page.click('#cardEditor [data-k="glass"]');
+await bgSub('glass'); await page.click('#cardEditor [data-k="light"]');
 await page.waitForSelector('#cardEditor [aria-label="흐림"]');
-ok('사진 배경: 원본·그라데이션·글라스 중 글라스를 고르면 흐림·농도 조절이 나온다', (await page.locator('#cardEditor [aria-label="유리 농도"]').count()) === 1);
+ok('글 상자를 켜면 흐림·농도 조절이 나온다', (await page.locator('#cardEditor [aria-label="농도"]').count()) === 1);
 await page.waitForTimeout(700);
 await shot('42-card-edit-photo');
 await page.click('#cardEditor [data-do="update"]');
@@ -950,8 +952,8 @@ ok('‘이 카드 바꾸기’: 카드 수는 그대로, 같은 카드가 새 �
 await page.click('#editBtn'); await page.waitForSelector('#cardEditor');
 await page.waitForFunction(() => document.querySelector('#cardEditor canvas.ce-prev.photo'), null, { timeout: 15000 });
 const tab0 = await page.evaluate(() => (document.querySelector('#cardEditor .ce-tab[aria-selected=true]') || {}).dataset ? 'open' : 'closed');
-await page.click('#cardEditor [data-tab="photo"]');
-const reopened = await page.evaluate(() => ({ glass: document.querySelector('#cardEditor .ce-seg [data-k="glass"][aria-pressed=true]') !== null }));
+await bgSub('photo');
+const reopened = await page.evaluate(() => ({ glass: window.__cardEditor.st.ph.mode === 'glass' }));
 ok('다시 열면 저장해 둔 사진 배경과 글라스 설정이 그대로 열린다', tab0 === 'closed' && reopened.glass, JSON.stringify({ tab0, ...reopened }));
 await page.click('#cardEditor [data-do="new"]');
 await page.waitForSelector('#cardEditor', { state: 'detached' }, { timeout: 15000 });
@@ -1006,7 +1008,7 @@ await page.waitForSelector('#cardEditor canvas.ce-prev');
 ok('카드 편집기에도 화자·출처 칸이 채워져 열린다', /미노트/.test(await page.evaluate(() => window.__cardEditor.st.source)));
 await page.waitForTimeout(500);
 await shot('37-speaker-card');
-await page.click('#cardEditor [data-tab="text"]'); await page.click('#cardEditor [data-sub="more"]');
+await page.click('#cardEditor [data-tab="text"]');
 await page.click('#ceExcerpt'); // 발췌로도 저장(화자 포함)
 await page.waitForFunction(() => (window.__atlas.S.book.excerpts || []).some((e) => /미노트/.test(e.source || '')));
 await page.click('#cardSave');
@@ -1156,7 +1158,7 @@ await page.click('#btnMenu'); await page.click('#sheet >> text=발췌한 문장'
 await page.waitForSelector('#sheet .ex-item');
 await page.click('#sheet .ex-item >> text=카드뉴스');
 await page.waitForSelector('#cardEditor canvas.ce-prev');
-await page.click('#cardEditor [data-tab="color"]');
+await bgSub('pal');
 await page.waitForFunction(() => document.querySelector('#cardEditor [data-cf="빨강·노랑"][aria-pressed=true]') && document.querySelector('#cardEditor [data-theme-id="sunset"][aria-pressed=true]'));
 await page.waitForTimeout(500);
 const cardPx1 = await pxOf('#cardEditor canvas.ce-prev');
