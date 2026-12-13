@@ -1417,16 +1417,18 @@ function instaReady(book, files, f, handle, back) {
     el('p', { class: 'hint', text: isVideo ? `릴스 영상 1개 (${(files[0].size / 1048576).toFixed(1)}MB)` : `${f.name} 이미지 ${files.length}장 (${f.w}×${f.h})` }),
     el('div', { class: 'ig-prev-wrap' }, media),
     el('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' },
-      el('button', { class: 'btn accent', id: 'igShare', text: '📤 공유 창 열기 (Instagram 선택)', onclick: async () => {
+      el('button', { class: 'btn accent', id: 'igShare', text: isNative ? '📤 공유하기' : '📤 공유 창 열기 (Instagram 선택)', onclick: async () => {
         try {
           const r = await shareFiles(files, { title: book.title || '' });
           toast(r === 'shared' ? '공유 창을 닫았어요' : '파일로 내려받았어요. 인스타그램에서 사진·영상을 골라 올려 주세요');
         } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
       } }),
-      el('a', { class: 'btn', id: 'igOpen', href: handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/', target: '_blank', rel: 'noopener', text: '📸 인스타그램 열기' }),
+      isNative ? null : el('a', { class: 'btn', id: 'igOpen', href: handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/', target: '_blank', rel: 'noopener', text: '📸 인스타그램 열기' }),
       el('button', { class: 'btn sub', text: '다시 고르기', onclick: back })),
     el('p', { class: 'hint', style: 'margin-top:10px', text: '공유 창에서 Instagram → 스토리 / 릴스 / 피드를 고르면 돼요. 인스타그램 앱이 공유 창에 안 보이면 ‘더 보기’에서 켜 주세요.' }),
   ]);
+  // 아이폰 앱은 누르지 않아도 공유 창을 열 수 있다. ‘인스타그램 열기’(사진 없이 인스타만 여는 링크)는 공유로 잘못 누르기 쉬워 앱에서는 뺐다
+  if (isNative) $('#igShare').click();
 }
 
 // ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────
