@@ -3,12 +3,27 @@
 import { newCanvas, fontOf, FONT_UI } from './draw.js';
 import { canvasToBlob } from './util.js';
 import { ensureFonts } from './render.js';
+import { renderCardNews } from './cardnews.js';
 
 export const IG_FORMATS = [
-  { id: 'story', name: '스토리', sub: '9:16 이미지 여러 장', w: 1080, h: 1920 },
-  { id: 'reel', name: '릴스', sub: '9:16 영상 1개', w: 1080, h: 1920 },
-  { id: 'feed', name: '피드', sub: '4:5 이미지 여러 장', w: 1080, h: 1350 },
+  { id: 'story', name: '스토리', sub: '9:16', w: 1080, h: 1920 },
+  { id: 'feed', name: '피드', sub: '4:5', w: 1080, h: 1350 },
+  { id: 'feed34', name: '피드', sub: '3:4', w: 1080, h: 1440 },
+  { id: 'square', name: '피드', sub: '1:1', w: 1080, h: 1080 },
+  { id: 'reel', name: '릴스', sub: '9:16 영상', w: 1080, h: 1920 },
 ];
+
+// 카드뉴스는 여백을 붙이지 않고 새 비율에 맞춰 글과 배경을 다시 그린다. 다시 그릴 수 없거나(예전 카드) 글이 잘리면 null
+async function redrawCard(book, it, w, h) {
+  const m = it.meta || {}, s = m.style;
+  if (it.kind !== 'card' || !s || !String(m.text || '').trim()) return null;
+  try {
+    const { photo, usePhoto, ...style } = s;
+    if (usePhoto && !(it.bg instanceof Blob)) return null;
+    const c = await renderCardNews(book, m.text, { ...style, source: m.source || '', size: [w, h], photo: usePhoto ? { ...photo, img: await createImageBitmap(it.bg) } : undefined });
+    return c.__truncated ? null : c;
+  } catch (e) { return null; }
+}
 
 export const cleanHandle = (s) => String(s || '').trim().replace(/^@+/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);
 
@@ -24,16 +39,19 @@ function blurBackground(g, bmp, w, h) {
   g.fillStyle = 'rgba(0,0,0,.34)'; g.fillRect(0, 0, w, h);
 }
 
-// blob(카드 이미지) 한 장을 인스타그램 크기 한 장으로 만든다. 스토리·릴스는 위아래 인터페이스가 가리지 않도록 안전한 영역 안에 놓는다.
-export async function renderSlide(blob, { w, h, handle = '', mode = 'story' }) {
+// item(책에 담긴 이미지) 한 장을 인스타그램 크기 한 장으로 만든다. 스토리·릴스는 위아래 인터페이스가 가리지 않도록 안전한 영역 안에 놓는다.
+// fill: 사진을 여백 없이 꽉 채운다(가장자리가 잘린다)
+export async function renderSlide(item, { w, h, handle = '', book = {}, fill = false }) {
   await ensureFonts();
-  const bmp = await createImageBitmap(blob);
+  const same = item.w && item.h && Math.abs(item.w / item.h - w / h) < 0.02;
+  const bmp = (!same && await redrawCard(book, item, w, h)) || await createImageBitmap(item.blob);
   const c = newCanvas(w, h), g = c.getContext('2d');
-  const tall = mode !== 'feed';
-  const area = tall ? { x: 44, y: 210, w: w - 88, h: h - 210 - 300 } : { x: 0, y: 0, w, h };
-  const fillsWhole = !tall && Math.abs(bmp.width / bmp.height - w / h) < 0.02;
+  const tall = h / w > 1.6;
+  const whole = Math.abs(bmp.width / bmp.height - w / h) < 0.02 && (!tall || item.kind === 'card'); // 이미 이 비율인 이미지는 그대로 쓴다
+  const area = tall && !whole && !fill ? { x: 44, y: 210, w: w - 88, h: h - 210 - 300 } : { x: 0, y: 0, w, h };
+  const fillsWhole = whole || fill;
   if (!fillsWhole) blurBackground(g, bmp, w, h);
-  const k = Math.min(area.w / bmp.width, area.h / bmp.height);
+  const k = Math[fillsWhole ? 'max' : 'min'](area.w / bmp.width, area.h / bmp.height);
   const dw = Math.round(bmp.width * k), dh = Math.round(bmp.height * k);
   const dx = Math.round(area.x + (area.w - dw) / 2), dy = Math.round(area.y + (area.h - dh) / 2);
   g.save();
@@ -52,7 +70,7 @@ export async function renderSlide(blob, { w, h, handle = '', mode = 'story' }) {
     g.font = fontOf(tall ? 40 : 30, 700, FONT_UI); g.textBaseline = 'alphabetic';
     g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 10;
     g.fillStyle = 'rgba(255,255,255,.95)';
-    if (tall) { g.textAlign = 'center'; g.fillText('@' + handle, w / 2, h - 190); } else { g.textAlign = 'right'; g.fillText('@' + handle, w - 36, h - 34); }
+    if (tall) { g.textAlign = 'center'; g.fillText('@' + handle, w / 2, fillsWhole ? h - 40 : h - 190); } else { g.textAlign = 'right'; g.fillText('@' + handle, w - 36, h - 34); }
     g.restore();
   }
   return c;

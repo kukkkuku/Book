@@ -1338,31 +1338,36 @@ async function instaSheet(bookId, { only = null } = {}) {
   let handle = '', fmt = 'story';
   try { handle = (await DB.getMeta('igHandle', '')) || ''; fmt = (await DB.getMeta('igFormat', 'story')) || 'story'; } catch (e) { /* 기본값 */ }
   if (!IG_FORMATS.some((f) => f.id === fmt)) fmt = 'story';
-  const cards = all.filter((x) => x.kind === 'card');
-  const sel = new Set(only || (cards.length ? cards : all.filter((x) => x.kind !== 'analysis')).map((x) => x.id));
+  const byId = new Map(all.map((x) => [x.id, x]));
+  const sel = new Set((only || []).filter((id) => byId.has(id))); // 누른 순서가 그대로 올라가는 순서
   const urls = [];
   const grid = el('div', { class: 'ig-grid' });
   const count = el('p', { class: 'hint', style: 'margin:8px 0' });
   const fmtRow = el('div', { class: 'card-chips' });
+  const tiles = all.map((it) => {
+    const u = URL.createObjectURL(it.thumb instanceof Blob && it.thumb.size ? it.thumb : it.blob); urls.push(u);
+    // 아이폰은 여러 장을 빠르게 연달아 누르면 click을 빠뜨려서, 손을 뗄 때 바로 고른다 (click은 키보드·음성 안내용)
+    let up = -1e9, at = null; // at: 손을 댄 자리 (움직였으면 화면을 민 것이라 고르지 않는다)
+    const pick = () => { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); drawGrid(); };
+    return el('button', { class: 'ig-tile', 'data-id': it.id, onpointerdown: (e) => { at = [e.clientX, e.clientY]; }, onpointercancel: () => { at = null; }, onpointerup: (e) => { const moved = !at || Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10; at = null; if (e.button || moved) return; up = performance.now(); pick(); }, onclick: () => { if (performance.now() - up > 700) pick(); } },
+      el('img', { src: u, alt: '' }), el('span', { class: 'ig-n' }), el('small', { text: itemLabel(it) }));
+  });
+  grid.append(...tiles);
   const drawGrid = () => {
-    urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
-    grid.replaceChildren(...all.map((it, i) => {
-      const u = URL.createObjectURL(it.thumb instanceof Blob && it.thumb.size ? it.thumb : it.blob); urls.push(u);
-      const on = sel.has(it.id);
-      return el('button', { class: 'ig-tile' + (on ? ' on' : ''), 'data-id': it.id, 'aria-pressed': String(on), onclick: () => { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); drawGrid(); } },
-        el('img', { src: u, alt: '' }), el('span', { class: 'ig-n', text: on ? String([...all.filter((x) => sel.has(x.id))].findIndex((x) => x.id === it.id) + 1) : '' }), el('small', { text: itemLabel(it) }));
-    }));
-    count.textContent = `${sel.size}장 선택 · 선택한 순서(책에 보관된 순서)대로 올라가요`;
+    const order = [...sel];
+    for (const t of tiles) { const n = order.indexOf(t.dataset.id) + 1; t.classList.toggle('on', n > 0); t.setAttribute('aria-pressed', String(n > 0)); t.querySelector('.ig-n').textContent = n || ''; }
+    count.textContent = sel.size ? `${sel.size}장 · 번호 순서대로 올라가요` : '올리고 싶은 순서대로 눌러 주세요';
   };
   const drawFmt = () => fmtRow.replaceChildren(...IG_FORMATS.map((f) => el('button', { class: 'chip' + (f.id === fmt ? ' on' : ''), 'data-fmt': f.id, onclick: () => { fmt = f.id; drawFmt(); } }, `${f.name} `, el('small', { text: f.sub }))));
   drawGrid(); drawFmt();
   const idIn = el('input', { type: 'text', class: 'card-source', value: handle, placeholder: '인스타그램 아이디 (예: reading_atlas)', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': '인스타그램 아이디' });
   const mark = el('input', { type: 'checkbox', id: 'igMark', checked: true });
+  const fill = el('input', { type: 'checkbox', id: 'igFill' });
   const status = el('p', { class: 'hint', style: 'margin:10px 0 0', 'aria-live': 'polite' });
   let stop = false, building = false;
   const make = async () => {
     if (building) return;
-    const chosen = all.filter((x) => sel.has(x.id));
+    const chosen = [...sel].map((id) => byId.get(id));
     if (!chosen.length) return toast('보낼 이미지를 골라 주세요');
     building = true; stop = false;
     const h = cleanHandle(idIn.value);
@@ -1373,7 +1378,7 @@ async function instaSheet(bookId, { only = null } = {}) {
     try {
       for (let i = 0; i < chosen.length; i++) {
         status.textContent = `이미지 ${i + 1} / ${chosen.length} 만드는 중…`;
-        const c = await renderSlide(chosen[i].blob, { w: f.w, h: f.h, handle: mark.checked ? h : '', mode: fmt });
+        const c = await renderSlide(chosen[i], { w: f.w, h: f.h, handle: mark.checked ? h : '', book, fill: fill.checked });
         if (fmt === 'reel') canvases.push(c);
         else files.push(await slideFile(c, `${safeFileName(book.title || 'book')}-${f.name}-${String(i + 1).padStart(2, '0')}.jpg`));
       }
@@ -1387,7 +1392,7 @@ async function instaSheet(bookId, { only = null } = {}) {
       }
       if (stop) { building = false; makeBtn.disabled = false; makeBtn.textContent = '다시 만들기'; status.textContent = '중단했어요'; return; }
       window.__igResult = { fmt, files: files.map((x) => ({ name: x.name, type: x.type, size: x.size })), handle: h };
-      instaReady(book, files, f, h, () => instaSheet(bookId, { only }));
+      instaReady(book, files, f, h, () => instaSheet(bookId, { only: [...sel] }));
     } catch (e) {
       building = false; makeBtn.disabled = false; makeBtn.textContent = '만들기';
       status.textContent = '만들지 못했어요: ' + (e.message || e);
@@ -1396,12 +1401,13 @@ async function instaSheet(bookId, { only = null } = {}) {
   const makeBtn = el('button', { class: 'btn accent', id: 'igMake', text: '만들기', onclick: make });
   openSheet([
     el('h2', { text: '인스타그램으로 보내기' }),
-    el('p', { class: 'hint', text: '묶음으로 보낼 이미지를 고르세요. 만들고 나면 공유 창에서 Instagram을 고르면 스토리·릴스·피드로 올릴 수 있어요.' }),
+    el('p', { class: 'hint', text: '누른 순서가 인스타에 올라가는 순서예요.' }),
     grid, count,
     el('div', { class: 'row', style: 'margin:0 0 6px' },
       el('button', { class: 'btn sub', text: '전체 선택', onclick: () => { all.forEach((x) => sel.add(x.id)); drawGrid(); } }),
       el('button', { class: 'btn sub', text: '선택 해제', onclick: () => { sel.clear(); drawGrid(); } })),
-    el('h3', { class: 'menu-h', text: '올릴 곳' }), fmtRow,
+    el('h3', { class: 'menu-h', text: '비율 (모두 한 번에 바뀌어요)' }), fmtRow,
+    el('label', { class: 'ig-check', for: 'igFill' }, fill, ' 사진을 여백 없이 꽉 채우기 (가장자리가 잘려요)'),
     el('h3', { class: 'menu-h', text: '내 인스타그램 아이디 (선택)' }), idIn,
     el('label', { class: 'ig-check', for: 'igMark' }, mark, ' 이미지 아래쪽에 @아이디 넣기'),
     el('div', { class: 'row', style: 'margin-top:14px' }, makeBtn), status,

@@ -1044,7 +1044,10 @@ await page.click('#editor .ed-close'); await page.waitForSelector('#editor', { s
 await page.click('#btnMenu'); await page.click('#sheet >> text=인스타 보내기');
 await page.waitForSelector('#sheet .ig-tile');
 const igInfo = await page.evaluate(() => ({ tiles: document.querySelectorAll('#sheet .ig-tile').length, on: document.querySelectorAll('#sheet .ig-tile.on').length, cards: window.__atlas.S.items.filter((i) => i.kind === 'card').length, fmts: [...document.querySelectorAll('#sheet [data-fmt]')].map((b) => b.dataset.fmt) }));
-ok('인스타 보내기: 이미지 묶음을 고르는 화면(카드뉴스가 먼저 골라져 있다)', igInfo.tiles >= igInfo.cards && igInfo.on === igInfo.cards && igInfo.cards >= 2 && igInfo.fmts.join() === 'story,reel,feed', JSON.stringify(igInfo));
+ok('인스타 보내기: 이미지를 누른 순서대로 고르는 화면(처음엔 아무것도 골라져 있지 않다)', igInfo.tiles >= igInfo.cards && igInfo.on === 0 && igInfo.cards >= 2 && igInfo.fmts.join() === 'story,feed,feed34,square,reel', JSON.stringify(igInfo));
+const igCards = await page.evaluate(() => window.__atlas.S.items.filter((i) => i.kind === 'card').map((i) => i.id));
+for (const id of [...igCards].reverse()) await page.click(`#sheet .ig-tile[data-id="${id}"]`);
+ok('누른 순서가 번호가 된다', await page.locator(`#sheet .ig-tile[data-id="${igCards[igCards.length - 1]}"] .ig-n`).innerText() === '1');
 await page.fill('#sheet input.card-source', '@reading_atlas');
 await page.click('#sheet [data-fmt="story"]'); await page.click('#igMake');
 await page.waitForSelector('#igShare', { timeout: 120000 });
