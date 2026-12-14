@@ -656,10 +656,37 @@ await page.waitForSelector('#cardEditor canvas.ce-prev', { timeout: 120000 });
 const exText = await page.evaluate(() => window.__cardEditor.st.text);
 ok('문장 추출: 중간 화면 없이 바로 카드 편집기가 열리고 읽은 글자가 글 칸에 들어 있다', /[가-힣]{2,}/.test(exText) && (await page.locator('#editor textarea.ed-text').count()) === 0, exText.replace(/\n/g, ' / ').slice(0, 60));
 const tabNames = await page.locator('#cardEditor .ce-tab').allInnerTexts();
-ok('카드 편집기: 도구 줄은 글 · 배경 · 비율 순서이고, 처음에는 조작판이 접혀 카드만 크게 보인다', tabNames.map((t) => t.replace(/\s+/g, '').replace(/[^가-힣·]/g, '')).join('|') === '글|배경|비율' && !(await page.locator('#cardEditor .ce-panel').isVisible()) && (await page.locator('#cardEditor.tray').count()) === 0, tabNames.join('|'));
+ok('카드 편집기: 도구 줄은 글 · 배치 · 배경 · 비율 순서이고, 처음에는 조작판이 접혀 카드만 크게 보인다', tabNames.map((t) => t.replace(/\s+/g, '').replace(/[^가-힣·]/g, '')).join('|') === '글|배치|배경|비율' && !(await page.locator('#cardEditor .ce-panel').isVisible()) && (await page.locator('#cardEditor.tray').count()) === 0, tabNames.join('|'));
 const stageBox = await page.evaluate(() => { const c = document.querySelector('#cardEditor canvas.ce-prev').getBoundingClientRect(), d = document.querySelector('#cardEditor .ce-dock').getBoundingClientRect(); return { w: Math.round(c.width), h: Math.round(c.height), gap: Math.round(d.top - c.bottom), vw: window.innerWidth }; });
 ok('미리보기가 화면 폭 대부분을 쓰고 도구 줄 바로 위까지 내려온다', stageBox.w >= stageBox.vw * 0.8 && stageBox.h >= 400, JSON.stringify(stageBox));
 await shot('26-editor-extract');
+// 배치 · 글자 강조 (시험 뒤에는 원래대로 돌려 둔다)
+{
+  const snap = () => page.evaluate(async () => { await new Promise((r) => setTimeout(r, 700)); const c = document.querySelector('#cardEditor canvas.ce-prev'); return c.toDataURL('image/png').length + ':' + c.toDataURL('image/png').slice(-40); });
+  const base = await snap();
+  await page.click('#cardEditor [data-tab="layout"]');
+  await page.waitForFunction(() => document.querySelectorAll('#cardEditor .ce-lo canvas').length >= 19, null, { timeout: 40000 });
+  ok('배치 탭: 19가지 배치가 지금 글 그대로 작은 그림으로 나온다', (await page.locator('#cardEditor .ce-lo').count()) === 19);
+  await page.click('#cardEditor [data-lo="split"]');
+  const split = await snap();
+  ok('배치를 고르면 카드가 바로 바뀌고 설정에 저장된다', split !== base && (await page.evaluate(() => window.__cardEditor.st.style.layout)) === 'split');
+  await page.click('#cardEditor [data-lo="big"]');
+  const big = await snap();
+  ok('「큰 글」 배치는 강조한 글(없으면 첫 줄)을 크게 그린다', big !== split && big !== base);
+  await page.click('#cardEditor [data-lo=""]');
+  ok('「기본」을 고르면 예전 모양 그대로 돌아온다', (await snap()) === base);
+  await page.evaluate(() => { const { st, draw } = window.__cardEditor; st.marks = [[0, 3]]; draw(0); });
+  const em1 = await snap();
+  ok('글자 강조: 강조한 글자가 있으면 카드 그림이 달라진다', em1 !== base);
+  await page.click('#cardEditor [data-tab="text"]');
+  await page.click('#cardEditor [data-em="ul"]');
+  const em2 = await snap();
+  ok('강조 모양(형광펜 → 밑줄)을 바꾸면 그림이 달라진다', em2 !== em1 && (await page.evaluate(() => window.__cardEditor.st.style.em)) === 'ul');
+  await page.click('#cardEditor [data-em="hl"]');
+  await page.evaluate(() => { const { st, draw } = window.__cardEditor; st.marks = []; draw(0); });
+  ok('강조를 모두 풀면 처음 그림으로 돌아온다', (await snap()) === base);
+  await page.click('#cardEditor [data-tab="text"]');
+}
 await page.click('#cardEditor [data-tab="text"]'); await page.waitForSelector('#cardEditor.tray .ce-panel');
 ok('글 도구를 누르면 조작판에 크기·글꼴·정렬·복사가 한꺼번에 보인다', (await page.locator('#cardEditor [data-font="batang"]').isVisible()) && (await page.locator('#ceSize').isVisible()) && (await page.locator('#ceAlign').isVisible()) && (await page.locator('#ceCopy').isVisible()));
 await page.click('#cardEditor [data-tab="text"]'); await page.waitForTimeout(350);

@@ -1453,7 +1453,7 @@ async function cardSheet(bookId, text, { back = false, source = '', onExcerpt = 
   closeSheet(true);
   const r = await openCardEditor({ book, text, source, style, onExcerpt, canReextract: reextract, bookPhotos: await bookPhotoList(bookId), toast });
   if (!r) { if (back) excerptsSheet(bookId); return false; }
-  try { const keep = { ...r.style }; delete keep.photo; delete keep.usePhoto; delete keep.fontPct; delete keep.inkColor; delete keep.seed; await DB.setMeta('cardStyle', keep); } catch (e) { /* 무시 */ }
+  try { const keep = { ...r.style }; delete keep.photo; delete keep.usePhoto; delete keep.fontPct; delete keep.inkColor; delete keep.seed; delete keep.marks; await DB.setMeta('cardStyle', keep); } catch (e) { /* 무시 */ }
   const rec = await saveCardItem(bookId, r);
   if (S.book && S.book.id === bookId) { await reloadItems(rec.id); renderStage(); }
   toast('카드뉴스를 페이지로 추가했어요');

@@ -2,6 +2,7 @@
 const P = {
   text: '<path d="M4 18 9 6l5 12M5.7 14h6.6"/><circle cx="17.6" cy="15.6" r="2.4"/><path d="M20 12.8V18"/>',
   bg: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 15 15 4M4 20 20 4M10 20 20 10"/>',
+  layout: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 14h16M9 14v6"/>',
   ratio: '<rect x="4" y="3.5" width="10" height="17" rx="2"/><path d="M17 9h1.5A1.5 1.5 0 0 1 20 10.500v8.500a1.5 1.5 0 0 1-1.5 1.500H17"/>',
   write: '<path d="m5 19 .9-3.900L16 5l3 3L8.9 18.100z"/><path d="m14 7 3 3"/>',
   copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 16V6a2 2 0 0 1 2-2h8"/>',

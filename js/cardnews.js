@@ -34,7 +34,7 @@ export async function loadCardFont(id) {
   const sp = fontSpec(id);
   try { await document.fonts.load(`${sp.w} 40px ${sp.fam}`, '한글 Aa'); } catch (e) { /* 대체 글꼴 */ }
 }
-export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic', showBook: true, fontPct: 100, inkColor: '', align: 'left' };
+export const DEFAULT_CARD = { theme: 'gradient', color: '#2d4a5b', color2: '', accent: '', tid: '', ratio: '4:5', font: 'gothic', showBook: true, fontPct: 100, inkColor: '', align: 'left', layout: '', em: 'hl' };
 // 사진 필터: 각 함수는 [r,g,b] 배열을 그 자리에서 바꾼다
 const lumOf = (p) => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
 const sat = (p, k) => { const l = lumOf(p); p[0] = l + (p[0] - l) * k; p[1] = l + (p[1] - l) * k; p[2] = l + (p[2] - l) * k; };
@@ -63,6 +63,99 @@ const rgba = (h, a) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},$
 // 카드에 올릴 글: 적은 줄바꿈을 그대로 살리고 줄 안의 공백만 정리한다
 export const flowText = (t) => String(t || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); // 줄바꿈은 적은 그대로 카드에 나타난다 (빈 줄만 없앤다)
 
+// ── 배치(글 놓는 모양)와 글자 강조 ──
+// 배치는 배경·색·글꼴과 따로 고른다. '' 은 예전 그대로의 모양.
+export const CARD_LAYOUTS = [['', '기본'], ['center', '가운데'], ['big', '큰 글'], ['bigbot', '큰 글 아래'], ['bigc', '큰 글 가운데'], ['split', '위아래'], ['cap', '위 띠'], ['bottom', '아래로'], ['quote', '따옴표'], ['lq', '왼쪽 따옴표'], ['note', '줄 노트'], ['frame', '테두리'], ['news', '신문'], ['bar', '세로선'], ['side', '옆 나누기'], ['band', '가운데 띠'], ['circle', '동그라미'], ['tag', '이름표'], ['topbar', '윗띠']];
+export const LAYOUT_ALIGN = { center: 'center', bigc: 'center', quote: 'center', frame: 'center' }; // 이 배치를 고르면 정렬도 함께 맞춘다
+export const EM_MODES = [['hl', '형광펜'], ['bold', '굵게+색'], ['ul', '밑줄'], ['big', '크게']];
+const LAYOUT_SPEC = {
+  '': {}, center: { quote: 'none' }, big: { big: 1, quote: 'none' }, bigbot: { big: 1, vpos: 'bottom', quote: 'none' }, bigc: { big: 1, quote: 'none' },
+  split: { quote: 'none', deco: 'split' }, cap: { quote: 'none', deco: 'cap' }, bottom: { quote: 'none', vpos: 'bottom' },
+  quote: { quote: 'center' }, lq: { quote: 'left' }, note: { quote: 'none', deco: 'note', padL: 56 }, frame: { quote: 'none', deco: 'frame' },
+  news: { quote: 'none', deco: 'news' }, bar: { quote: 'none', deco: 'bar', padL: 64 }, side: { quote: 'none', deco: 'side' },
+  band: { quote: 'none', deco: 'band' }, circle: { quote: 'none', deco: 'circle', vpos: 'bottom' }, tag: { quote: 'none', deco: 'tag' }, topbar: { quote: 'none', deco: 'topbar' },
+};
+// 강조 표시([시작, 끝) 글자 번호)는 적은 글(raw) 기준으로 저장한다. 카드에 그릴 때는 공백·빈 줄을 정리한 글(flowText) 기준으로 옮긴다.
+export function flowMarks(text, marks) {
+  const raw = String(text || ''), map = new Array(raw.length + 1).fill(0);
+  let out = 0, pos = 0, first = true;
+  for (const ln of raw.split('\n')) {
+    const t = ln.replace(/\s+/g, ' ').trim();
+    if (!t) { for (let i = 0; i <= ln.length; i++) map[pos + i] = out; pos += ln.length + 1; continue; }
+    if (!first) out += 1;
+    first = false;
+    let a = 0; while (a < ln.length && /\s/.test(ln[a])) a++;
+    let b = ln.length; while (b > a && /\s/.test(ln[b - 1])) b--;
+    for (let i = 0; i < a; i++) map[pos + i] = out;
+    let prevSp = false;
+    for (let i = a; i < b; i++) {
+      const sp = /\s/.test(ln[i]);
+      map[pos + i] = out;
+      if (sp && prevSp) { /* 겹친 공백은 한 칸으로 */ } else out += 1;
+      prevSp = sp;
+    }
+    for (let i = b; i <= ln.length; i++) map[pos + i] = out;
+    pos += ln.length + 1;
+  }
+  return (marks || []).map(([s, e]) => [map[Math.max(0, Math.min(raw.length, s))], map[Math.max(0, Math.min(raw.length, e))]]).filter(([s, e]) => e > s);
+}
+// 글을 고칠 때 강조 자리를 따라 옮긴다: 앞쪽·뒤쪽에서 같은 부분을 빼고 바뀐 곳만 본다
+export function shiftMarks(marks, a, b) {
+  if (!marks || !marks.length || a === b) return marks || [];
+  let p = 0; const m = Math.min(a.length, b.length);
+  while (p < m && a[p] === b[p]) p++;
+  let q = 0; while (q < m - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  const oldEnd = a.length - q, delta = b.length - a.length, ins = b.length - q - p;
+  const out = [];
+  for (let [s, e] of marks) {
+    if (e <= p) out.push([s, e]);
+    else if (s >= oldEnd) out.push([s + delta, e + delta]);
+    else if (s < p && e > oldEnd) out.push([s, e + delta]);          // 강조 한가운데를 고침
+    else if (s < p) out.push([s, p + ins]);                           // 뒤쪽이 바뀜
+    else if (e > oldEnd) out.push([p + ins, e + delta]);              // 앞쪽이 바뀜
+    // 강조가 통째로 바뀐 곳 안에 들어 있으면 지운다
+  }
+  return out.filter(([s, e]) => e > s);
+}
+// 겹치거나 맞닿은 강조를 하나로 합친다
+export const mergeMarks = (marks) => { const a = [...marks].sort((x, y) => x[0] - y[0]), out = []; for (const m of a) { const l = out[out.length - 1]; if (l && m[0] <= l[1]) l[1] = Math.max(l[1], m[1]); else out.push([...m]); } return out; };
+const inkLum = (c) => { const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c || ''); if (m) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); return lum('#' + h); } const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return r ? (0.299 * r[1] + 0.587 * r[2] + 0.114 * r[3]) / 255 : 0; };
+
+// 줄마다 강조한 글자를 따로 그린다 (형광펜 · 굵게+포인트 색 · 밑줄 · 크게)
+function drawEmLines(g, lay, body, marks, x, y, { align, color, weight, family, mode, emColor, hlColor, maxW }) {
+  let pos = 0;
+  lay.lines.forEach((ln, i) => {
+    while (pos < body.length && (body[pos] === ' ' || body[pos] === '\n')) pos++;
+    const start = pos; pos += ln.length;
+    const top = y + i * lay.lh;
+    // 이 줄에 걸친 강조를 줄 안 글자 번호로
+    const cuts = marks.map(([s, e]) => [Math.max(s, start) - start, Math.min(e, start + ln.length) - start]).filter(([s, e]) => e > s);
+    if (!cuts.length) { g.font = fontOf(lay.size, weight, family); g.fillStyle = color; g.textAlign = align; g.textBaseline = 'top'; g.fillText(ln, x, top); return; }
+    const runs = []; let at = 0;
+    for (const [s, e] of cuts.sort((a, b) => a[0] - b[0])) { if (s > at) runs.push([ln.slice(at, s), false]); runs.push([ln.slice(s, e), true]); at = e; }
+    if (at < ln.length) runs.push([ln.slice(at), false]);
+    const bigK = (() => {
+      if (mode !== 'big') return 1;
+      g.font = fontOf(lay.size, weight, family);
+      let wn = 0, wm = 0; for (const [t, em] of runs) { const w = g.measureText(t).width; if (em) wm += w; else wn += w; }
+      return wm ? Math.max(1, Math.min(1.22, (maxW - wn) / wm)) : 1;
+    })();
+    const fontFor = (em) => !em ? fontOf(lay.size, weight, family) : mode === 'bold' ? fontOf(lay.size, 900, family) : mode === 'big' ? fontOf(lay.size * bigK, weight, family) : fontOf(lay.size, weight, family);
+    const ws = runs.map(([t, em]) => { g.font = fontFor(em); return g.measureText(t).width; });
+    const total = ws.reduce((a, b) => a + b, 0);
+    let cx = align === 'left' ? x : align === 'center' ? x - total / 2 : x - total;
+    g.textAlign = 'left'; g.textBaseline = 'top';
+    runs.forEach(([t, em], k) => {
+      const w = ws[k];
+      if (em && mode === 'hl') { g.fillStyle = hlColor; g.fillRect(cx - 6, top + lay.size * 0.5, w + 12, lay.size * 0.46); }
+      g.font = fontFor(em); g.fillStyle = em && (mode === 'bold') ? emColor : color;
+      g.fillText(t, cx, top + (em && mode === 'big' ? lay.size * 0.86 * (1 - bigK) : 0));
+      if (em && mode === 'ul') { g.fillStyle = emColor; g.fillRect(cx, top + lay.size * 1.04, w, Math.max(4, lay.size * 0.07)); }
+      cx += w;
+    });
+  });
+}
+
 export async function renderCardNews(book, text, opts = {}) {
   await ensureFonts();
   const o = { ...DEFAULT_CARD, ...opts };
@@ -75,6 +168,7 @@ export async function renderCardNews(book, text, opts = {}) {
   const acc = okc(o.accent) ? o.accent : col;       // 선·따옴표·테두리
   const lightBg = (lum(col) + lum(col2 || col)) / 2 > 0.6;
   const M = 96;
+  const L = o.cover ? {} : (LAYOUT_SPEC[o.layout] || {}); // 표지에는 배치를 쓰지 않는다
   const rand = rng((book.title || 'card') + (Number.isFinite(o.seed) ? o.seed : text.length)); // seed: 글을 고치는 동안 배경 무늬가 바뀌지 않게 정해 둔 값
 
   // ── 배경과 글자색 ──
@@ -345,9 +439,44 @@ export async function renderCardNews(book, text, opts = {}) {
   const shade = (on) => { if (on && onPhoto) { g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 16; g.shadowOffsetY = 2; } else { g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; } };
   shade(true);
   const align = ['left', 'center', 'right'].includes(o.align) ? o.align : 'left';
-  const ax = align === 'left' ? M : align === 'center' ? W / 2 : W - M; // 글이 놓이는 기준 x
+  // ── 배치: 장식(띠·선·틀)을 먼저 깔고, 글이 놓일 자리를 정한다 ──
+  const effInk = okc(o.inkColor) ? o.inkColor : ink;
+  const inkLight = inkLum(effInk) > 0.6;
+  const panelCol = inkLight ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.45)';
+  const lineCol = inkLight ? 'rgba(255,255,255,.72)' : 'rgba(38,35,29,.66)';
+  const emAcc = inkLight ? '#f2d58f' : (lum(acc) < 0.6 ? acc : '#b4552b');
+  const hlColor = inkLight ? 'rgba(255,225,140,.4)' : 'rgba(255,205,90,.62)';
+  const footY0 = H - M - 110;
+  const spec = { top: null, bottom: null, padL: L.padL || 0, padR: 0, src: 'below' };
+  if (!o.cover && L.deco) {
+    g.save();
+    if (L.deco === 'split') { const pt = footY0 - 24 - 200; g.fillStyle = panelCol; g.fillRect(0, pt, W, H - pt); spec.bottom = pt - 50; spec.panelTop = pt; spec.src = 'panel'; }
+    else if (L.deco === 'cap') { const ch = 230; g.fillStyle = panelCol; g.fillRect(0, 0, W, ch); spec.top = ch + 60; spec.capH = ch; spec.src = 'cap'; }
+    else if (L.deco === 'band') { const bt = Math.round(H * 0.24), bb = Math.round(H * 0.66); g.fillStyle = panelCol; g.fillRect(0, bt, W, bb - bt); spec.top = bt + 30; spec.bottom = bb - 30; spec.bandBottom = bb; spec.src = 'band'; }
+    else if (L.deco === 'side') { const sw = Math.round(W * 0.22); g.fillStyle = panelCol; g.fillRect(0, 0, sw, H); spec.padL = sw + 60 - M; }
+    else if (L.deco === 'circle') { g.fillStyle = panelCol; g.beginPath(); g.arc(W - 110, 110, 330, 0, 7); g.fill(); }
+    else if (L.deco === 'topbar') { g.fillStyle = emAcc; g.fillRect(0, 0, W, 26); spec.top = M + 60; }
+    else if (L.deco === 'bar') { g.fillStyle = emAcc; g.fillRect(M, M + 50, 10, footY0 - 24 - (M + 50) - 40); }
+    else if (L.deco === 'frame') { g.strokeStyle = lineCol; g.lineWidth = 4; g.strokeRect(48, 48, W - 96, H - 96); spec.top = M + 60; spec.padL = 36; spec.padR = 36; }
+    else if (L.deco === 'note') {
+      g.strokeStyle = inkLight ? 'rgba(255,255,255,.2)' : 'rgba(80,95,120,.22)'; g.lineWidth = 2;
+      for (let yy = M + 50; yy < footY0 - 40; yy += 108) { g.beginPath(); g.moveTo(0, yy); g.lineTo(W, yy); g.stroke(); }
+      g.fillStyle = emAcc; g.globalAlpha = 0.55; g.fillRect(M - 28, 0, 4, H); g.globalAlpha = 1;
+    } else if (L.deco === 'news') {
+      g.fillStyle = effInk; g.font = fontOf(28, 500, FONT_UI); g.textAlign = 'left'; g.textBaseline = 'top';
+      let nx = M; for (const ch of 'BOOK NOTE') { g.fillText(ch, nx, M); nx += g.measureText(ch).width + 14; }
+      g.fillRect(M, M + 52, W - M * 2, 4); spec.top = M + 130;
+    } else if (L.deco === 'tag') spec.src = 'tag';
+    g.restore();
+  }
+  const tw = W - M * 2 - spec.padL - spec.padR; // 글이 쓰는 너비
+  const ax = align === 'left' ? M + spec.padL : align === 'center' ? M + spec.padL + tw / 2 : W - M - spec.padR; // 글이 놓이는 기준 x
   g.font = fontOf(260, 800, FONT_UI); g.fillStyle = accent; g.textAlign = align; g.textBaseline = 'top';
-  if (!o.cover) g.fillText('“', align === 'left' ? M - 8 : align === 'right' ? W - M + 8 : W / 2, qy);
+  const quoteMode = L.quote || 'top';
+  if (!o.cover && quoteMode !== 'none') {
+    g.textAlign = quoteMode === 'center' ? 'center' : quoteMode === 'left' ? 'left' : align;
+    g.fillText('“', quoteMode === 'center' ? W / 2 : quoteMode === 'left' ? M - 8 : (align === 'left' ? M - 8 : align === 'right' ? W - M + 8 : W / 2), qy);
+  }
   const [fInk, fSub, fRule] = footInk || [ink, sub, rule];
 
   // ── 아래쪽: 책 이름·저자 ──
@@ -367,8 +496,8 @@ export async function renderCardNews(book, text, opts = {}) {
   shade(false);
 
   // ── 본문 ──
-  const top = (o.theme === 'split' && !ph ? bandH + 70 : o.cover ? M + 40 : qy + 230);
-  const bottom = showBook ? footY - 70 : H - M - (o.cover ? 40 : 10);
+  const top = spec.top != null ? spec.top : (o.theme === 'split' && !ph ? bandH + 70 : o.cover ? M + 40 : L.quote === 'none' ? M + 50 : qy + 230);
+  const bottom = spec.bottom != null ? spec.bottom : (showBook ? footY - 70 : H - M - (o.cover ? 40 : 10));
   const maxH = Math.max(200, bottom - top);
   const fs = fontSpec(o.font);
   const family = fs.fam;
@@ -380,21 +509,35 @@ export async function renderCardNews(book, text, opts = {}) {
   const srcSize = Math.round(fs.src * Math.max(0.8, Math.min(1.2, fpct)));
   if (srcText) {
     g.font = fontOf(srcSize, fs.w, family);
-    const sl = wrapLines(g, (o.cover ? '' : '— ') + srcText, W - M * 2);
+    const sl = wrapLines(g, (o.cover || spec.src === 'tag' ? '' : '— ') + srcText, tw);
     const lines = sl.slice(0, 2); if (sl.length > 2) lines[1] = lines[1].replace(/.{0,2}$/, '…');
     srcLay = { size: srcSize, lines, h: lines.length * srcSize * 1.4, lh: srcSize * 1.4 };
-    srcH = srcLay.h + 70; // 글과 화자 사이 간격(구분 선 포함)
+    srcH = spec.src === 'below' ? srcLay.h + 70 : spec.src === 'tag' ? srcSize + 36 + 28 : 0; // 글과 화자 사이 간격(구분 선 포함). 위아래·띠 배치는 화자가 따로 놓인다
   }
-  const fit = (size, min, keepLines = true) => fitText(g, body, { maxW: W - M * 2, maxH: Math.max(160, maxH - srcH), size: Math.round(size), min: Math.round(min), weight: fs.w, lh: fs.lh, family, maxLines: 40, keepLines });
+  const fit = (size, min, keepLines = true) => fitText(g, body, { maxW: tw, maxH: Math.max(160, maxH - srcH), size: Math.round(size), min: Math.round(min), weight: fs.w, lh: fs.lh, family, maxLines: 40, keepLines });
   const full = fs.size + (H > 1500 ? 12 : 0);
   let lay = fit(full * (o.sizeRel && fpct < 1 ? 1 : fpct), fs.min * Math.min(1, fpct));
   // sizeRel: 글이 길어 이미 줄어든 카드에서도 크기 막대를 내리면 그만큼 더 작아진다
   if (o.sizeRel && fpct < 1) lay = fit(lay.size * fpct, Math.min(fs.min * fpct, lay.size * fpct), false);
   const atMax = fpct > 1 && lay.size < Math.round(full * fpct) - 1; // 더 키우면 카드에 다 들어가지 않는다
-  const blockH = lay.h + srcH;
+  const marks = o.hideText ? [] : flowMarks(text, o.marks);
+  // 큰 글 배치: 강조한 글(없으면 첫 줄)만 아주 크게, 나머지는 작게 쌓는다 (글을 고치는 동안에는 쓰지 않는다)
+  let stack = null;
+  if (L.big && !o.hideText && body.trim()) {
+    const mk0 = flowMarks(text, o.marks)[0] || (() => { const n = body.indexOf('\n'); return [0, n < 0 ? body.length : n]; })();
+    const parts = [[body.slice(0, mk0[0]).trim(), 0], [body.slice(mk0[0], mk0[1]).trim(), 1], [body.slice(mk0[1]).trim(), 0]].filter((x) => x[0]);
+    const base = full * fpct, avail = Math.max(160, maxH - srcH);
+    for (let k = 1, tries = 0; tries < 16; k *= 0.93, tries++) {
+      const built = parts.map(([t, big]) => ({ big, lay: fitText(g, t, { maxW: tw, maxH: avail, size: Math.round(base * (big ? 1.55 : 0.62) * k), min: Math.round(fs.min * 0.5), weight: fs.w, lh: fs.lh, family, maxLines: 40, keepLines: true }) }));
+      const total = built.reduce((a, b) => a + b.lay.h, 0) + 34 * (built.length - 1);
+      if (total <= avail || tries === 15) { stack = built; stack.h = total; break; }
+    }
+  }
+  const tagH = spec.src === 'tag' && srcLay ? srcH : 0;
+  const blockH = (stack ? stack.h : lay.h) + srcH;
   const glassMode = !!ph && ph.mode === 'glass';
   const slack = Math.max(0, maxH - blockH);
-  let y0 = top + (glassMode ? (ph.pos === 'top' ? Math.min(slack, 40) : ph.pos === 'bottom' ? Math.max(0, slack - 40) : slack / 2) : o.vpos === 'top' ? 0 : o.vpos === 'bottom' ? slack : slack / 2); // vpos: 표지 글이 놓이는 높이
+  let y0 = top + (glassMode ? (ph.pos === 'top' ? Math.min(slack, 40) : ph.pos === 'bottom' ? Math.max(0, slack - 40) : slack / 2) : (L.vpos || o.vpos) === 'top' ? 0 : (L.vpos || o.vpos) === 'bottom' ? slack : slack / 2); // vpos: 표지 글이 놓이는 높이
   if (glassMode) {
     const bx = M - 40, bw = W - bx * 2, by = y0 - 44, bh = blockH + 88;
     // 뒤 사진을 작게 줄였다 늘려 흐리게 만들어 상자 안에만 보여 준다 (캔버스 blur 필터가 없는 브라우저에서도 같은 모양)
@@ -420,15 +563,31 @@ export async function renderCardNews(book, text, opts = {}) {
     g.restore();
   }
   if (!o.hideText) { // hideText: 미리보기에서 글을 직접 고칠 때, 글은 빼고 배경만 그린다 (글 자리는 __box 로 알려 준다)
-    drawLines(g, lay, ax, y0, { align, color: ink, weight: fs.w, family });
-    if (srcLay) {
-      const sy = y0 + lay.h + 34;
-      g.fillStyle = accent; g.fillRect(align === 'left' ? M : align === 'center' ? ax - 42 : ax - 84, sy, 84, 5); // 글과 화자를 나누는 짧은 선
-      drawLines(g, srcLay, ax, sy + 30, { align, color: sub, weight: fs.w, family });
+    let yy = y0;
+    if (tagH) { // 이름표: 출처를 알약 모양으로 글 위에
+      const label = srcLay.lines.join(' ');
+      g.font = fontOf(srcSize, fs.w, family); const pw = g.measureText(label).width + 64, ph2 = srcSize + 36;
+      const px = align === 'left' ? ax : align === 'center' ? ax - pw / 2 : ax - pw;
+      g.fillStyle = emAcc; rr(g, px, yy, pw, ph2, ph2 / 2); g.fill();
+      g.fillStyle = inkLight ? '#2a2418' : '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(label, px + 32, yy + 18);
+      yy += tagH;
+    }
+    if (stack) { stack.forEach((it, i) => { drawLines(g, it.lay, ax, yy, { align, color: ink, weight: fs.w, family }); yy += it.lay.h + (i < stack.length - 1 ? 34 : 0); }); }
+    else {
+      if (marks.length) drawEmLines(g, lay, body, marks, ax, yy, { align, color: ink, weight: fs.w, family, mode: o.em || 'hl', emColor: emAcc, hlColor, maxW: tw });
+      else drawLines(g, lay, ax, yy, { align, color: ink, weight: fs.w, family });
+      yy += lay.h;
+    }
+    if (srcLay && !tagH) {
+      const ruleAt = (x, y) => { g.fillStyle = accent; g.fillRect(align === 'left' ? x : align === 'center' ? ax - 42 : ax - 84, y, 84, 5); };
+      if (spec.src === 'panel') { const sy = spec.panelTop + 50; ruleAt(ax, sy); drawLines(g, srcLay, ax, sy + 30, { align, color: effInk, weight: fs.w, family }); }
+      else if (spec.src === 'cap') drawLines(g, srcLay, ax, Math.max(24, (spec.capH - srcLay.h) / 2), { align, color: effInk, weight: fs.w, family });
+      else if (spec.src === 'band') { const sy = spec.bandBottom + 50; ruleAt(ax, sy); drawLines(g, srcLay, ax, sy + 30, { align, color: sub, weight: fs.w, family }); }
+      else { const sy = yy + 34; ruleAt(ax, sy); drawLines(g, srcLay, ax, sy + 30, { align, color: sub, weight: fs.w, family }); } // 글과 화자를 나누는 짧은 선
     }
   }
   shade(false);
   c.__truncated = !!lay.truncated; c.__size = lay.size; c.__atMax = atMax;
-  c.__box = { W, H, x: M, y: y0, w: W - M * 2, n: lay.lines.length, size: lay.size, lh: lay.lh, srcSize, align, ink, sub, accent, family, weight: fs.w, room: Math.max(lay.lh, top + maxH - srcH - y0) }; // room: 글이 쓸 수 있는 높이
+  c.__box = { W, H, x: M + spec.padL, y: y0 + tagH, w: tw, n: lay.lines.length, size: lay.size, lh: lay.lh, srcSize, align, ink, sub, accent, family, weight: fs.w, room: Math.max(lay.lh, top + maxH - srcH - y0) }; // room: 글이 쓸 수 있는 높이
   return c;
 }
