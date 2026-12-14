@@ -78,7 +78,16 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 .co-mist    { --bgc:#dde4ea; --ink:#1a2735; --sub:#6c7b8a; --acc:#1f3550; --hl:rgba(255,255,255,.7); --panel:#c9d3dd; }
 .co-peach   { --bgc:#f1dfd2; --ink:#3a2a22; --sub:#9a7f70; --acc:#8c4a2f; --hl:rgba(255,255,255,.65); --panel:#e6c9b6; }
 
-/* 배치 11종 */
+.co-lilac   { --bgc:#e6def0; --ink:#2a2145; --sub:#7b7096; --acc:#4b3a85; --hl:rgba(255,255,255,.7); --panel:#d3c7e6; }
+.co-rose    { --bgc:#ecd3d6; --ink:#43202a; --sub:#9a6f78; --acc:#9a3a50; --hl:rgba(255,255,255,.65); --panel:#dfb9bf; }
+.co-olive   { --bgc:#6b6b3a; --ink:#f6f3dc; --sub:#c9c7a0; --acc:#f1e3a1; --hl:rgba(241,227,161,.3); --panel:#58582d; }
+.co-slate   { --bgc:#3b4656; --ink:#eef0f3; --sub:#a4adba; --acc:#cfe0f2; --hl:rgba(207,224,242,.28); --panel:#2e3744; }
+.co-cream   { --bgc:#fff6d9; --ink:#3a3000; --sub:#9a8a4a; --acc:#b5791a; --hl:rgba(240,190,70,.45); --panel:#f6e7b0; }
+.co-teal    { --bgc:#2f6b6b; --ink:#eaf6f3; --sub:#a9d0ca; --acc:#f3d9a0; --hl:rgba(243,217,160,.3); --panel:#245656; }
+.co-burgundy{ --bgc:#5a1f2b; --ink:#f7e9e3; --sub:#c9a29a; --acc:#e8b9a0; --hl:rgba(232,185,160,.3); --panel:#471722; }
+.co-sand    { --bgc:#d8c7a8; --ink:#2b2418; --sub:#7d6e52; --acc:#6a4a24; --hl:rgba(255,255,255,.5); --panel:#c7b48f; }
+
+/* 배치 */
 .lo-center { --al:center; }
 .lo-center .rule { margin-left:auto; margin-right:auto; }
 
@@ -121,6 +130,31 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 .lo-bar .pg::before { content:""; position:absolute; left:10cqw; top:12cqw; bottom:12cqw; width:1.1cqw; background:var(--acc); }
 .lo-bar .in { padding-left:18cqw; }
 .lo-bar .rule { display:none; }
+
+/* 배치 추가 8종 */
+.lo-bigbot { --fk:.6; }
+.lo-bigbot mark.em { display:block; background:none; font-size:2.5em; line-height:1.18; margin-bottom:.45em; padding:0; letter-spacing:-.025em; }
+.lo-bigbot .in { justify-content:flex-end; padding-bottom:22cqw; }
+.lo-bigc { --fk:.6; --al:center; }
+.lo-bigc mark.em { display:block; background:none; font-size:2.6em; line-height:1.18; margin:.3em 0; padding:0; letter-spacing:-.025em; }
+.lo-bigc .rule { margin-left:auto; margin-right:auto; }
+.lo-side .pg2 { display:block; left:0; top:0; bottom:0; right:auto; width:22%; }
+.lo-side .in { padding-left:30cqw; }
+.lo-band .pg2 { display:block; top:27%; height:46%; }
+.lo-band .in { padding:0; display:block; }
+.lo-band .txw { position:absolute; left:10cqw; right:10cqw; top:27%; height:46%; display:flex; flex-direction:column; justify-content:center; }
+.lo-band .meta { position:absolute; left:10cqw; right:10cqw; bottom:13cqw; }
+.lo-band .rule { display:none; }
+.lo-circle .pg::after { content:""; position:absolute; right:-16cqw; top:-16cqw; width:62cqw; height:62cqw; border-radius:50%; background:var(--panel); }
+.lo-circle .in { justify-content:flex-end; padding-bottom:22cqw; }
+.lo-tag .in { justify-content:center; }
+.lo-tag .meta { order:-1; margin-bottom:6cqw; }
+.lo-tag .rule { display:none; }
+.lo-tag .src { display:inline-block; background:var(--acc); color:var(--bgc); font-weight:400; padding:1.4cqw 3.8cqw; border-radius:99px; font-size:3.4cqw; }
+.lo-lq .q { display:block; left:10cqw; top:7cqw; font:400 30cqw/1 "Gowun Batang",Georgia,serif; color:var(--acc); opacity:.55; }
+.lo-lq .in { padding-top:30cqw; justify-content:flex-start; }
+.lo-topbar .pg::before { content:""; position:absolute; left:0; right:0; top:0; height:3.4cqw; background:var(--acc); }
+.lo-topbar .in { padding-top:16cqw; }
 </style>
 </head>
 <body>
@@ -158,8 +192,8 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 <div class="toast" id="toast"></div>
 
 <script>
-const LOS = [['basic','기본'],['center','가운데'],['big','큰 글'],['split','위아래'],['cap','위 띠'],['bottom','아래로'],['quote','따옴표'],['note','줄 노트'],['frame','테두리'],['news','신문'],['bar','세로선']];
-const COS = [['ivory','아이보리'],['white','백지'],['ink','먹'],['forest','숲'],['navy','남색'],['clay','벽돌'],['mustard','겨자'],['sage','세이지'],['mist','안개'],['peach','살구']];
+const LOS = [['basic','기본'],['center','가운데'],['big','큰 글'],['split','위아래'],['cap','위 띠'],['bottom','아래로'],['quote','따옴표'],['note','줄 노트'],['frame','테두리'],['news','신문'],['bar','세로선'],['bigbot','큰 글 아래'],['bigc','큰 글 가운데'],['side','옆 나누기'],['band','가운데 띠'],['circle','동그라미'],['tag','이름표'],['lq','왼쪽 따옴표'],['topbar','윗띠']];
+const COS = [['ivory','아이보리'],['white','백지'],['ink','먹'],['forest','숲'],['navy','남색'],['clay','벽돌'],['mustard','겨자'],['sage','세이지'],['mist','안개'],['peach','살구'],['lilac','연보라'],['rose','장미'],['olive','올리브'],['slate','슬레이트'],['cream','크림'],['teal','청록'],['burgundy','와인'],['sand','모래']];
 const RATIOS = [['4/5','4:5'],['1/1','1:1'],['9/16','9:16']];
 const EMS = [['hl','형광펜'],['bold','굵게+색'],['ul','밑줄'],['big','크게']];
 const BOOK = '용쟁호투 · 브루스 리';
@@ -172,7 +206,7 @@ function fontSize(t) { const n = plain(t).length; return n<=24?9.6 : n<=48?7.6 :
 
 function cardEl(lo, co) {
   let text = S.text;
-  if (lo === 'big' && !/==/.test(text)) text = text.replace(/^([^\n]+)/, '==$1==');   // 강조가 없으면 첫 줄을 크게
+  if ((lo === 'big' || lo === 'bigbot' || lo === 'bigc') && !/==/.test(text)) text = text.replace(/^([^\n]+)/, '==$1==');   // 강조가 없으면 첫 줄을 크게
   const d = document.createElement('div');
   d.className = `card lo-${lo} co-${co} em-${S.em}`;
   d.style.setProperty('--ar', RATIOS[S.ratio][0]);
