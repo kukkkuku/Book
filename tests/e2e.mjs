@@ -664,6 +664,7 @@ await shot('26-editor-extract');
 {
   const snap = () => page.evaluate(async () => { await new Promise((r) => setTimeout(r, 700)); const c = document.querySelector('#cardEditor canvas.ce-prev'); return c.toDataURL('image/png').length + ':' + c.toDataURL('image/png').slice(-40); });
   const base = await snap();
+  const init = await page.evaluate(() => ({ open: window.__cardEditor.st.open, tab: window.__cardEditor.st.tab }));
   await page.click('#cardEditor [data-tab="layout"]');
   await page.waitForFunction(() => document.querySelectorAll('#cardEditor .ce-lo canvas').length >= 19, null, { timeout: 40000 });
   ok('배치 탭: 19가지 배치가 지금 글 그대로 작은 그림으로 나온다', (await page.locator('#cardEditor .ce-lo').count()) === 19);
@@ -685,8 +686,8 @@ await shot('26-editor-extract');
   await page.click('#cardEditor [data-em="hl"]');
   await page.evaluate(() => { const { st, draw } = window.__cardEditor; st.marks = []; draw(0); });
   ok('강조를 모두 풀면 처음 그림으로 돌아온다', (await snap()) === base);
-  await page.click('#cardEditor [data-tab="text"]'); // 같은 도구를 다시 눌러 조작판을 접는다 (시험 전 상태로)
-  await page.waitForTimeout(400);
+  await page.evaluate((i) => { const e = window.__cardEditor; if (i.open) { e.st.open = true; e.setTab(i.tab); } else e.closeTray(); }, init); // 시험 전 조작판 상태로 되돌린다
+  await page.waitForTimeout(500);
 }
 await page.click('#cardEditor [data-tab="text"]'); await page.waitForSelector('#cardEditor.tray .ce-panel');
 ok('글 도구를 누르면 조작판에 크기·글꼴·정렬·복사가 한꺼번에 보인다', (await page.locator('#cardEditor [data-font="batang"]').isVisible()) && (await page.locator('#ceSize').isVisible()) && (await page.locator('#ceAlign').isVisible()) && (await page.locator('#ceCopy').isVisible()));
