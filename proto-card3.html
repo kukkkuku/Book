@@ -26,10 +26,13 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 .lab { font-size:11.5px; font-weight:800; color:var(--mut); padding:0 14px; letter-spacing:.04em; }
 .strip { display:flex; gap:9px; overflow-x:auto; padding:6px 14px 8px; scrollbar-width:none; }
 .strip::-webkit-scrollbar { display:none; }
-.lo { flex:none; width:52px; border:0; padding:0; background:none; border-radius:5px; outline:2px solid transparent; outline-offset:2px; }
+.lo { flex:none; width:46px; border:0; padding:0; background:none; border-radius:5px; outline:2px solid transparent; outline-offset:2px; }
 .lo[aria-current=true] { outline-color:var(--accent); }
-.lo .card { width:52px; border-radius:4px; box-shadow:0 1px 4px rgba(0,0,0,.2); }
-.co { flex:none; width:36px; height:36px; border-radius:50%; border:1px solid rgba(0,0,0,.12); outline:2px solid transparent; outline-offset:2px; display:grid; place-items:center; font:700 15px "Gowun Batang",serif; }
+.lo .card { width:46px; border-radius:4px; box-shadow:0 1px 4px rgba(0,0,0,.2); }
+.bg { flex:none; width:44px; border:0; padding:0; background:#cfcac0; border-radius:5px; outline:2px solid transparent; outline-offset:2px; overflow:hidden; line-height:0; }
+.bg[aria-current=true] { outline-color:var(--accent); }
+.bg canvas { width:44px; display:block; border-radius:4px; }
+.co { flex:none; width:32px; height:32px; border-radius:50%; border:1px solid rgba(0,0,0,.12); outline:2px solid transparent; outline-offset:2px; display:grid; place-items:center; font:700 15px "Gowun Batang",serif; }
 .co[aria-current=true] { outline-color:var(--accent); }
 .row { display:flex; align-items:center; gap:8px; padding:2px 12px 0; }
 .act { flex:1; border:0; border-radius:14px; background:#ebe7dc; font-weight:800; font-size:14px; min-height:42px; }
@@ -52,8 +55,9 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 
 /* ───── 카드: 크기는 모두 카드 너비(cqw) 기준. 배치(lo-*)와 색(co-*)은 서로 독립 ───── */
 .card { container-type:inline-size; position:relative; overflow:hidden; aspect-ratio:var(--ar,4/5); border-radius:6px; color:var(--ink); --ff:"Gowun Batang",serif; --ff2:"Gowun Dodum",sans-serif; --fk:1; --al:left; }
-.card .pg { position:absolute; inset:0; background:var(--bgc); z-index:0; }
-.card .pg2 { position:absolute; left:0; right:0; display:none; background:var(--panel); z-index:0; }
+.card .bgc { position:absolute; inset:0; z-index:0; } .card .bgc canvas { width:100%; height:100%; display:block; }
+.card .pg { position:absolute; inset:0; z-index:1; }
+.card .pg2 { position:absolute; left:0; right:0; display:none; background:var(--panel); z-index:1; }
 .card .q { display:none; position:absolute; z-index:1; pointer-events:none; }
 .card .in { position:absolute; inset:0; padding:10cqw 10cqw 15cqw; display:flex; flex-direction:column; justify-content:center; z-index:2; }
 .card .tx { margin:0; font:700 calc(var(--fs,6) * var(--fk) * 1cqw)/1.6 var(--ff); color:var(--ink); white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word; text-align:var(--al); letter-spacing:-.005em; }
@@ -66,26 +70,8 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 .em-ul mark.em { background:linear-gradient(var(--acc),var(--acc)) 0 96%/100% .11em no-repeat; padding-bottom:.08em; }
 .em-big mark.em { font-size:1.22em; line-height:1; letter-spacing:-.02em; }
 
-/* 색 10종: 바탕 · 글 · 보조글 · 포인트 · 형광펜 · 두 번째 톤(위아래 나누기에 씀) */
-.co-ivory   { --bgc:#f3eee4; --ink:#26221c; --sub:#8a8173; --acc:#7a5a36; --hl:rgba(214,170,92,.42); --panel:#e6dcc9; }
-.co-white   { --bgc:#fbfbf9; --ink:#17181a; --sub:#8b8d90; --acc:#17181a; --hl:rgba(255,214,102,.5); --panel:#ecece8; }
-.co-ink     { --bgc:#17181b; --ink:#efece4; --sub:#8f8c84; --acc:#cdb68a; --hl:rgba(205,182,138,.38); --panel:#27282d; }
-.co-forest  { --bgc:#1f3a33; --ink:#f1ece0; --sub:#a9b9b0; --acc:#d9c8a2; --hl:rgba(217,200,162,.34); --panel:#172c26; }
-.co-navy    { --bgc:#1c2a44; --ink:#eef0f5; --sub:#9aa6bd; --acc:#f0cf8a; --hl:rgba(240,207,138,.32); --panel:#14203a; }
-.co-clay    { --bgc:#b4553a; --ink:#fbefe3; --sub:#efc9b6; --acc:#fbefe3; --hl:rgba(255,236,214,.3); --panel:#9a4530; }
-.co-mustard { --bgc:#e8c25a; --ink:#2b2410; --sub:#7a6622; --acc:#2b2410; --hl:rgba(255,255,255,.5); --panel:#d6ab3a; }
-.co-sage    { --bgc:#d3d9c6; --ink:#232b21; --sub:#677060; --acc:#2f3d2b; --hl:rgba(255,255,255,.6); --panel:#c0c9ad; }
-.co-mist    { --bgc:#dde4ea; --ink:#1a2735; --sub:#6c7b8a; --acc:#1f3550; --hl:rgba(255,255,255,.7); --panel:#c9d3dd; }
-.co-peach   { --bgc:#f1dfd2; --ink:#3a2a22; --sub:#9a7f70; --acc:#8c4a2f; --hl:rgba(255,255,255,.65); --panel:#e6c9b6; }
 
-.co-lilac   { --bgc:#e6def0; --ink:#2a2145; --sub:#7b7096; --acc:#4b3a85; --hl:rgba(255,255,255,.7); --panel:#d3c7e6; }
-.co-rose    { --bgc:#ecd3d6; --ink:#43202a; --sub:#9a6f78; --acc:#9a3a50; --hl:rgba(255,255,255,.65); --panel:#dfb9bf; }
-.co-olive   { --bgc:#6b6b3a; --ink:#f6f3dc; --sub:#c9c7a0; --acc:#f1e3a1; --hl:rgba(241,227,161,.3); --panel:#58582d; }
-.co-slate   { --bgc:#3b4656; --ink:#eef0f3; --sub:#a4adba; --acc:#cfe0f2; --hl:rgba(207,224,242,.28); --panel:#2e3744; }
-.co-cream   { --bgc:#fff6d9; --ink:#3a3000; --sub:#9a8a4a; --acc:#b5791a; --hl:rgba(240,190,70,.45); --panel:#f6e7b0; }
-.co-teal    { --bgc:#2f6b6b; --ink:#eaf6f3; --sub:#a9d0ca; --acc:#f3d9a0; --hl:rgba(243,217,160,.3); --panel:#245656; }
-.co-burgundy{ --bgc:#5a1f2b; --ink:#f7e9e3; --sub:#c9a29a; --acc:#e8b9a0; --hl:rgba(232,185,160,.3); --panel:#471722; }
-.co-sand    { --bgc:#d8c7a8; --ink:#2b2418; --sub:#7d6e52; --acc:#6a4a24; --hl:rgba(255,255,255,.5); --panel:#c7b48f; }
+
 
 /* 배치 */
 .lo-center { --al:center; }
@@ -150,7 +136,7 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 .lo-tag .in { justify-content:center; }
 .lo-tag .meta { order:-1; margin-bottom:6cqw; }
 .lo-tag .rule { display:none; }
-.lo-tag .src { display:inline-block; background:var(--acc); color:var(--bgc); font-weight:400; padding:1.4cqw 3.8cqw; border-radius:99px; font-size:3.4cqw; }
+.lo-tag .src { display:inline-block; background:var(--acc); color:var(--tagink); font-weight:400; padding:1.4cqw 3.8cqw; border-radius:99px; font-size:3.4cqw; }
 .lo-lq .q { display:block; left:10cqw; top:7cqw; font:400 30cqw/1 "Gowun Batang",Georgia,serif; color:var(--acc); opacity:.55; }
 .lo-lq .in { padding-top:30cqw; justify-content:flex-start; }
 .lo-topbar .pg::before { content:""; position:absolute; left:0; right:0; top:0; height:3.4cqw; background:var(--acc); }
@@ -169,6 +155,8 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 <div class="dock">
   <div class="lab">배치</div>
   <div class="strip" id="los"></div>
+  <div class="lab">배경 (지금 앱의 배경 그대로)</div>
+  <div class="strip" id="bgs"></div>
   <div class="lab">색</div>
   <div class="strip" id="cos"></div>
   <div class="row">
@@ -191,45 +179,82 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 </div>
 <div class="toast" id="toast"></div>
 
-<script>
+<script type="module">
+import { renderCardNews, CARD_THEMES, CARD_COLORS } from './js/cardnews.js';
 const LOS = [['basic','기본'],['center','가운데'],['big','큰 글'],['split','위아래'],['cap','위 띠'],['bottom','아래로'],['quote','따옴표'],['note','줄 노트'],['frame','테두리'],['news','신문'],['bar','세로선'],['bigbot','큰 글 아래'],['bigc','큰 글 가운데'],['side','옆 나누기'],['band','가운데 띠'],['circle','동그라미'],['tag','이름표'],['lq','왼쪽 따옴표'],['topbar','윗띠']];
-const COS = [['ivory','아이보리'],['white','백지'],['ink','먹'],['forest','숲'],['navy','남색'],['clay','벽돌'],['mustard','겨자'],['sage','세이지'],['mist','안개'],['peach','살구'],['lilac','연보라'],['rose','장미'],['olive','올리브'],['slate','슬레이트'],['cream','크림'],['teal','청록'],['burgundy','와인'],['sand','모래']];
 const RATIOS = [['4/5','4:5'],['1/1','1:1'],['9/16','9:16']];
 const EMS = [['hl','형광펜'],['bold','굵게+색'],['ul','밑줄'],['big','크게']];
 const BOOK = '용쟁호투 · 브루스 리';
-const S = { text:'생각하지 말고 느껴라.\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n==모든 장관을 놓치고 만다.==', source:'브루스 리', lo:'basic', co:'ivory', ratio:0, em:'hl' };
+const S = { text:'생각하지 말고 느껴라.\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n==모든 장관을 놓치고 만다.==', source:'브루스 리', lo:'basic', bg:'paper', col:'#2d4a5b', ratio:0, em:'hl' };
 const $ = (s) => document.querySelector(s);
 const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
 const html = (t) => esc(t).replace(/==([\s\S]+?)==/g, '<mark class="em">$1</mark>');
 const plain = (t) => t.replace(/==/g, '');
 function fontSize(t) { const n = plain(t).length; return n<=24?9.6 : n<=48?7.6 : n<=90?6.2 : n<=150?5.0 : n<=230?4.1 : 3.4; }
 
-function cardEl(lo, co) {
+const RID = ['4:5','1:1','9:16'];
+const BOOKOBJ = { title:'용쟁호투', authors:['브루스 리'] };
+const cache = new Map();
+const bgKey = (bg, col) => `${bg}|${col}|${RID[S.ratio]}`;
+async function bgCanvas(bg, col) {
+  const k = bgKey(bg, col); if (cache.has(k)) return cache.get(k);
+  const c = await renderCardNews(BOOKOBJ, S.text, { theme:bg, color:col, ratio:RID[S.ratio], bgOnly:true, seed:7, showBook:false });
+  cache.set(k, c); return c;
+}
+const toRGB = (v) => { const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v || ''); if (!m) { const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(v || ''); return r ? [+r[1], +r[2], +r[3]] : [30,30,30]; } let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); return [0,2,4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+const isLight = (v) => { const [r,g,b] = toRGB(v); return (0.299*r + 0.587*g + 0.114*b) > 150; };
+function scaled(src, w) { const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * src.height / src.width); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; }
+
+function cardEl(lo, bgc) {
   let text = S.text;
   if ((lo === 'big' || lo === 'bigbot' || lo === 'bigc') && !/==/.test(text)) text = text.replace(/^([^\n]+)/, '==$1==');   // 강조가 없으면 첫 줄을 크게
   const d = document.createElement('div');
-  d.className = `card lo-${lo} co-${co} em-${S.em}`;
+  d.className = `card lo-${lo} em-${S.em}`;
+  const ink = bgc.__ink || '#fff', light = isLight(ink);
   d.style.setProperty('--ar', RATIOS[S.ratio][0]);
   d.style.setProperty('--fs', fontSize(S.text));
-  d.innerHTML = `<i class="pg"></i><i class="pg2"></i><i class="q">“</i>
+  d.style.setProperty('--ink', ink); d.style.setProperty('--sub', bgc.__sub || ink);
+  d.style.setProperty('--acc', light ? '#f2d58f' : '#a8552b');
+  d.style.setProperty('--hl', light ? 'rgba(255,225,140,.38)' : 'rgba(255,205,90,.55)');
+  d.style.setProperty('--panel', light ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.45)');
+  d.style.setProperty('--tagink', light ? '#2a2418' : '#fff');
+  d.innerHTML = `<div class="bgc"></div><i class="pg"></i><i class="pg2"></i><i class="q">“</i>
     <div class="in"><div class="txw"><p class="tx">${html(text) || '<span style="opacity:.4">글을 입력하세요</span>'}</p></div>
     <div class="meta"><i class="rule"></i><p class="src">${esc(S.source)}</p></div></div>
     <div class="ft">${esc(BOOK)}</div>`;
+  d.querySelector('.bgc').append(scaled(bgc, d.dataset.big ? 540 : 540));
   return d;
 }
-function renderBig() { $('#big').replaceChildren(cardEl(S.lo, S.co)); $('#ratio').textContent = RATIOS[S.ratio][1]; }
-function renderStrips() {
+let token = 0;
+async function renderBig() {
+  const t = ++token, bgc = await bgCanvas(S.bg, S.col); if (t !== token) return;
+  $('#big').replaceChildren(cardEl(S.lo, bgc)); $('#ratio').textContent = RATIOS[S.ratio][1];
+}
+async function renderStrips() {
+  const t = token, bgc = await bgCanvas(S.bg, S.col);
   $('#los').replaceChildren(...LOS.map(([id, n]) => {
     const b = document.createElement('button'); b.className = 'lo'; b.setAttribute('aria-label', n); if (id === S.lo) b.setAttribute('aria-current', 'true');
-    b.append(cardEl(id, S.co)); b.onclick = () => { S.lo = id; renderAll(); }; return b;
+    const c = cardEl(id, bgc); b.append(c); b.onclick = () => { S.lo = id; renderAll(); }; return b;
   }));
-  $('#cos').replaceChildren(...COS.map(([id, n]) => {
-    const b = document.createElement('button'); b.className = 'co co-' + id; b.setAttribute('aria-label', n); if (id === S.co) b.setAttribute('aria-current', 'true');
-    b.style.background = 'var(--bgc)'; b.style.color = 'var(--ink)'; b.textContent = '가'; b.onclick = () => { S.co = id; renderAll(); }; return b;
+  $('#cos').replaceChildren(...CARD_COLORS.map((hex) => {
+    const b = document.createElement('button'); b.className = 'co'; b.setAttribute('aria-label', hex); if (hex === S.col) b.setAttribute('aria-current', 'true');
+    b.style.background = hex; b.onclick = () => { S.col = hex; renderAll(); }; return b;
   }));
-  for (const sel of ['#los .lo[aria-current]', '#cos .co[aria-current]']) { const c = document.querySelector(sel); if (c) c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  const bs = $('#bgs'), btns = CARD_THEMES.map(([id, n]) => {
+    const b = document.createElement('button'); b.className = 'bg'; b.setAttribute('aria-label', n); b.style.minHeight = '55px'; if (id === S.bg) b.setAttribute('aria-current', 'true');
+    b.onclick = () => { S.bg = id; renderAll(); }; return [id, b];
+  });
+  bs.replaceChildren(...btns.map(([, b]) => b));
+  for (const sel of ['#los .lo[aria-current]', '#cos .co[aria-current]', '#bgs .bg[aria-current]']) { const c = document.querySelector(sel); if (c) c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  // 배경 썸네일은 하나씩 그려서 채운다 (현재 색 기준)
+  for (const [id, b] of btns) {
+    if (t !== token) return;
+    try { const c = await bgCanvas(id, S.col); if (t !== token) return; b.replaceChildren(scaled(c, 132)); } catch (e) { /* 그리지 못한 배경은 비워 둔다 */ }
+    await new Promise((r) => setTimeout(r, 0));
+  }
 }
-function renderAll() { renderBig(); renderStrips(); }
+async function renderBigNow() { const bgc = await bgCanvas(S.bg, S.col); $('#big').replaceChildren(cardEl(S.lo, bgc)); }
+function renderAll() { token++; renderBig(); renderStrips(); }
 
 // 큰 카드를 옆으로 쓸면 배치가 바뀌고, 톡 누르면 글을 고친다
 let tx = null;
@@ -243,22 +268,22 @@ $('#main').addEventListener('pointerup', (e) => {
 });
 $('#shuffle').onclick = () => {
   const pick = (arr, cur) => { let v; do { v = arr[Math.floor(Math.random() * arr.length)][0]; } while (v === cur); return v; };
-  S.lo = pick(LOS, S.lo); S.co = pick(COS, S.co); renderAll();
+  S.lo = pick(LOS, S.lo); S.bg = pick(CARD_THEMES, S.bg); S.col = CARD_COLORS[Math.floor(Math.random() * CARD_COLORS.length)]; renderAll();
 };
 $('#ratio').onclick = () => { S.ratio = (S.ratio + 1) % RATIOS.length; renderAll(); };
 $('#save').onclick = () => toast('시안이라 저장은 되지 않아요');
 
 const ta = $('#ta');
 function openSheet() { ta.value = S.text; $('#srcIn').value = S.source; $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); renderEms(); setTimeout(() => ta.focus(), 250); }
-function closeSheet() { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); ta.blur(); renderAll(); }
-function renderEms() { $('#emModes').replaceChildren(...EMS.map(([k, n]) => { const b = document.createElement('button'); b.textContent = n; if (k === S.em) b.className = 'on'; b.onclick = () => { S.em = k; renderEms(); renderBig(); }; return b; })); }
-ta.addEventListener('input', () => { S.text = ta.value; renderBig(); });
-$('#srcIn').addEventListener('input', (e) => { S.source = e.target.value; renderBig(); });
+function closeSheet() { renderAll(); $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); ta.blur(); }
+function renderEms() { $('#emModes').replaceChildren(...EMS.map(([k, n]) => { const b = document.createElement('button'); b.textContent = n; if (k === S.em) b.className = 'on'; b.onclick = () => { S.em = k; renderEms(); renderBigNow(); }; return b; })); }
+ta.addEventListener('input', () => { S.text = ta.value; renderBigNow(); });
+$('#srcIn').addEventListener('input', (e) => { S.source = e.target.value; renderBigNow(); });
 $('#mk').onclick = () => {
   const a = ta.selectionStart, b = ta.selectionEnd;
   if (a === b) return toast('먼저 강조할 글자를 드래그해서 고르세요');
   const v = ta.value, sel = v.slice(a, b).replace(/==/g, '');
-  ta.value = v.slice(0, a) + '==' + sel + '==' + v.slice(b); S.text = ta.value; renderBig();
+  ta.value = v.slice(0, a) + '==' + sel + '==' + v.slice(b); S.text = ta.value; renderBigNow();
   ta.setSelectionRange(a + 2, a + 2 + sel.length); ta.focus();
 };
 $('#unmk').onclick = () => {
@@ -267,7 +292,7 @@ $('#unmk').onclick = () => {
   while ((m = re.exec(v))) { const s = m.index, e = s + m[0].length, touch = a === b ? (a >= s && a <= e) : (a < e && b > s); out += v.slice(last, s) + (touch ? m[1] : m[0]); if (touch) hit = true; last = e; }
   out += v.slice(last);
   if (!hit) return toast('풀 강조가 없어요');
-  ta.value = out; S.text = out; renderBig();
+  ta.value = out; S.text = out; renderBigNow();
 };
 $('#edit').onclick = openSheet; $('#done').onclick = closeSheet; $('#scrim').onclick = closeSheet;
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
