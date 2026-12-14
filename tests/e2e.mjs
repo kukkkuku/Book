@@ -685,7 +685,8 @@ await shot('26-editor-extract');
   await page.click('#cardEditor [data-em="hl"]');
   await page.evaluate(() => { const { st, draw } = window.__cardEditor; st.marks = []; draw(0); });
   ok('강조를 모두 풀면 처음 그림으로 돌아온다', (await snap()) === base);
-  await page.click('#cardEditor [data-tab="text"]');
+  await page.click('#cardEditor [data-tab="text"]'); // 같은 도구를 다시 눌러 조작판을 접는다 (시험 전 상태로)
+  await page.waitForTimeout(400);
 }
 await page.click('#cardEditor [data-tab="text"]'); await page.waitForSelector('#cardEditor.tray .ce-panel');
 ok('글 도구를 누르면 조작판에 크기·글꼴·정렬·복사가 한꺼번에 보인다', (await page.locator('#cardEditor [data-font="batang"]').isVisible()) && (await page.locator('#ceSize').isVisible()) && (await page.locator('#ceAlign').isVisible()) && (await page.locator('#ceCopy').isVisible()));
@@ -854,7 +855,7 @@ ok('글에서 적은 줄바꿈은 카드에 그대로 줄바꿈으로 나온다'
 }
 const bgOff = await page.evaluate(() => ({ inert: document.getElementById('app').inert, hidden: getComputedStyle(document.getElementById('app')).visibility }));
 ok('카드 편집 중에는 뒤의 책 화면이 숨겨지고 선택되지 않는다 (키보드 사이로 비치거나 ∧∨ 이동에 끼지 않게)', bgOff.inert && bgOff.hidden === 'hidden', JSON.stringify(bgOff));
-const hdr = await page.evaluate(() => [...document.querySelectorAll('#cardEditor .ce-top > b, #cardEditor .ce-top button')].map((e) => e.textContent.trim()));
+const hdr = await page.evaluate(() => [...document.querySelectorAll('#cardEditor .ce-top > b, #cardEditor .ce-top button')].filter((e) => !e.hidden).map((e) => e.textContent.trim()));
 ok('카드 편집기 윗줄은 제목 · 다시 추출 · 저장 · ✕ 순서다 (사진 편집 화면과 같은 배치)', hdr.join('|') === '카드뉴스 만들기|다시 추출|저장|✕', hdr.join('|'));
 await page.click('#ceRe'); await page.click('#ceRe'); // 고친 내용이 있으면 한 번 더 눌러야 닫힌다: 다시 추출은 사진 편집 화면으로 돌아가 영역을 다시 고르게 한다
 await page.waitForSelector('#cardEditor', { state: 'detached' });
