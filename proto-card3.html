@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex">
-<title>카드 만들기 시안 3 (스타일 갤러리 · 섞기 · 글자 강조)</title>
+<title>카드 만들기 시안 3 (배치 × 색)</title>
 <style>
 @font-face { font-family: "Gowun Batang"; src: url("fonts/GowunBatang-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Gowun Dodum"; src: url("fonts/GowunDodum-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-:root { --bg:#efede8; --paper:#faf9f6; --ink:#1e2b34; --accent:#26303a; --mut:#6d7780; --line:#e1ddd2; --sab: env(safe-area-inset-bottom, 0px); --sat: env(safe-area-inset-top, 0px); }
+:root { --bg:#efede8; --paper:#faf9f6; --ink:#1e2b34; --accent:#26303a; --mut:#7a8087; --line:#e1ddd2; --sab: env(safe-area-inset-bottom, 0px); --sat: env(safe-area-inset-top, 0px); }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body { height:100%; margin:0; }
 body { background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; display:flex; flex-direction:column; padding-top:var(--sat); overflow:hidden; }
@@ -18,33 +18,24 @@ header b { flex:1; font-size:16px; padding-left:6px; }
 .save { border:0; background:var(--accent); color:#fff; font-weight:800; border-radius:999px; padding:8px 16px; font-size:13.5px; }
 .x { width:36px; height:36px; border-radius:50%; border:0; background:rgba(0,0,0,.07); font-size:15px; font-weight:800; }
 
-/* 큰 미리보기: 옆으로 쓸어 넘긴다 */
-main { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2px 14px 6px; position:relative; touch-action:pan-y; }
-.stage { position:relative; height:100%; max-width:100%; display:flex; align-items:center; justify-content:center; }
-.stage .card { height:100%; max-width:100%; box-shadow:0 6px 22px rgba(30,30,30,.16); transition:transform .22s ease, opacity .22s ease; }
-.stage .card.out-l { transform:translateX(-40px) scale(.96); opacity:0; }
-.stage .card.out-r { transform:translateX(40px) scale(.96); opacity:0; }
-.name { position:absolute; left:50%; bottom:-2px; transform:translateX(-50%); font-size:12px; font-weight:800; color:var(--mut); background:rgba(245,243,238,.9); padding:2px 10px; border-radius:999px; }
-.arrow { position:absolute; top:50%; width:34px; height:34px; margin-top:-17px; border-radius:50%; border:0; background:rgba(255,255,255,.85); box-shadow:0 2px 8px rgba(0,0,0,.2); font-size:16px; font-weight:800; }
-.arrow.l { left:6px; } .arrow.r { right:6px; }
+main { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:2px 14px 8px; touch-action:pan-y; }
+#big { height:100%; max-width:100%; display:flex; align-items:center; }
+#big .card { height:100%; max-width:100%; box-shadow:0 6px 22px rgba(30,30,30,.16); }
 
-/* 아래 도구 */
 .dock { flex:none; background:var(--paper); border-top:1px solid var(--line); padding:8px 0 calc(8px + var(--sab)); }
-.row { display:flex; align-items:center; gap:8px; padding:0 12px; }
-.chips { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 12px; }
-.chips::-webkit-scrollbar { display:none; }
-.chip { flex:none; border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 12px; font-size:13px; font-weight:700; color:var(--mut); }
-.chip[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
+.lab { font-size:11.5px; font-weight:800; color:var(--mut); padding:0 14px; letter-spacing:.04em; }
+.strip { display:flex; gap:9px; overflow-x:auto; padding:6px 14px 8px; scrollbar-width:none; }
+.strip::-webkit-scrollbar { display:none; }
+.lo { flex:none; width:52px; border:0; padding:0; background:none; border-radius:5px; outline:2px solid transparent; outline-offset:2px; }
+.lo[aria-current=true] { outline-color:var(--accent); }
+.lo .card { width:52px; border-radius:4px; box-shadow:0 1px 4px rgba(0,0,0,.2); }
+.co { flex:none; width:36px; height:36px; border-radius:50%; border:1px solid rgba(0,0,0,.12); outline:2px solid transparent; outline-offset:2px; display:grid; place-items:center; font:700 15px "Gowun Batang",serif; }
+.co[aria-current=true] { outline-color:var(--accent); }
+.row { display:flex; align-items:center; gap:8px; padding:2px 12px 0; }
 .act { flex:1; border:0; border-radius:14px; background:#ebe7dc; font-weight:800; font-size:14px; min-height:42px; }
 .act.main { background:var(--accent); color:#fff; }
-.thumbs { display:flex; gap:8px; overflow-x:auto; padding:8px 12px 4px; scrollbar-width:none; scroll-snap-type:x proximity; }
-.thumbs::-webkit-scrollbar { display:none; }
-.th { flex:none; width:66px; border:0; padding:0; background:none; border-radius:8px; scroll-snap-align:center; position:relative; outline:2px solid transparent; outline-offset:2px; }
-.th[aria-current=true] { outline-color:var(--accent); }
-.th .card { width:66px; border-radius:4px; box-shadow:0 1px 4px rgba(0,0,0,.18); }
-.th .star { position:absolute; right:-2px; top:-4px; font-size:14px; }
+.act.sm { flex:none; width:64px; }
 
-/* 글 고치기 창 */
 .sheet { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--paper); border-radius:18px 18px 0 0; box-shadow:0 -10px 30px rgba(30,43,52,.22); padding:12px 14px calc(14px + var(--sab)); transform:translateY(105%); transition:transform .28s cubic-bezier(.2,.9,.3,1); }
 .sheet.on { transform:none; }
 .sheet h3 { margin:0 0 8px; font-size:15px; }
@@ -59,53 +50,77 @@ main { flex:1; min-height:0; display:flex; flex-direction:column; align-items:ce
 .toast { position:fixed; left:50%; top:70px; transform:translateX(-50%); background:rgba(30,43,52,.9); color:#fff; padding:9px 16px; border-radius:12px; font-size:13px; z-index:30; opacity:0; transition:opacity .2s; pointer-events:none; }
 .toast.on { opacity:1; }
 
-/* ───── 카드 한 장: 모든 크기가 카드 너비(cqw)에 비례해서 작은 그림에서도 똑같이 보인다 ───── */
-.card { container-type:inline-size; position:relative; overflow:hidden; aspect-ratio:var(--ar, 4/5); border-radius:6px; color:var(--ink); --acc:#2d4a5b; --hl:#ffe27a; --ink:#1e2b34; --sub:#6d7780; }
-.card .pg { position:absolute; inset:0; background:var(--bgc, #fffcf4); z-index:0; }
-.card .in { position:absolute; inset:0; padding:9cqw; display:flex; flex-direction:column; justify-content:center; z-index:2; }
-.card .tx { margin:0; font-size:calc(var(--fs, 6) * var(--fk, 1) * 1cqw); line-height:1.55; font-weight:700; color:var(--ink); white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word; text-align:var(--al, left); font-family:var(--ff, "Gowun Batang", serif); }
-.card .rule { display:block; width:11cqw; height:.8cqw; background:var(--acc); margin:5cqw 0 3cqw; border-radius:1cqw; }
-.card .src { margin:0; font-size:3.7cqw; color:var(--sub); text-align:var(--al, left); font-family:var(--ff2, inherit); }
-.card .ft { position:absolute; left:9cqw; right:9cqw; bottom:6cqw; font-size:2.8cqw; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:var(--al, left); z-index:2; font-family:-apple-system,"Apple SD Gothic Neo",sans-serif; }
-.card .q, .card .deco { position:absolute; z-index:1; pointer-events:none; }
-.card .rule[hidden], .card .src:empty { display:none; }
-/* 글자 강조 4가지 */
+/* ───── 카드: 크기는 모두 카드 너비(cqw) 기준. 배치(lo-*)와 색(co-*)은 서로 독립 ───── */
+.card { container-type:inline-size; position:relative; overflow:hidden; aspect-ratio:var(--ar,4/5); border-radius:6px; color:var(--ink); --ff:"Gowun Batang",serif; --ff2:"Gowun Dodum",sans-serif; --fk:1; --al:left; }
+.card .pg { position:absolute; inset:0; background:var(--bgc); z-index:0; }
+.card .pg2 { position:absolute; left:0; right:0; display:none; background:var(--panel); z-index:0; }
+.card .q { display:none; position:absolute; z-index:1; pointer-events:none; }
+.card .in { position:absolute; inset:0; padding:10cqw 10cqw 15cqw; display:flex; flex-direction:column; justify-content:center; z-index:2; }
+.card .tx { margin:0; font:700 calc(var(--fs,6) * var(--fk) * 1cqw)/1.6 var(--ff); color:var(--ink); white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word; text-align:var(--al); letter-spacing:-.005em; }
+.card .rule { display:block; width:7cqw; height:.35cqw; background:var(--acc); margin:6cqw 0 3.4cqw; }
+.card .src { margin:0; font:400 3.7cqw/1.4 var(--ff2); color:var(--sub); text-align:var(--al); }
+.card .ft { position:absolute; left:10cqw; right:10cqw; bottom:6cqw; font:400 2.8cqw/1 var(--ff2); letter-spacing:.04em; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:var(--al); z-index:3; }
 .card mark.em { background:none; color:inherit; padding:0 .04em; }
-.em-hl mark.em { background:linear-gradient(transparent 52%, var(--hl) 52%, var(--hl) 92%, transparent 92%); }
-.em-bold mark.em { font-weight:900; color:var(--acc); }
-.em-ul mark.em { background:linear-gradient(var(--acc), var(--acc)) 0 96% / 100% .11em no-repeat; padding-bottom:.08em; }
-.em-big mark.em { font-size:1.3em; font-weight:900; line-height:1; }
-
-/* ───── 스타일 세트: 평평한 색 · 명조/돋움 두 가지 · 얇은 선 · 넉넉한 여백 ───── */
-.card { --ff:"Gowun Batang",serif; --ff2:"Gowun Dodum",sans-serif; }
-.card .src, .card .ft { font-family:var(--ff2); }
-.card .ft { letter-spacing:.04em; }
-.card .rule { width:7cqw; height:.35cqw; margin:6cqw 0 3.4cqw; border-radius:0; }
-.card .tx { font-weight:700; line-height:1.62; letter-spacing:-.005em; }
-.st-ivory { --bgc:#f3eee4; --ink:#26221c; --sub:#8a8173; --acc:#7a5a36; --hl:rgba(214,170,92,.42); }
-.st-white { --bgc:#fbfbf9; --ink:#17181a; --sub:#8b8d90; --acc:#17181a; --hl:rgba(255,214,102,.5); }
-.st-white .in { justify-content:flex-end; padding-bottom:17cqw; }
-.st-ink { --bgc:#17181b; --ink:#efece4; --sub:#8f8c84; --acc:#cdb68a; --hl:rgba(205,182,138,.38); }
-.st-forest { --bgc:#1f3a33; --ink:#f1ece0; --sub:#a9b9b0; --acc:#d9c8a2; --hl:rgba(217,200,162,.34); }
-.st-clay { --bgc:#b4553a; --ink:#fbefe3; --sub:#efc9b6; --acc:#fbefe3; --hl:rgba(255,236,214,.28); }
-.st-sage { --bgc:#d3d9c6; --ink:#232b21; --sub:#677060; --acc:#2f3d2b; --hl:rgba(255,255,255,.6); }
-.st-mist { --bgc:#dde4ea; --ink:#1a2735; --sub:#6c7b8a; --acc:#1f3550; --hl:rgba(255,255,255,.7); }
-.st-peach { --bgc:#f1dfd2; --ink:#3a2a22; --sub:#9a7f70; --acc:#8c4a2f; --hl:rgba(255,255,255,.65); }
-.st-paper-line { --bgc:#fbf8f0; --ink:#24262b; --sub:#8c8a82; --acc:#4a5d7a; --hl:rgba(255,226,130,.55); }
-.st-paper-line .pg { background-image:repeating-linear-gradient(transparent 0 9.9cqw,rgba(90,110,150,.22) 9.9cqw 10.3cqw); background-position:0 6cqw; }
-.st-frame { --bgc:#f6f1e7; --ink:#2a2620; --sub:#8a8174; --acc:#2a2620; --hl:rgba(214,170,92,.4); --al:center; }
-.st-frame .pg::before { content:""; position:absolute; inset:5cqw; border:.35cqw solid #2a2620; opacity:.75; }
-.st-frame .rule { margin-left:auto; margin-right:auto; }
-.st-news { --bgc:#efebe1; --ink:#161616; --sub:#55524b; --acc:#161616; --hl:rgba(255,226,130,.7); }
-.st-news .pg::before { content:"BOOK NOTE"; position:absolute; left:9cqw; right:9cqw; top:8cqw; padding-bottom:2.2cqw; border-bottom:.35cqw solid #161616; font:700 2.8cqw/1 "Gowun Dodum",sans-serif; letter-spacing:.38em; color:#161616; }
-.st-quote { --bgc:#faf8f3; --ink:#1d1d1f; --sub:#8d8b85; --acc:#1d1d1f; --hl:rgba(255,214,102,.5); --al:center; }
-.st-quote .q { left:50%; top:9cqw; transform:translateX(-50%); font:400 30cqw/1 "Gowun Batang",Georgia,serif; color:#c8c3b6; }
-.st-quote .in { padding-top:24cqw; }
-.st-quote .rule { margin-left:auto; margin-right:auto; }
-/* 글자 강조: 번쩍이지 않게 */
 .em-hl mark.em { background:linear-gradient(transparent 58%, var(--hl) 58%, var(--hl) 94%, transparent 94%); }
-.em-big mark.em { font-size:1.22em; font-weight:700; line-height:1; letter-spacing:-.02em; }
 .em-bold mark.em { font-weight:700; color:var(--acc); }
+.em-ul mark.em { background:linear-gradient(var(--acc),var(--acc)) 0 96%/100% .11em no-repeat; padding-bottom:.08em; }
+.em-big mark.em { font-size:1.22em; line-height:1; letter-spacing:-.02em; }
+
+/* 색 10종: 바탕 · 글 · 보조글 · 포인트 · 형광펜 · 두 번째 톤(위아래 나누기에 씀) */
+.co-ivory   { --bgc:#f3eee4; --ink:#26221c; --sub:#8a8173; --acc:#7a5a36; --hl:rgba(214,170,92,.42); --panel:#e6dcc9; }
+.co-white   { --bgc:#fbfbf9; --ink:#17181a; --sub:#8b8d90; --acc:#17181a; --hl:rgba(255,214,102,.5); --panel:#ecece8; }
+.co-ink     { --bgc:#17181b; --ink:#efece4; --sub:#8f8c84; --acc:#cdb68a; --hl:rgba(205,182,138,.38); --panel:#27282d; }
+.co-forest  { --bgc:#1f3a33; --ink:#f1ece0; --sub:#a9b9b0; --acc:#d9c8a2; --hl:rgba(217,200,162,.34); --panel:#172c26; }
+.co-navy    { --bgc:#1c2a44; --ink:#eef0f5; --sub:#9aa6bd; --acc:#f0cf8a; --hl:rgba(240,207,138,.32); --panel:#14203a; }
+.co-clay    { --bgc:#b4553a; --ink:#fbefe3; --sub:#efc9b6; --acc:#fbefe3; --hl:rgba(255,236,214,.3); --panel:#9a4530; }
+.co-mustard { --bgc:#e8c25a; --ink:#2b2410; --sub:#7a6622; --acc:#2b2410; --hl:rgba(255,255,255,.5); --panel:#d6ab3a; }
+.co-sage    { --bgc:#d3d9c6; --ink:#232b21; --sub:#677060; --acc:#2f3d2b; --hl:rgba(255,255,255,.6); --panel:#c0c9ad; }
+.co-mist    { --bgc:#dde4ea; --ink:#1a2735; --sub:#6c7b8a; --acc:#1f3550; --hl:rgba(255,255,255,.7); --panel:#c9d3dd; }
+.co-peach   { --bgc:#f1dfd2; --ink:#3a2a22; --sub:#9a7f70; --acc:#8c4a2f; --hl:rgba(255,255,255,.65); --panel:#e6c9b6; }
+
+/* 배치 11종 */
+.lo-center { --al:center; }
+.lo-center .rule { margin-left:auto; margin-right:auto; }
+
+.lo-big { --fk:.6; }                      /* 강조한 글(없으면 첫 줄)만 아주 크게 */
+.lo-big mark.em { display:block; background:none; font-size:2.5em; line-height:1.18; margin-bottom:.45em; padding:0; letter-spacing:-.025em; }
+.lo-big .in { padding-bottom:17cqw; }
+
+.lo-bottom .in { justify-content:flex-end; padding-bottom:22cqw; }
+
+.lo-split .pg2 { display:block; bottom:0; height:27%; }
+.lo-split .in { padding:0; display:block; }
+.lo-split .txw { position:absolute; left:10cqw; right:10cqw; top:0; bottom:27%; display:flex; flex-direction:column; justify-content:center; }
+.lo-split .meta { position:absolute; left:10cqw; right:10cqw; bottom:13cqw; }
+.lo-split .rule { margin:0 0 2.6cqw; }
+
+.lo-cap .pg2 { display:block; top:0; height:24%; }
+.lo-cap .in { padding:0; display:block; }
+.lo-cap .txw { position:absolute; left:10cqw; right:10cqw; top:24%; bottom:15cqw; display:flex; flex-direction:column; justify-content:center; }
+.lo-cap .meta { position:absolute; left:10cqw; right:10cqw; top:0; height:24%; display:flex; flex-direction:column; justify-content:center; }
+.lo-cap .rule { display:none; }
+.lo-cap .src { color:var(--ink); font-size:4.2cqw; }
+
+.lo-quote { --al:center; }
+.lo-quote .q { display:block; left:0; right:0; top:6cqw; text-align:center; font:400 34cqw/1 "Gowun Batang",Georgia,serif; color:var(--acc); opacity:.5; }
+.lo-quote .in { padding-top:26cqw; }
+.lo-quote .rule { margin-left:auto; margin-right:auto; }
+
+.lo-note .pg { background-image:repeating-linear-gradient(transparent 0 9.9cqw,rgba(120,128,140,.26) 9.9cqw 10.3cqw); background-position:0 6.2cqw; }
+.lo-note .pg::before { content:""; position:absolute; left:9cqw; top:0; bottom:0; width:.4cqw; background:var(--acc); opacity:.5; }
+.lo-note .in { padding-left:15cqw; }
+
+.lo-frame { --al:center; }
+.lo-frame .pg::before { content:""; position:absolute; inset:5cqw; border:.35cqw solid var(--ink); opacity:.7; }
+.lo-frame .rule { margin-left:auto; margin-right:auto; }
+.lo-frame .in { padding:14cqw; padding-bottom:18cqw; }
+
+.lo-news .pg::before { content:"BOOK NOTE"; position:absolute; left:10cqw; right:10cqw; top:8cqw; padding-bottom:2.2cqw; border-bottom:.35cqw solid var(--ink); font:400 2.8cqw/1 "Gowun Dodum",sans-serif; letter-spacing:.38em; color:var(--ink); }
+.lo-news .in { padding-top:20cqw; }
+
+.lo-bar .pg::before { content:""; position:absolute; left:10cqw; top:12cqw; bottom:12cqw; width:1.1cqw; background:var(--acc); }
+.lo-bar .in { padding-left:18cqw; }
+.lo-bar .rule { display:none; }
 </style>
 </head>
 <body>
@@ -115,36 +130,27 @@ main { flex:1; min-height:0; display:flex; flex-direction:column; align-items:ce
   <button class="save" id="save">저장</button>
 </header>
 
-<main id="main">
-  <div class="stage" id="stage">
-    <div id="big"></div>
-    <button class="arrow l" id="prev" aria-label="앞 스타일">‹</button>
-    <button class="arrow r" id="next" aria-label="다음 스타일">›</button>
-    <span class="name" id="name"></span>
-  </div>
-</main>
+<main id="main"><div id="big"></div></main>
 
 <div class="dock">
-  <div class="chips" id="filters" role="group" aria-label="스타일 보기"></div>
-  <div class="thumbs" id="thumbs"></div>
-  <div class="row" style="margin-top:8px">
+  <div class="lab">배치</div>
+  <div class="strip" id="los"></div>
+  <div class="lab">색</div>
+  <div class="strip" id="cos"></div>
+  <div class="row">
     <button class="act" id="shuffle">섞기</button>
-    <button class="act" id="fav">☆ 저장</button>
-    <button class="act main" id="edit">글·강조</button>
+    <button class="act sm" id="ratio">4:5</button>
+    <button class="act main" id="edit">글 · 강조</button>
   </div>
-  <div class="chips" id="ratios" role="group" aria-label="비율" style="margin-top:8px; justify-content:center"></div>
 </div>
 
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="글 고치기">
   <h3>글 고치기</h3>
   <textarea id="ta" aria-label="카드 글"></textarea>
-  <div class="hint">글자를 드래그해 고른 뒤 「강조」 (== 표시가 강조 부분이에요)</div>
-  <div class="tool">
-    <button id="mk">강조</button>
-    <button id="unmk">강조 풀기</button>
-  </div>
-  <div class="hint" style="margin-top:6px">강조 모양</div>
+  <div class="hint">글자를 드래그해 고른 뒤 「강조」 (== 사이가 강조 부분)</div>
+  <div class="tool"><button id="mk">강조</button><button id="unmk">강조 풀기</button></div>
+  <div class="hint" style="margin-top:6px">강조 모양 (「큰 글」 배치는 강조한 글이 크게 나와요)</div>
   <div class="tool" id="emModes"></div>
   <input id="srcIn" placeholder="화자 · 출처 (선택)" aria-label="출처">
   <div class="row" style="margin-top:10px; padding:0"><button class="act main" id="done">완료</button></div>
@@ -152,118 +158,66 @@ main { flex:1; min-height:0; display:flex; flex-direction:column; align-items:ce
 <div class="toast" id="toast"></div>
 
 <script>
-// ───── 스타일 세트(시안): 색 · 배경 · 글꼴 · 장식 · 글 배치를 한 묶음으로 ─────
-const STYLES = [
-  ['ivory', '아이보리', 'hl'], ['white', '백지', 'hl'], ['ink', '먹', 'hl'], ['forest', '숲', 'hl'],
-  ['clay', '벽돌', 'big'], ['sage', '세이지', 'hl'], ['mist', '안개', 'ul'], ['peach', '살구', 'hl'],
-  ['paper-line', '줄 노트', 'hl'], ['frame', '테두리', 'ul'], ['news', '신문', 'hl'], ['quote', '따옴표', 'bold'],
-].map(([id, name, em]) => ({ id, name, em }));
-const RATIOS = [['4/5', '4:5'], ['1/1', '1:1'], ['9/16', '9:16']];
-const EMS = [['hl', '형광펜'], ['bold', '굵게+색'], ['ul', '밑줄'], ['big', '크게']];
+const LOS = [['basic','기본'],['center','가운데'],['big','큰 글'],['split','위아래'],['cap','위 띠'],['bottom','아래로'],['quote','따옴표'],['note','줄 노트'],['frame','테두리'],['news','신문'],['bar','세로선']];
+const COS = [['ivory','아이보리'],['white','백지'],['ink','먹'],['forest','숲'],['navy','남색'],['clay','벽돌'],['mustard','겨자'],['sage','세이지'],['mist','안개'],['peach','살구']];
+const RATIOS = [['4/5','4:5'],['1/1','1:1'],['9/16','9:16']];
+const EMS = [['hl','형광펜'],['bold','굵게+색'],['ul','밑줄'],['big','크게']];
 const BOOK = '용쟁호투 · 브루스 리';
-
-const S = {
-  text: '생각하지 말고 느껴라.\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n==모든 장관을 놓치고 만다.==',
-  source: '브루스 리',
-  idx: 0, ratio: 0, filter: 'all', em: null,
-  favs: [],
-};
-try { S.favs = JSON.parse(localStorage.getItem('protoCard3Favs') || '[]'); } catch (e) { S.favs = []; }
+const S = { text:'생각하지 말고 느껴라.\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n==모든 장관을 놓치고 만다.==', source:'브루스 리', lo:'basic', co:'ivory', ratio:0, em:'hl' };
 const $ = (s) => document.querySelector(s);
-const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
 const html = (t) => esc(t).replace(/==([\s\S]+?)==/g, '<mark class="em">$1</mark>');
-const plainLen = (t) => t.replace(/==/g, '').length;
+const plain = (t) => t.replace(/==/g, '');
+function fontSize(t) { const n = plain(t).length; return n<=24?9.6 : n<=48?7.6 : n<=90?6.2 : n<=150?5.0 : n<=230?4.1 : 3.4; }
 
-function fontSize(t) {
-  const n = plainLen(t);
-  return n <= 24 ? 9.6 : n <= 48 ? 7.6 : n <= 90 ? 6.2 : n <= 150 ? 5.0 : n <= 230 ? 4.1 : 3.4;
-}
-function cardEl(style, opts = {}) {
-  const emMode = S.em || style.em;
+function cardEl(lo, co) {
+  let text = S.text;
+  if (lo === 'big' && !/==/.test(text)) text = text.replace(/^([^\n]+)/, '==$1==');   // 강조가 없으면 첫 줄을 크게
   const d = document.createElement('div');
-  d.className = `card st-${style.id} em-${emMode}`;
+  d.className = `card lo-${lo} co-${co} em-${S.em}`;
   d.style.setProperty('--ar', RATIOS[S.ratio][0]);
   d.style.setProperty('--fs', fontSize(S.text));
-  const stampChar = (BOOK[0] || '책');
-  d.innerHTML = `<i class="pg"></i><i class="q">${style.id === 'quote' ? '“' : ''}</i><i class="deco"></i>
-    <div class="in"><p class="tx">${html(S.text) || '<span style="opacity:.4">글을 입력하세요</span>'}</p><i class="rule"></i><p class="src">${esc(S.source)}</p></div>
+  d.innerHTML = `<i class="pg"></i><i class="pg2"></i><i class="q">“</i>
+    <div class="in"><div class="txw"><p class="tx">${html(text) || '<span style="opacity:.4">글을 입력하세요</span>'}</p></div>
+    <div class="meta"><i class="rule"></i><p class="src">${esc(S.source)}</p></div></div>
     <div class="ft">${esc(BOOK)}</div>`;
   return d;
 }
-const list = () => STYLES.filter((s) => S.filter === 'all' || S.favs.includes(s.id));
-const cur = () => list()[S.idx] || list()[0] || STYLES[0];
+function renderBig() { $('#big').replaceChildren(cardEl(S.lo, S.co)); $('#ratio').textContent = RATIOS[S.ratio][1]; }
+function renderStrips() {
+  $('#los').replaceChildren(...LOS.map(([id, n]) => {
+    const b = document.createElement('button'); b.className = 'lo'; b.setAttribute('aria-label', n); if (id === S.lo) b.setAttribute('aria-current', 'true');
+    b.append(cardEl(id, S.co)); b.onclick = () => { S.lo = id; renderAll(); }; return b;
+  }));
+  $('#cos').replaceChildren(...COS.map(([id, n]) => {
+    const b = document.createElement('button'); b.className = 'co co-' + id; b.setAttribute('aria-label', n); if (id === S.co) b.setAttribute('aria-current', 'true');
+    b.style.background = 'var(--bgc)'; b.style.color = 'var(--ink)'; b.textContent = '가'; b.onclick = () => { S.co = id; renderAll(); }; return b;
+  }));
+  for (const sel of ['#los .lo[aria-current]', '#cos .co[aria-current]']) { const c = document.querySelector(sel); if (c) c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+}
+function renderAll() { renderBig(); renderStrips(); }
 
-function renderBig(dir) {
-  const st = cur(), host = $('#big');
-  host.style.cssText = 'height:100%; display:flex; align-items:center; max-width:100%';
-  const old = host.firstChild, el = cardEl(st);
-  el.style.height = '100%';
-  if (old && dir) { old.classList.add(dir > 0 ? 'out-l' : 'out-r'); setTimeout(() => old.remove(), 160); host.append(el); }
-  else host.replaceChildren(el);
-  $('#name').textContent = st.name + (S.em ? '' : '');
-  $('#fav').textContent = S.favs.includes(st.id) ? '★ 저장' : '☆ 저장';
-}
-function renderThumbs() {
-  const box = $('#thumbs');
-  box.replaceChildren(...list().map((st, i) => {
-    const b = document.createElement('button'); b.className = 'th'; b.setAttribute('aria-label', st.name);
-    if (i === S.idx) b.setAttribute('aria-current', 'true');
-    b.append(cardEl(st));
-    if (S.favs.includes(st.id)) { const s = document.createElement('span'); s.className = 'star'; s.textContent = '★'; b.append(s); }
-    b.onclick = () => go(i);
-    return b;
-  }));
-  const c = box.querySelector('[aria-current]'); if (c) c.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-}
-function renderChips() {
-  $('#filters').replaceChildren(...[['all', `전체 ${STYLES.length}`], ['fav', `★ 저장 ${S.favs.length}`]].map(([k, n]) => {
-    const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.setAttribute('aria-pressed', String(S.filter === k));
-    b.onclick = () => { S.filter = k; S.idx = 0; renderAll(); }; return b;
-  }));
-  $('#ratios').replaceChildren(...RATIOS.map(([, n], i) => {
-    const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.setAttribute('aria-pressed', String(S.ratio === i));
-    b.onclick = () => { S.ratio = i; renderAll(); }; return b;
-  }));
-}
-function renderAll(dir) { renderChips(); renderBig(dir); renderThumbs(); }
-function go(i, dir) {
-  const n = list().length; if (!n) return;
-  const next = (i + n) % n; const d = dir === undefined ? (next >= S.idx ? 1 : -1) : dir;
-  S.idx = next; renderBig(d); renderThumbs();
-}
-$('#prev').onclick = () => go(S.idx - 1, -1);
-$('#next').onclick = () => go(S.idx + 1, 1);
-// 미리보기를 옆으로 쓸어 넘기기
+// 큰 카드를 옆으로 쓸면 배치가 바뀌고, 톡 누르면 글을 고친다
 let tx = null;
-$('#stage').addEventListener('pointerdown', (e) => { if (e.target.closest('.arrow')) return; tx = { x: e.clientX, y: e.clientY }; });
-$('#stage').addEventListener('pointerup', (e) => {
+$('#main').addEventListener('pointerdown', (e) => { tx = { x: e.clientX, y: e.clientY }; });
+$('#main').addEventListener('pointerup', (e) => {
   if (!tx) return; const dx = e.clientX - tx.x, dy = e.clientY - tx.y; tx = null;
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(S.idx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+    const i = LOS.findIndex(([id]) => id === S.lo), n = LOS.length;
+    S.lo = LOS[(i + (dx < 0 ? 1 : -1) + n) % n][0]; renderAll();
+  } else if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && e.target.closest('.card')) openSheet();
 });
-// 섞기: 스타일을 무작위로 바꾸고, 강조 모양도 함께 바꿔 본다
 $('#shuffle').onclick = () => {
-  const l = list(); if (l.length < 2) return;
-  let i; do { i = Math.floor(Math.random() * l.length); } while (i === S.idx);
-  S.em = Math.random() < 0.5 ? null : EMS[Math.floor(Math.random() * EMS.length)][0];
-  go(i, 1);
+  const pick = (arr, cur) => { let v; do { v = arr[Math.floor(Math.random() * arr.length)][0]; } while (v === cur); return v; };
+  S.lo = pick(LOS, S.lo); S.co = pick(COS, S.co); renderAll();
 };
-$('#fav').onclick = () => {
-  const id = cur().id, k = S.favs.indexOf(id);
-  if (k >= 0) S.favs.splice(k, 1); else S.favs.push(id);
-  try { localStorage.setItem('protoCard3Favs', JSON.stringify(S.favs)); } catch (e) { /* 무시 */ }
-  if (S.filter === 'fav' && !S.favs.length) S.filter = 'all';
-  renderAll(); toast(k >= 0 ? '저장한 스타일에서 뺐어요' : '저장했어요');
-};
-$('#save').onclick = () => toast('시안이라 저장은 되지 않아요. 실제 앱에서는 사진 앱에 저장돼요');
+$('#ratio').onclick = () => { S.ratio = (S.ratio + 1) % RATIOS.length; renderAll(); };
+$('#save').onclick = () => toast('시안이라 저장은 되지 않아요');
 
-// ───── 글 고치기 · 강조 ─────
 const ta = $('#ta');
 function openSheet() { ta.value = S.text; $('#srcIn').value = S.source; $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); renderEms(); setTimeout(() => ta.focus(), 250); }
 function closeSheet() { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); ta.blur(); renderAll(); }
-function renderEms() {
-  const m = S.em || cur().em;
-  $('#emModes').replaceChildren(...EMS.map(([k, n]) => { const b = document.createElement('button'); b.textContent = n; if (k === m) b.className = 'on'; b.onclick = () => { S.em = k; renderEms(); renderBig(); }; return b; }));
-}
+function renderEms() { $('#emModes').replaceChildren(...EMS.map(([k, n]) => { const b = document.createElement('button'); b.textContent = n; if (k === S.em) b.className = 'on'; b.onclick = () => { S.em = k; renderEms(); renderBig(); }; return b; })); }
 ta.addEventListener('input', () => { S.text = ta.value; renderBig(); });
 $('#srcIn').addEventListener('input', (e) => { S.source = e.target.value; renderBig(); });
 $('#mk').onclick = () => {
@@ -275,19 +229,13 @@ $('#mk').onclick = () => {
 };
 $('#unmk').onclick = () => {
   const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
-  // 고른 곳이 걸친 강조 표시를 풀고, 아무것도 안 골랐으면 커서가 있는 강조를 푼다
   const re = /==([\s\S]+?)==/g; let m, out = '', last = 0, hit = false;
-  while ((m = re.exec(v))) {
-    const s = m.index, e = s + m[0].length, touch = a === b ? (a >= s && a <= e) : (a < e && b > s);
-    out += v.slice(last, s) + (touch ? m[1] : m[0]); if (touch) hit = true; last = e;
-  }
+  while ((m = re.exec(v))) { const s = m.index, e = s + m[0].length, touch = a === b ? (a >= s && a <= e) : (a < e && b > s); out += v.slice(last, s) + (touch ? m[1] : m[0]); if (touch) hit = true; last = e; }
   out += v.slice(last);
   if (!hit) return toast('풀 강조가 없어요');
   ta.value = out; S.text = out; renderBig();
 };
 $('#edit').onclick = openSheet; $('#done').onclick = closeSheet; $('#scrim').onclick = closeSheet;
-$('#big').addEventListener('click', (e) => { if (e.target.closest('.card')) openSheet(); });
-
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
 renderAll();
 </script>
