@@ -851,7 +851,7 @@ ok('글에서 적은 줄바꿈은 카드에 그대로 줄바꿈으로 나온다'
   const pt = await page.evaluate(() => { const b = window.__cardEditor.box, r = document.querySelector('#cardEditor canvas.ce-prev').getBoundingClientRect(), sc = r.width / b.W; return { x: r.x + (b.x + b.w * 0.2) * sc, y: r.y + (b.y + b.n * b.lh + 64 + b.srcSize * 0.7) * sc }; });
   await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(500);
   const on = await page.evaluate(() => { const a = document.activeElement; return { tag: a && a.tagName, aria: a && a.getAttribute('aria-label') }; });
-  ok('작은 출처 글씨를 누르면 출처 칸에서 바로 고친다', on.tag === 'INPUT' && /화자|출처/.test(on.aria || ''), JSON.stringify(on));
+  ok('작은 출처 글씨를 누르면 출처 칸에서 바로 고친다', on.tag === 'DIV' && /화자|출처/.test(on.aria || ''), JSON.stringify(on));
   await page.mouse.click(60, 20); await page.waitForTimeout(700);
 }
 const bgOff = await page.evaluate(() => ({ inert: document.getElementById('app').inert, hidden: getComputedStyle(document.getElementById('app')).visibility }));
