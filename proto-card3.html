@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex">
-<title>카드 만들기 시안 3 (배치 × 색)</title>
+<title>카드 만들기 시안 3 (배치 × 배경 × 색 × 글꼴 × 사진)</title>
 <style>
+@font-face { font-family: "Single Day"; src: url("fonts/SingleDay.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: "Gowun Batang"; src: url("fonts/GowunBatang-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Gowun Dodum"; src: url("fonts/GowunDodum-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Yeon Sung"; src: url("fonts/YeonSung-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gamja Flower"; src: url("fonts/GamjaFlower-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 :root { --bg:#efede8; --paper:#faf9f6; --ink:#1e2b34; --accent:#26303a; --mut:#7a8087; --line:#e1ddd2; --sab: env(safe-area-inset-bottom, 0px); --sat: env(safe-area-inset-top, 0px); }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body { height:100%; margin:0; }
@@ -22,28 +25,40 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 #big { height:100%; max-width:100%; display:flex; align-items:center; }
 #big .card { height:100%; max-width:100%; box-shadow:0 6px 22px rgba(30,30,30,.16); }
 
-.dock { flex:none; background:var(--paper); border-top:1px solid var(--line); padding:8px 0 calc(8px + var(--sab)); }
-.lab { font-size:11.5px; font-weight:800; color:var(--mut); padding:0 14px; letter-spacing:.04em; }
-.strip { display:flex; gap:9px; overflow-x:auto; padding:6px 14px 8px; scrollbar-width:none; }
+.dock { flex:none; background:var(--paper); border-top:1px solid var(--line); padding:6px 0 calc(8px + var(--sab)); }
+.tabs { display:flex; gap:4px; padding:0 10px; overflow-x:auto; scrollbar-width:none; }
+.tabs::-webkit-scrollbar { display:none; }
+.tab { flex:none; border:0; background:none; font-weight:800; font-size:13.5px; color:var(--mut); padding:7px 10px; border-radius:999px; }
+.tab[aria-selected=true] { background:var(--accent); color:#fff; }
+.strip { display:flex; gap:9px; align-items:center; overflow-x:auto; padding:8px 14px 10px; scrollbar-width:none; min-height:84px; }
 .strip::-webkit-scrollbar { display:none; }
 .lo { flex:none; width:46px; border:0; padding:0; background:none; border-radius:5px; outline:2px solid transparent; outline-offset:2px; }
 .lo[aria-current=true] { outline-color:var(--accent); }
 .lo .card { width:46px; border-radius:4px; box-shadow:0 1px 4px rgba(0,0,0,.2); }
-.bg { flex:none; width:44px; border:0; padding:0; background:#cfcac0; border-radius:5px; outline:2px solid transparent; outline-offset:2px; overflow:hidden; line-height:0; }
+.bg { flex:none; width:44px; min-height:55px; border:0; padding:0; background:#cfcac0; border-radius:5px; outline:2px solid transparent; outline-offset:2px; overflow:hidden; line-height:0; }
 .bg[aria-current=true] { outline-color:var(--accent); }
 .bg canvas { width:44px; display:block; border-radius:4px; }
-.co { flex:none; width:32px; height:32px; border-radius:50%; border:1px solid rgba(0,0,0,.12); outline:2px solid transparent; outline-offset:2px; display:grid; place-items:center; font:700 15px "Gowun Batang",serif; }
+.co { flex:none; width:34px; height:34px; border-radius:50%; border:1px solid rgba(0,0,0,.12); outline:2px solid transparent; outline-offset:2px; padding:0; }
 .co[aria-current=true] { outline-color:var(--accent); }
+.co.add { position:relative; display:grid; place-items:center; background:#fff; font-weight:800; overflow:hidden; }
+.co.add input { position:absolute; inset:0; opacity:0; width:100%; height:100%; }
+.chip { flex:none; border:1px solid var(--line); background:#fff; border-radius:999px; padding:8px 13px; font-weight:700; font-size:13.5px; color:var(--ink); }
+.chip[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
+.ink { flex:none; width:34px; height:34px; border-radius:50%; border:1px solid rgba(0,0,0,.18); outline:2px solid transparent; outline-offset:2px; display:grid; place-items:center; font:800 11px sans-serif; padding:0; background:#fff; }
+.ink[aria-pressed=true] { outline-color:var(--accent); }
+.sl { flex:none; display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:800; color:var(--mut); }
+.sl input { width:96px; }
 .row { display:flex; align-items:center; gap:8px; padding:2px 12px 0; }
 .act { flex:1; border:0; border-radius:14px; background:#ebe7dc; font-weight:800; font-size:14px; min-height:42px; }
 .act.main { background:var(--accent); color:#fff; }
 .act.sm { flex:none; width:64px; }
+.strip .act { flex:none; min-height:36px; padding:0 14px; font-size:13px; }
 
 .sheet { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--paper); border-radius:18px 18px 0 0; box-shadow:0 -10px 30px rgba(30,43,52,.22); padding:12px 14px calc(14px + var(--sab)); transform:translateY(105%); transition:transform .28s cubic-bezier(.2,.9,.3,1); }
 .sheet.on { transform:none; }
 .sheet h3 { margin:0 0 8px; font-size:15px; }
 .sheet textarea { width:100%; min-height:96px; border:1px solid var(--line); border-radius:12px; padding:10px; background:#fff; font-size:16px; line-height:1.5; resize:none; }
-.sheet input { width:100%; border:1px solid var(--line); border-radius:12px; padding:10px; background:#fff; font-size:16px; margin-top:8px; }
+.sheet input[type=text] { width:100%; border:1px solid var(--line); border-radius:12px; padding:10px; background:#fff; font-size:16px; margin-top:8px; }
 .tool { display:flex; gap:6px; margin:8px 0; flex-wrap:wrap; }
 .tool button { border:0; border-radius:999px; background:#ebe7dc; padding:8px 13px; font-weight:800; font-size:13.5px; }
 .tool button.on { background:var(--accent); color:#fff; }
@@ -53,91 +68,79 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 .toast { position:fixed; left:50%; top:70px; transform:translateX(-50%); background:rgba(30,43,52,.9); color:#fff; padding:9px 16px; border-radius:12px; font-size:13px; z-index:30; opacity:0; transition:opacity .2s; pointer-events:none; }
 .toast.on { opacity:1; }
 
-/* ───── 카드: 크기는 모두 카드 너비(cqw) 기준. 배치(lo-*)와 색(co-*)은 서로 독립 ───── */
-.card { container-type:inline-size; position:relative; overflow:hidden; aspect-ratio:var(--ar,4/5); border-radius:6px; color:var(--ink); --ff:"Gowun Batang",serif; --ff2:"Gowun Dodum",sans-serif; --fk:1; --al:left; }
+/* ───── 카드: 크기는 모두 카드 너비(cqw) 기준. 배치(lo-*)·배경·색·글꼴은 서로 독립 ───── */
+.card { container-type:inline-size; position:relative; overflow:hidden; aspect-ratio:var(--ar,4/5); border-radius:6px; color:var(--ink); --ff:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; --fw:700; --fkf:1; --lh:1.5; --fk:1; --al:left; }
 .card .bgc { position:absolute; inset:0; z-index:0; } .card .bgc canvas { width:100%; height:100%; display:block; }
 .card .pg { position:absolute; inset:0; z-index:1; }
 .card .pg2 { position:absolute; left:0; right:0; display:none; background:var(--panel); z-index:1; }
 .card .q { display:none; position:absolute; z-index:1; pointer-events:none; }
-.card .in { position:absolute; inset:0; padding:10cqw 10cqw 15cqw; display:flex; flex-direction:column; justify-content:center; z-index:2; }
-.card .tx { margin:0; font:700 calc(var(--fs,6) * var(--fk) * 1cqw)/1.6 var(--ff); color:var(--ink); white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word; text-align:var(--al); letter-spacing:-.005em; }
-.card .rule { display:block; width:7cqw; height:.35cqw; background:var(--acc); margin:6cqw 0 3.4cqw; }
-.card .src { margin:0; font:400 3.7cqw/1.4 var(--ff2); color:var(--sub); text-align:var(--al); }
-.card .ft { position:absolute; left:10cqw; right:10cqw; bottom:6cqw; font:400 2.8cqw/1 var(--ff2); letter-spacing:.04em; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:var(--al); z-index:3; }
+.card .in { position:absolute; inset:0; padding:10cqw 10cqw 27cqw; display:flex; flex-direction:column; justify-content:center; z-index:2; }
+.card .tx { margin:0; font-family:var(--ff); font-weight:var(--fw); font-size:calc(var(--fs,6) * var(--fk) * var(--fkf) * 1cqw); line-height:var(--lh); color:var(--ink); white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word; text-align:var(--al); letter-spacing:-.005em; }
+.card .rule { display:block; width:7cqw; height:.45cqw; background:var(--acc); margin:6cqw 0 3.4cqw; }
+.card .src { margin:0; font-family:var(--ff); font-weight:var(--fw); font-size:3.7cqw; line-height:1.4; color:var(--sub); text-align:var(--al); }
+/* 아래 고정: 책 이름·저자 + 앱 이름 (지금 앱과 같게) */
+.card .ft { position:absolute; left:10cqw; right:10cqw; bottom:6.5cqw; z-index:3; border-top:.3cqw solid var(--rule); padding-top:3cqw; font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
+.card .ft b { display:block; font-size:4cqw; font-weight:800; line-height:1.2; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:70%; }
+.card .ft span { display:block; font-size:2.9cqw; margin-top:.8cqw; color:var(--sub); }
+.card .ft i { position:absolute; right:0; bottom:0; font-style:normal; font-size:2.1cqw; color:var(--sub); }
 .card mark.em { background:none; color:inherit; padding:0 .04em; }
 .em-hl mark.em { background:linear-gradient(transparent 58%, var(--hl) 58%, var(--hl) 94%, transparent 94%); }
-.em-bold mark.em { font-weight:700; color:var(--acc); }
+.em-bold mark.em { font-weight:800; color:var(--acc); }
 .em-ul mark.em { background:linear-gradient(var(--acc),var(--acc)) 0 96%/100% .11em no-repeat; padding-bottom:.08em; }
 .em-big mark.em { font-size:1.22em; line-height:1; letter-spacing:-.02em; }
 
-
-
-
-/* 배치 */
+/* 배치 19종 */
 .lo-center { --al:center; }
 .lo-center .rule { margin-left:auto; margin-right:auto; }
-
-.lo-big { --fk:.6; }                      /* 강조한 글(없으면 첫 줄)만 아주 크게 */
+.lo-big { --fk:.6; }
 .lo-big mark.em { display:block; background:none; font-size:2.5em; line-height:1.18; margin-bottom:.45em; padding:0; letter-spacing:-.025em; }
-.lo-big .in { padding-bottom:17cqw; }
-
-.lo-bottom .in { justify-content:flex-end; padding-bottom:22cqw; }
-
-.lo-split .pg2 { display:block; bottom:0; height:27%; }
+.lo-bottom .in { justify-content:flex-end; padding-bottom:32cqw; }
+.lo-split .pg2 { display:block; bottom:0; height:33%; }
 .lo-split .in { padding:0; display:block; }
-.lo-split .txw { position:absolute; left:10cqw; right:10cqw; top:0; bottom:27%; display:flex; flex-direction:column; justify-content:center; }
-.lo-split .meta { position:absolute; left:10cqw; right:10cqw; bottom:13cqw; }
+.lo-split .txw { position:absolute; left:10cqw; right:10cqw; top:0; bottom:33%; display:flex; flex-direction:column; justify-content:center; }
+.lo-split .meta { position:absolute; left:10cqw; right:10cqw; bottom:30cqw; }
 .lo-split .rule { margin:0 0 2.6cqw; }
-
 .lo-cap .pg2 { display:block; top:0; height:24%; }
 .lo-cap .in { padding:0; display:block; }
-.lo-cap .txw { position:absolute; left:10cqw; right:10cqw; top:24%; bottom:15cqw; display:flex; flex-direction:column; justify-content:center; }
+.lo-cap .txw { position:absolute; left:10cqw; right:10cqw; top:24%; bottom:27cqw; display:flex; flex-direction:column; justify-content:center; }
 .lo-cap .meta { position:absolute; left:10cqw; right:10cqw; top:0; height:24%; display:flex; flex-direction:column; justify-content:center; }
 .lo-cap .rule { display:none; }
 .lo-cap .src { color:var(--ink); font-size:4.2cqw; }
-
 .lo-quote { --al:center; }
-.lo-quote .q { display:block; left:0; right:0; top:6cqw; text-align:center; font:400 34cqw/1 "Gowun Batang",Georgia,serif; color:var(--acc); opacity:.5; }
+.lo-quote .q { display:block; left:0; right:0; top:6cqw; text-align:center; font:400 34cqw/1 "Gowun Batang",Georgia,serif; color:var(--acc); opacity:.6; }
 .lo-quote .in { padding-top:26cqw; }
 .lo-quote .rule { margin-left:auto; margin-right:auto; }
-
-.lo-note .pg { background-image:repeating-linear-gradient(transparent 0 9.9cqw,rgba(120,128,140,.26) 9.9cqw 10.3cqw); background-position:0 6.2cqw; }
+.lo-note .pg { background-image:repeating-linear-gradient(transparent 0 9.9cqw,var(--line2) 9.9cqw 10.3cqw); background-position:0 6.2cqw; }
 .lo-note .pg::before { content:""; position:absolute; left:9cqw; top:0; bottom:0; width:.4cqw; background:var(--acc); opacity:.5; }
 .lo-note .in { padding-left:15cqw; }
-
 .lo-frame { --al:center; }
 .lo-frame .pg::before { content:""; position:absolute; inset:5cqw; border:.35cqw solid var(--ink); opacity:.7; }
 .lo-frame .rule { margin-left:auto; margin-right:auto; }
-.lo-frame .in { padding:14cqw; padding-bottom:18cqw; }
-
+.lo-frame .in { padding:14cqw 14cqw 30cqw; }
 .lo-news .pg::before { content:"BOOK NOTE"; position:absolute; left:10cqw; right:10cqw; top:8cqw; padding-bottom:2.2cqw; border-bottom:.35cqw solid var(--ink); font:400 2.8cqw/1 "Gowun Dodum",sans-serif; letter-spacing:.38em; color:var(--ink); }
 .lo-news .in { padding-top:20cqw; }
-
-.lo-bar .pg::before { content:""; position:absolute; left:10cqw; top:12cqw; bottom:12cqw; width:1.1cqw; background:var(--acc); }
+.lo-bar .pg::before { content:""; position:absolute; left:10cqw; top:12cqw; bottom:30cqw; width:1.1cqw; background:var(--acc); }
 .lo-bar .in { padding-left:18cqw; }
 .lo-bar .rule { display:none; }
-
-/* 배치 추가 8종 */
 .lo-bigbot { --fk:.6; }
 .lo-bigbot mark.em { display:block; background:none; font-size:2.5em; line-height:1.18; margin-bottom:.45em; padding:0; letter-spacing:-.025em; }
-.lo-bigbot .in { justify-content:flex-end; padding-bottom:22cqw; }
+.lo-bigbot .in { justify-content:flex-end; padding-bottom:32cqw; }
 .lo-bigc { --fk:.6; --al:center; }
 .lo-bigc mark.em { display:block; background:none; font-size:2.6em; line-height:1.18; margin:.3em 0; padding:0; letter-spacing:-.025em; }
 .lo-bigc .rule { margin-left:auto; margin-right:auto; }
 .lo-side .pg2 { display:block; left:0; top:0; bottom:0; right:auto; width:22%; }
 .lo-side .in { padding-left:30cqw; }
-.lo-band .pg2 { display:block; top:27%; height:46%; }
+.lo-band .pg2 { display:block; top:24%; height:42%; }
 .lo-band .in { padding:0; display:block; }
-.lo-band .txw { position:absolute; left:10cqw; right:10cqw; top:27%; height:46%; display:flex; flex-direction:column; justify-content:center; }
-.lo-band .meta { position:absolute; left:10cqw; right:10cqw; bottom:13cqw; }
+.lo-band .txw { position:absolute; left:10cqw; right:10cqw; top:24%; height:42%; display:flex; flex-direction:column; justify-content:center; }
+.lo-band .meta { position:absolute; left:10cqw; right:10cqw; bottom:30cqw; }
 .lo-band .rule { display:none; }
 .lo-circle .pg::after { content:""; position:absolute; right:-16cqw; top:-16cqw; width:62cqw; height:62cqw; border-radius:50%; background:var(--panel); }
-.lo-circle .in { justify-content:flex-end; padding-bottom:22cqw; }
-.lo-tag .in { justify-content:center; }
+.lo-circle .in { justify-content:flex-end; padding-bottom:32cqw; }
 .lo-tag .meta { order:-1; margin-bottom:6cqw; }
 .lo-tag .rule { display:none; }
-.lo-tag .src { display:inline-block; background:var(--acc); color:var(--tagink); font-weight:400; padding:1.4cqw 3.8cqw; border-radius:99px; font-size:3.4cqw; }
-.lo-lq .q { display:block; left:10cqw; top:7cqw; font:400 30cqw/1 "Gowun Batang",Georgia,serif; color:var(--acc); opacity:.55; }
+.lo-tag .src { display:inline-block; background:var(--acc); color:var(--tagink); padding:1.4cqw 3.8cqw; border-radius:99px; font-size:3.4cqw; }
+.lo-lq .q { display:block; left:10cqw; top:7cqw; font:400 30cqw/1 "Gowun Batang",Georgia,serif; color:var(--acc); opacity:.6; }
 .lo-lq .in { padding-top:30cqw; justify-content:flex-start; }
 .lo-topbar .pg::before { content:""; position:absolute; left:0; right:0; top:0; height:3.4cqw; background:var(--acc); }
 .lo-topbar .in { padding-top:16cqw; }
@@ -153,18 +156,15 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
 <main id="main"><div id="big"></div></main>
 
 <div class="dock">
-  <div class="lab">배치</div>
-  <div class="strip" id="los"></div>
-  <div class="lab">배경 (지금 앱의 배경 그대로)</div>
-  <div class="strip" id="bgs"></div>
-  <div class="lab">색</div>
-  <div class="strip" id="cos"></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="strip" id="strip"></div>
   <div class="row">
     <button class="act" id="shuffle">섞기</button>
     <button class="act sm" id="ratio">4:5</button>
     <button class="act main" id="edit">글 · 강조</button>
   </div>
 </div>
+<input type="file" id="file" accept="image/*" hidden>
 
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="글 고치기">
@@ -174,101 +174,136 @@ main { flex:1; min-height:0; display:flex; align-items:center; justify-content:c
   <div class="tool"><button id="mk">강조</button><button id="unmk">강조 풀기</button></div>
   <div class="hint" style="margin-top:6px">강조 모양 (「큰 글」 배치는 강조한 글이 크게 나와요)</div>
   <div class="tool" id="emModes"></div>
-  <input id="srcIn" placeholder="화자 · 출처 (선택)" aria-label="출처">
+  <input type="text" id="srcIn" placeholder="화자 · 출처 (선택)" aria-label="출처">
   <div class="row" style="margin-top:10px; padding:0"><button class="act main" id="done">완료</button></div>
 </div>
 <div class="toast" id="toast"></div>
 
 <script type="module">
-import { renderCardNews, CARD_THEMES, CARD_COLORS } from './js/cardnews.js';
+import { renderCardNews, CARD_THEMES, CARD_FONTS, CARD_FONT_SPEC, PHOTO_FILTER_LIST } from './js/cardnews.js';
+import { THEMES } from './js/themes.js';
+
 const LOS = [['basic','기본'],['center','가운데'],['big','큰 글'],['split','위아래'],['cap','위 띠'],['bottom','아래로'],['quote','따옴표'],['note','줄 노트'],['frame','테두리'],['news','신문'],['bar','세로선'],['bigbot','큰 글 아래'],['bigc','큰 글 가운데'],['side','옆 나누기'],['band','가운데 띠'],['circle','동그라미'],['tag','이름표'],['lq','왼쪽 따옴표'],['topbar','윗띠']];
-const RATIOS = [['4/5','4:5'],['1/1','1:1'],['9/16','9:16']];
+const RATIOS = [['4/5','4:5'],['1/1','1:1'],['9/16','9:16']], RID = ['4:5','1:1','9:16'];
 const EMS = [['hl','형광펜'],['bold','굵게+색'],['ul','밑줄'],['big','크게']];
-const BOOK = '용쟁호투 · 브루스 리';
-const S = { text:'생각하지 말고 느껴라.\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n==모든 장관을 놓치고 만다.==', source:'브루스 리', lo:'basic', bg:'paper', col:'#2d4a5b', ratio:0, em:'hl' };
+const TABS = [['lo','배치'],['bg','배경'],['col','색'],['ink','글자색'],['font','글꼴'],['photo','사진']];
+const INKS = [['','자동'],['#ffffff','흰색'],['#111111','검정'],['#f3ead2','아이보리'],['#f2d58f','금색'],['#c4512b','주황'],['#2d4a5b','남색']];
+const FONT_CSS = { gothic:['-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif',700], batang:['"Gowun Batang",serif',700], dodum:['"Gowun Dodum",sans-serif',400], hand:['"Single Day",cursive',400], yeon:['"Yeon Sung",serif',400], gamja:['"Gamja Flower",cursive',400] };
+const BOOKOBJ = { title:'용쟁호투', authors:['브루스 리'] };
+const S = { text:'생각하지 말고 느껴라.\n달을 가리키는 손가락처럼\n손가락에만 집중하면 하늘의\n==모든 장관을 놓치고 만다.==', source:'브루스 리',
+  tab:'lo', lo:'basic', bg:'paper', tid:'ocean', color:'#1f4e6b', color2:'#4aa3b5', accent:'#1f4e6b', ink:'', font:'gothic', ratio:0, em:'hl',
+  photo:null, photoVer:0, dark:0.25, blur:0, filter:'' };
 const $ = (s) => document.querySelector(s);
 const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
 const html = (t) => esc(t).replace(/==([\s\S]+?)==/g, '<mark class="em">$1</mark>');
-const plain = (t) => t.replace(/==/g, '');
-function fontSize(t) { const n = plain(t).length; return n<=24?9.6 : n<=48?7.6 : n<=90?6.2 : n<=150?5.0 : n<=230?4.1 : 3.4; }
-
-const RID = ['4:5','1:1','9:16'];
-const BOOKOBJ = { title:'용쟁호투', authors:['브루스 리'] };
-const cache = new Map();
-const bgKey = (bg, col) => `${bg}|${col}|${RID[S.ratio]}`;
-async function bgCanvas(bg, col) {
-  const k = bgKey(bg, col); if (cache.has(k)) return cache.get(k);
-  const c = await renderCardNews(BOOKOBJ, S.text, { theme:bg, color:col, ratio:RID[S.ratio], bgOnly:true, seed:7, showBook:false });
-  cache.set(k, c); return c;
-}
+const fontSize = (t) => { const n = t.replace(/==/g, '').length; return n<=24?9.6 : n<=48?7.6 : n<=90?6.2 : n<=150?5.0 : n<=230?4.1 : 3.4; };
 const toRGB = (v) => { const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v || ''); if (!m) { const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(v || ''); return r ? [+r[1], +r[2], +r[3]] : [30,30,30]; } let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); return [0,2,4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
 const isLight = (v) => { const [r,g,b] = toRGB(v); return (0.299*r + 0.587*g + 0.114*b) > 150; };
 function scaled(src, w) { const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * src.height / src.width); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; }
+
+// ── 배경 그리기: 지금 앱의 그리기 코드를 그대로 쓴다 (사진을 고르면 사진이 배경) ──
+const cache = new Map();
+async function bgCanvas(bg, col = S.color, col2 = S.color2, accent = S.accent) {
+  const usePhoto = !!S.photo && bg === S.bg;
+  const k = [usePhoto ? 'photo' + S.photoVer + '|' + S.dark + '|' + S.blur + '|' + S.filter : bg, col, col2, accent, RID[S.ratio]].join('|');
+  if (cache.has(k)) return cache.get(k);
+  const o = { theme:bg, color:col, color2:col2, accent, ratio:RID[S.ratio], bgOnly:true, seed:7, showBook:false };
+  if (usePhoto) { o.photo = { img:S.photo, dark:S.dark, filter:S.filter }; if (S.blur > 0) o.fade = { kind:'blur', dir:'bottom', str:S.blur, range:.75 }; }
+  const c = await renderCardNews(BOOKOBJ, S.text, o);
+  cache.set(k, c); return c;
+}
 
 function cardEl(lo, bgc) {
   let text = S.text;
   if ((lo === 'big' || lo === 'bigbot' || lo === 'bigc') && !/==/.test(text)) text = text.replace(/^([^\n]+)/, '==$1==');   // 강조가 없으면 첫 줄을 크게
   const d = document.createElement('div');
   d.className = `card lo-${lo} em-${S.em}`;
-  const ink = bgc.__ink || '#fff', light = isLight(ink);
-  d.style.setProperty('--ar', RATIOS[S.ratio][0]);
-  d.style.setProperty('--fs', fontSize(S.text));
-  d.style.setProperty('--ink', ink); d.style.setProperty('--sub', bgc.__sub || ink);
-  d.style.setProperty('--acc', light ? '#f2d58f' : '#a8552b');
-  d.style.setProperty('--hl', light ? 'rgba(255,225,140,.38)' : 'rgba(255,205,90,.55)');
-  d.style.setProperty('--panel', light ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.45)');
-  d.style.setProperty('--tagink', light ? '#2a2418' : '#fff');
+  const ink = S.ink || bgc.__ink || '#fff', light = isLight(ink);
+  const sub = S.ink ? `rgba(${toRGB(S.ink).join(',')},.78)` : (bgc.__sub || ink);
+  const [ff, fw] = FONT_CSS[S.font], sp = CARD_FONT_SPEC[S.font];
+  const set = (k, v) => d.style.setProperty(k, v);
+  set('--ar', RATIOS[S.ratio][0]); set('--fs', fontSize(S.text)); set('--ff', ff); set('--fw', fw); set('--fkf', sp.size / 80); set('--lh', sp.lh);
+  set('--ink', ink); set('--sub', sub); set('--rule', `rgba(${toRGB(ink).join(',')},.3)`); set('--line2', `rgba(${toRGB(ink).join(',')},.16)`);
+  set('--acc', light ? '#f2d58f' : (isLight(S.accent) ? '#a8552b' : S.accent));
+  set('--hl', light ? 'rgba(255,225,140,.38)' : 'rgba(255,205,90,.55)');
+  set('--panel', light ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.45)');
+  set('--tagink', light ? '#2a2418' : '#fff');
   d.innerHTML = `<div class="bgc"></div><i class="pg"></i><i class="pg2"></i><i class="q">“</i>
     <div class="in"><div class="txw"><p class="tx">${html(text) || '<span style="opacity:.4">글을 입력하세요</span>'}</p></div>
-    <div class="meta"><i class="rule"></i><p class="src">${esc(S.source)}</p></div></div>
-    <div class="ft">${esc(BOOK)}</div>`;
-  d.querySelector('.bgc').append(scaled(bgc, d.dataset.big ? 540 : 540));
+    <div class="meta"><i class="rule"></i><p class="src">${S.source ? '— ' + esc(S.source) : ''}</p></div></div>
+    <div class="ft"><b>${esc(BOOKOBJ.title)}</b><span>${esc(BOOKOBJ.authors.join(', '))}</span><i>독서 아틀라스</i></div>`;
+  d.querySelector('.bgc').append(scaled(bgc, 540));
   return d;
 }
+
 let token = 0;
-async function renderBig() {
-  const t = ++token, bgc = await bgCanvas(S.bg, S.col); if (t !== token) return;
-  $('#big').replaceChildren(cardEl(S.lo, bgc)); $('#ratio').textContent = RATIOS[S.ratio][1];
+async function renderBig() { const t = ++token, bgc = await bgCanvas(S.bg); if (t !== token) return; $('#big').replaceChildren(cardEl(S.lo, bgc)); $('#ratio').textContent = RATIOS[S.ratio][1]; }
+async function renderBigNow() { const bgc = await bgCanvas(S.bg); $('#big').replaceChildren(cardEl(S.lo, bgc)); }
+
+function renderTabs() {
+  $('#tabs').replaceChildren(...TABS.map(([id, n]) => { const b = document.createElement('button'); b.className = 'tab'; b.textContent = n; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(S.tab === id)); b.onclick = () => { S.tab = id; renderTabs(); renderStrip(); }; return b; }));
 }
-async function renderStrips() {
-  const t = token, bgc = await bgCanvas(S.bg, S.col);
-  $('#los').replaceChildren(...LOS.map(([id, n]) => {
-    const b = document.createElement('button'); b.className = 'lo'; b.setAttribute('aria-label', n); if (id === S.lo) b.setAttribute('aria-current', 'true');
-    const c = cardEl(id, bgc); b.append(c); b.onclick = () => { S.lo = id; renderAll(); }; return b;
-  }));
-  $('#cos').replaceChildren(...CARD_COLORS.map((hex) => {
-    const b = document.createElement('button'); b.className = 'co'; b.setAttribute('aria-label', hex); if (hex === S.col) b.setAttribute('aria-current', 'true');
-    b.style.background = hex; b.onclick = () => { S.col = hex; renderAll(); }; return b;
-  }));
-  const bs = $('#bgs'), btns = CARD_THEMES.map(([id, n]) => {
-    const b = document.createElement('button'); b.className = 'bg'; b.setAttribute('aria-label', n); b.style.minHeight = '55px'; if (id === S.bg) b.setAttribute('aria-current', 'true');
-    b.onclick = () => { S.bg = id; renderAll(); }; return [id, b];
-  });
-  bs.replaceChildren(...btns.map(([, b]) => b));
-  for (const sel of ['#los .lo[aria-current]', '#cos .co[aria-current]', '#bgs .bg[aria-current]']) { const c = document.querySelector(sel); if (c) c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
-  // 배경 썸네일은 하나씩 그려서 채운다 (현재 색 기준)
-  for (const [id, b] of btns) {
-    if (t !== token) return;
-    try { const c = await bgCanvas(id, S.col); if (t !== token) return; b.replaceChildren(scaled(c, 132)); } catch (e) { /* 그리지 못한 배경은 비워 둔다 */ }
-    await new Promise((r) => setTimeout(r, 0));
+const mk = (cls, label, cur, fn) => { const b = document.createElement('button'); b.className = cls; b.setAttribute('aria-label', label); if (cur) b.setAttribute('aria-current', 'true'); b.onclick = fn; return b; };
+async function renderStrip() {
+  const strip = $('#strip'), t = token;
+  if (S.tab === 'lo') {
+    const bgc = await bgCanvas(S.bg);
+    strip.replaceChildren(...LOS.map(([id, n]) => { const b = mk('lo', n, id === S.lo, () => { S.lo = id; renderAll(); }); b.append(cardEl(id, bgc)); return b; }));
+  } else if (S.tab === 'bg') {
+    const btns = CARD_THEMES.map(([id, n]) => [id, mk('bg', n, id === S.bg && !S.photo, () => { S.bg = id; S.photo = null; renderAll(); })]);
+    strip.replaceChildren(...btns.map(([, b]) => b));
+    for (const [id, b] of btns) { if (t !== token || S.tab !== 'bg') return; try { const c = await bgCanvas(id); if (t !== token || S.tab !== 'bg') return; b.replaceChildren(scaled(c, 132)); } catch (e) { /* 그리지 못한 배경은 비워 둔다 */ } await new Promise((r) => setTimeout(r, 0)); }
+  } else if (S.tab === 'col') {
+    const add = document.createElement('label'); add.className = 'co add'; add.setAttribute('aria-label', '내 색 추가'); add.innerHTML = '+<input type="color" value="#2d4a5b">';
+    add.querySelector('input').oninput = (e) => { Object.assign(S, { tid:'', color:e.target.value, color2:'', accent:'' }); renderBigNow(); };
+    add.querySelector('input').onchange = () => renderAll();
+    strip.replaceChildren(add, ...THEMES.map((th) => { const b = mk('co', th.name, S.tid === th.id, () => { Object.assign(S, { tid:th.id, color:th.c1, color2:th.c2, accent:th.accent }); renderAll(); }); b.style.background = `linear-gradient(135deg,${th.c1},${th.c2 || th.c1})`; return b; }));
+  } else if (S.tab === 'ink') {
+    strip.replaceChildren(...INKS.map(([v, n]) => { const b = document.createElement('button'); b.className = 'ink'; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', String(S.ink === v)); if (v) { b.style.background = v; } else b.textContent = '자동'; b.onclick = () => { S.ink = v; renderAll(); }; return b; }));
+    const add = document.createElement('label'); add.className = 'co add'; add.innerHTML = '+<input type="color" value="#ffffff">'; add.querySelector('input').oninput = (e) => { S.ink = e.target.value; renderBigNow(); }; add.querySelector('input').onchange = () => renderAll();
+    strip.append(add);
+  } else if (S.tab === 'font') {
+    strip.replaceChildren(...CARD_FONTS.map(([id, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.setAttribute('aria-pressed', String(S.font === id)); b.style.fontFamily = FONT_CSS[id][0]; b.style.fontWeight = FONT_CSS[id][1]; b.textContent = n; b.onclick = () => { S.font = id; renderAll(); }; return b; }));
+  } else if (S.tab === 'photo') {
+    const pick = Object.assign(document.createElement('button'), { className:'act main', textContent:'사진 고르기' }); pick.onclick = () => $('#file').click();
+    const smp = Object.assign(document.createElement('button'), { className:'act', textContent:'샘플 사진' }); smp.onclick = () => setPhoto(samplePhoto());
+    const nodes = [pick, smp];
+    if (S.photo) {
+      const sl = (label, key, max, step) => { const w = document.createElement('label'); w.className = 'sl'; w.innerHTML = `${label}<input type="range" min="0" max="${max}" step="${step}" value="${S[key]}">`; let tm; w.querySelector('input').oninput = (e) => { S[key] = +e.target.value; clearTimeout(tm); tm = setTimeout(renderBigNow, 120); }; w.querySelector('input').onchange = () => renderAll(); return w; };
+      nodes.push(sl('어둡게', 'dark', 0.7, 0.05), sl('흐리게', 'blur', 1, 0.1));
+      nodes.push(...PHOTO_FILTER_LIST.slice(0, 4).map(([v, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.setAttribute('aria-pressed', String(S.filter === v)); b.onclick = () => { S.filter = v; renderAll(); }; return b; }));
+      const rm = Object.assign(document.createElement('button'), { className:'act', textContent:'사진 빼기' }); rm.onclick = () => { S.photo = null; renderAll(); };
+      nodes.push(rm);
+    }
+    strip.replaceChildren(...nodes);
   }
+  const c = strip.querySelector('[aria-current], [aria-pressed=true]'); if (c) c.scrollIntoView({ inline:'center', block:'nearest' });
 }
-async function renderBigNow() { const bgc = await bgCanvas(S.bg, S.col); $('#big').replaceChildren(cardEl(S.lo, bgc)); }
-function renderAll() { token++; renderBig(); renderStrips(); }
+function setPhoto(img) { S.photo = img; S.photoVer++; if (!S.dark) S.dark = 0.25; renderAll(); }
+function samplePhoto() { // 사진 대신 쓰는 예시 풍경
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 1500; const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 1500); sky.addColorStop(0, '#3b5f8f'); sky.addColorStop(.55, '#e7a073'); sky.addColorStop(1, '#2a2f3e'); g.fillStyle = sky; g.fillRect(0, 0, 1200, 1500);
+  g.fillStyle = 'rgba(255,238,200,.9)'; g.beginPath(); g.arc(820, 760, 130, 0, 7); g.fill();
+  [['#27324a', 980, 160], ['#1d2638', 1120, 120], ['#141a28', 1260, 90]].forEach(([col, y, amp], i) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, 1500); for (let x = 0; x <= 1200; x += 20) g.lineTo(x, y - Math.sin(x / (170 - i * 30) + i * 2) * amp - Math.sin(x / 60 + i) * 18); g.lineTo(1200, 1500); g.fill(); });
+  return c;
+}
+$('#file').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => setPhoto(img); img.src = URL.createObjectURL(f); e.target.value = ''; });
+
+function renderAll() { token++; renderBig(); renderStrip(); }
 
 // 큰 카드를 옆으로 쓸면 배치가 바뀌고, 톡 누르면 글을 고친다
 let tx = null;
 $('#main').addEventListener('pointerdown', (e) => { tx = { x: e.clientX, y: e.clientY }; });
 $('#main').addEventListener('pointerup', (e) => {
   if (!tx) return; const dx = e.clientX - tx.x, dy = e.clientY - tx.y; tx = null;
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
-    const i = LOS.findIndex(([id]) => id === S.lo), n = LOS.length;
-    S.lo = LOS[(i + (dx < 0 ? 1 : -1) + n) % n][0]; renderAll();
-  } else if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && e.target.closest('.card')) openSheet();
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { const i = LOS.findIndex(([id]) => id === S.lo), n = LOS.length; S.lo = LOS[(i + (dx < 0 ? 1 : -1) + n) % n][0]; renderAll(); }
+  else if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && e.target.closest('.card')) openSheet();
 });
 $('#shuffle').onclick = () => {
-  const pick = (arr, cur) => { let v; do { v = arr[Math.floor(Math.random() * arr.length)][0]; } while (v === cur); return v; };
-  S.lo = pick(LOS, S.lo); S.bg = pick(CARD_THEMES, S.bg); S.col = CARD_COLORS[Math.floor(Math.random() * CARD_COLORS.length)]; renderAll();
+  const pick = (arr, cur) => { let v; do { v = arr[Math.floor(Math.random() * arr.length)]; } while (v[0] === cur); return v; };
+  S.lo = pick(LOS, S.lo)[0]; if (!S.photo) S.bg = pick(CARD_THEMES, S.bg)[0];
+  const th = THEMES[Math.floor(Math.random() * THEMES.length)]; Object.assign(S, { tid:th.id, color:th.c1, color2:th.c2, accent:th.accent });
+  renderAll();
 };
 $('#ratio').onclick = () => { S.ratio = (S.ratio + 1) % RATIOS.length; renderAll(); };
 $('#save').onclick = () => toast('시안이라 저장은 되지 않아요');
@@ -296,7 +331,7 @@ $('#unmk').onclick = () => {
 };
 $('#edit').onclick = openSheet; $('#done').onclick = closeSheet; $('#scrim').onclick = closeSheet;
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
-renderAll();
+renderTabs(); renderAll();
 </script>
 </body>
 </html>
