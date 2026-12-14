@@ -23,6 +23,60 @@ const pct = (v) => Math.round(v * 100) + '%';
 // cover: true 면 책 표지를 꾸민다(글 = 제목, 출처 = 저자, 비율 3:4 고정)
 // opts: { cover, book, text, source, style, bgBlob, bookPhotos:[{id, blob, thumb}], editing, toast, onExcerpt(text, source) }
 // 돌려주는 값: null(그냥 닫음) | { action:'new'|'update', canvas, text, source, style, bgBlob }
+// 글 고치기 칸: 아이폰은 입력칸(input·textarea)이 둘 이상이면 키보드 위에 ∧ ∨ ✓ 막대를 띄운다.
+// 막대가 뜨지 않는 contenteditable 칸을 입력칸처럼 쓰도록 value · selectionStart/End · setSelectionRange · placeholder 를 붙여 준다.
+function mkEd(multi) {
+  const el = document.createElement('div');
+  try { el.contentEditable = 'plaintext-only'; } catch (e) { /* 아래에서 보정 */ }
+  if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+  el.className = 'ce-ed' + (multi ? '' : ' one'); el.spellcheck = false;
+  el.setAttribute('role', 'textbox'); el.setAttribute('autocapitalize', 'off'); el.setAttribute('autocorrect', 'off'); el.setAttribute('enterkeyhint', multi ? 'enter' : 'done');
+  if (multi) el.setAttribute('aria-multiline', 'true');
+  const flat = (root) => {
+    let out = '';
+    const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) out += c.data; else if (c.nodeName === 'BR') out += '\n'; else if (c.nodeType === 1) { if (out && !out.endsWith('\n') && /^(DIV|P)$/.test(c.nodeName)) out += '\n'; walk(c); } } };
+    walk(root); return out;
+  };
+  const read = () => { if (el.childNodes.length === 1 && el.firstChild.nodeName === 'BR') return ''; const v = flat(el); return multi ? v : v.replace(/\n/g, ' '); };
+  const toOff = (c, o) => { const r = document.createRange(); r.selectNodeContents(el); r.setEnd(c, o); const d = document.createElement('div'); d.append(r.cloneContents()); return flat(d).length; };
+  const pos = (n) => {
+    let count = 0;
+    const walk = (node) => {
+      for (const c of node.childNodes) {
+        if (c.nodeType === 3) { if (n <= count + c.data.length) return [c, n - count]; count += c.data.length; }
+        else if (c.nodeName === 'BR') { if (n <= count) return [node, Array.prototype.indexOf.call(node.childNodes, c)]; count += 1; }
+        else if (c.nodeType === 1) { const r = walk(c); if (r) return r; }
+      }
+      return null;
+    };
+    return walk(el) || [el, el.childNodes.length];
+  };
+  let last = null;
+  const sel = () => {
+    const s = window.getSelection();
+    if (s && s.rangeCount && el.contains(s.anchorNode) && el.contains(s.focusNode)) { const r = s.getRangeAt(0); last = [toOff(r.startContainer, r.startOffset), toOff(r.endContainer, r.endOffset)]; }
+    const n = read().length; return last ? [Math.min(last[0], n), Math.min(last[1], n)] : [n, n];
+  };
+  const mark = () => el.classList.toggle('is-empty', !read());
+  Object.defineProperties(el, {
+    value: { get: read, set(v) { el.textContent = v == null ? '' : String(v); last = null; mark(); } },
+    selectionStart: { get: () => sel()[0] }, selectionEnd: { get: () => sel()[1] },
+    placeholder: { set(v) { el.setAttribute('data-ph', v); }, get: () => el.getAttribute('data-ph') || '' },
+  });
+  el.setSelectionRange = (a, b) => {
+    const s = window.getSelection(); if (!s) return;
+    const r = document.createRange(), p = pos(a), q = b === a ? p : pos(b);
+    r.setStart(p[0], p[1]); r.setEnd(q[0], q[1]); s.removeAllRanges(); s.addRange(r); last = [a, b];
+  };
+  el.addEventListener('input', mark);
+  if (!multi) {
+    el.addEventListener('beforeinput', (e) => { if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') e.preventDefault(); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+  }
+  mark();
+  return el;
+}
+
 export function openCardEditor(opts) {
   const { book, bookPhotos = [], editing = false, cover = false, toast = () => {} } = opts;
   const TXT = cover ? { body: '제목', src: '저자', srcPh: '저자 (선택)' } : { body: '글', src: '화자 또는 출처', srcPh: '화자·출처 (선택)' };
@@ -173,7 +227,7 @@ export function openCardEditor(opts) {
           movePhoto({ px: pinch.px0, py: pinch.py0 }, t.mx - pinch.mx0, t.my - pinch.my0);
           touch(); draw(0);
         } else {
-          view.s = Math.max(1, Math.min(4, pinch.s0 * ratio));
+          view.auto = false; view.s = Math.max(1, Math.min(4, pinch.s0 * ratio));
           if (view.s < 1.04) view.s = 1;
           view.x = pinch.vx0 + (t.mx - pinch.mx0); view.y = pinch.vy0 + (t.my - pinch.my0);
           applyView();
@@ -250,13 +304,26 @@ export function openCardEditor(opts) {
       if (!root.contains(document.activeElement) || !inline.box.contains(document.activeElement)) return;
       const c = caretBox(), r = c.el.getBoundingClientRect(), sr = stage.getBoundingClientRect(), s = view.s, M = 14;
       const top = r.top + c.y * s, bot = top + c.h * s, x = r.left + c.x * s;
-      const lo = sr.top + M, hi = sr.bottom - M - (root.classList.contains('kb') ? 60 : 0);
+      const lo = sr.top + M, hi = sr.bottom - M - (root.classList.contains('kb') ? 8 : 0);
       let dy = 0, dx = 0;
       if (bot > hi) dy = hi - bot; if (top + dy < lo) dy = lo - top;
       if (x > sr.right - M) dx = sr.right - M - x; else if (x < sr.left + M) dx = sr.left + M - x;
       if (!dx && !dy) return;
       view.x += dx; view.y += dy; applyView();
     }
+    // 키보드가 올라와 카드가 작아졌을 때: 글 칸이 화면 폭을 채우도록 자동으로 확대해, 글이 크게 보이고 바로 고칠 수 있게 한다 (손으로 줄이면 그대로 둔다)
+    function autoZoom() {
+      if (!inline || !lastBox || view.s > 1 || !kbOn() || !inline.box.isConnected) return;
+      const sc = prev.clientWidth / lastBox.W, bw = lastBox.w * sc, bh = inline.box.offsetHeight;
+      const sw = stage.clientWidth, sh = stage.clientHeight, s = Math.min(2.6, (sw - 28) / Math.max(40, bw));
+      if (!(s >= 1.15)) return;
+      const pcx = prev.offsetLeft + prev.offsetWidth / 2, pcy = prev.offsetTop + prev.offsetHeight / 2;
+      const bl = prev.offsetLeft + lastBox.x * sc, bt = prev.offsetTop + lastBox.y * sc;
+      const L = (sw - bw * s) / 2, T = bh * s <= sh - 32 ? (sh - bh * s) / 2 : 16;
+      view.s = s; view.x = L - pcx - s * (bl - pcx); view.y = T - pcy - s * (bt - pcy); view.auto = true;
+      applyView(); reveal();
+    }
+    function autoUnzoom() { if (view.auto) { view.auto = false; if (view.s > 1) resetView(); } }
     // 쓰는 중인 글의 크기를 잴 때는 빈 줄도 한 줄로 센다(입력칸에는 빈 줄이 보이므로)
     const typingText = () => (inline ? inline.ta.value : st.text).split('\n').map((l) => (l.trim() ? l : '\u200b')).join('\n');
     // 누른 자리의 글자 사이에 커서를 둔다: 입력칸과 똑같은 모양의 글을 잠깐 겹쳐 놓고 몇 번째 글자인지 읽는다
@@ -287,11 +354,11 @@ export function openCardEditor(opts) {
       if (inline || !lastBox || closed || saving || Date.now() - inlineEndedAt < 500) return;
       closeTray(); // 글을 고칠 때는 조작판을 접어 카드가 화면을 채운다
       const box = h('<div class="ce-inline"></div>');
-      const ta = h('<textarea rows="1" aria-label="카드 글 고치기" spellcheck="false"></textarea>'); ta.placeholder = `${TXT.body}을 입력하세요`; ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
+      const ta = mkEd(true); ta.setAttribute('aria-label', '카드 글 고치기'); ta.placeholder = `${TXT.body}을 입력하세요`; ta.value = flowText(st.text); // 카드에 보이는 대로(글줄 끝 줄바꿈은 이어 붙인 모양)
       { const fl = flowText(st.text); if (fl !== st.text) { st.marks = flowMarks(st.text, st.marks); st.text = fl; } } // 입력칸에는 정리된 글이 들어가므로 강조 자리도 그 글 기준으로
       let edited = false, prevVal = ta.value;
       const sep = h('<div class="ce-inl-sep"></div>');
-      const src = h('<input type="text" spellcheck="false">'); src.setAttribute('aria-label', TXT.src); src.placeholder = TXT.srcPh; src.value = st.source;
+      const src = mkEd(false); src.setAttribute('aria-label', TXT.src); src.placeholder = TXT.srcPh; src.value = st.source;
       box.append(ta, sep, src); stage.append(box);
       enablePan(box);
       inline = { box, ta, sep, src, wasEdited: () => edited };
@@ -310,13 +377,13 @@ export function openCardEditor(opts) {
       first.focus({ preventScroll: true }); const pos = caretAt(first, at); first.setSelectionRange(pos, pos);
       root.classList.add('inl'); if (emBtn) emBtn.hidden = false;
       if (inlineRO) inlineRO.observe(prev);
-      draw(0); requestAnimationFrame(placeInline);
+      draw(0); requestAnimationFrame(() => { placeInline(); autoZoom(); });
     }
     function endInline() {
       if (!inline) return;
       const { box, ta, src, wasEdited } = inline; if (wasEdited()) { st.text = ta.value; st.source = src.value.trim(); }
       document.removeEventListener('selectionchange', inline.follow); inline = null; stage.style.transform = ''; inlineEndedAt = Date.now(); box.remove(); root.classList.remove('inl'); if (emBtn) emBtn.hidden = true; if (inlineRO) inlineRO.disconnect();
-      touch(); if (st.tab === 'text') setTab('text');
+      autoUnzoom(); touch(); if (st.tab === 'text') setTab('text');
       draw(0);
     }
     // 카드 밖(빈 곳)을 가볍게 누르면 글 고치기를 마친다. 크게 보는 중에는 끌어서 화면을 옮기는 손동작과 구분하려고 손을 뗄 때 정한다
@@ -711,7 +778,7 @@ export function openCardEditor(opts) {
       kbKey = key;
       if (on) { root.style.bottom = 'auto'; root.style.top = vv.offsetTop + 'px'; root.style.height = vv.height + 'px'; root.classList.add('kb'); }
       else { root.style.bottom = ''; root.style.height = ''; root.style.top = ''; root.classList.remove('kb'); }
-      requestAnimationFrame(placeInline);
+      requestAnimationFrame(() => { placeInline(); if (on) autoZoom(); else autoUnzoom(); });
       setTimeout(reveal, 80);
     };
     const fitKeyboard = () => { if (!fitRaf) fitRaf = requestAnimationFrame(applyKeyboard); };

@@ -487,6 +487,9 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-prev { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 10px; box-shadow: 0 8px 28px rgba(30,43,52,.28); touch-action: none; background: #ddd; }
 #cardEditor .ce-prev.photo { cursor: grab; }
 #cardEditor .ce-inline { position: absolute; z-index: 3; display: flex; flex-direction: column; }
+#cardEditor .ce-inline .ce-ed { display: block; width: 100%; border: 0; background: transparent; padding: 0; margin: 0; overflow: hidden; outline: none; border-radius: 0; font-family: inherit; box-shadow: none; white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; min-height: 1.2em; -webkit-user-select: text; user-select: text; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+#cardEditor .ce-inline .ce-ed.one { white-space: pre; overflow-x: hidden; text-overflow: clip; }
+#cardEditor .ce-inline .ce-ed.is-empty::before { content: attr(data-ph); opacity: .45; pointer-events: none; }
 #cardEditor .ce-inline textarea, #cardEditor .ce-inline input { display: block; width: 100%; border: 0; background: transparent; padding: 0; margin: 0; resize: none; overflow: hidden; outline: none; border-radius: 0; font-family: inherit; box-shadow: none; -webkit-appearance: none; appearance: none; }
 #cardEditor .ce-inline textarea { min-height: 1.2em; word-break: keep-all; overflow-wrap: break-word; white-space: pre-wrap; }
 #cardEditor .ce-inline input::placeholder, #cardEditor .ce-inline textarea::placeholder { opacity: .45; color: inherit; }
@@ -614,13 +617,13 @@ body.editing #sheet { z-index: 71; }
 
 body.ce-open #app, body.ce-open #editor { visibility: hidden; }
 body.ce-open { background: var(--bg); position: fixed; inset: 0; width: 100%; overflow: hidden; }
-#cardEditor.kb .ce-stage { padding-bottom: 60px; transition: none; } /* 키보드 위 ∧∨✓ 막대 자리 */
+#cardEditor.kb .ce-stage { padding-bottom: 0; transition: none; }
 #cardEditor .ce-top { position: relative; z-index: 6; background: var(--bg); }
 #cardEditor .ce-stage { transition: transform .18s ease-out, padding-bottom .22s ease; }
 #cardEditor.tray .ce-stage { padding-bottom: calc(var(--tray, 0px) + 10px); }
 
 /* 지금 고치는 칸(본문·출처)은 점선 박스로 보여 준다 */
-#cardEditor .ce-inline textarea:focus, #cardEditor .ce-inline input:focus { outline: 1.5px dashed currentColor; outline-offset: 5px; }
+#cardEditor .ce-inline .ce-ed:focus { outline: 1.5px dashed currentColor; outline-offset: 5px; }
 
 /* 크게 보는 동안 카드가 카드 영역 밖으로 번지지 않게 */
 #cardEditor.zoom .ce-stage { overflow: hidden; }

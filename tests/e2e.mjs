@@ -835,7 +835,7 @@ ok('글에서 적은 줄바꿈은 카드에 그대로 줄바꿈으로 나온다'
 {
   const pb = await page.evaluate(() => { const r = document.querySelector('#cardEditor canvas.ce-prev').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
   await page.mouse.click(pb.x + pb.w / 2, pb.y + pb.h / 2); await page.waitForTimeout(500);
-  const i1 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ta: !!document.querySelector('#cardEditor .ce-inline textarea'), focus: document.activeElement && document.activeElement.closest('.ce-inline') !== null, dock: getComputedStyle(document.querySelector('#cardEditor .ce-dock')).display }));
+  const i1 = await page.evaluate(() => ({ inl: document.querySelector('#cardEditor').classList.contains('inl'), ta: !!document.querySelector('#cardEditor .ce-inline .ce-ed:not(.one)'), focus: document.activeElement && document.activeElement.closest('.ce-inline') !== null, dock: getComputedStyle(document.querySelector('#cardEditor .ce-dock')).display }));
   ok('미리보기를 누르면 카드 위에 글 입력칸이 열리고 아래 조작판은 잠시 숨는다', i1.inl && i1.ta && i1.focus && i1.dock === 'none', JSON.stringify(i1));
   const dash = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
   ok('지금 고치는 칸은 점선 박스로 표시된다', dash === 'dashed', dash);
@@ -1370,7 +1370,7 @@ console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Lib
     const KB = 330; fake.height = innerHeight - KB;
     for (let i = 0; i < 6; i++) { fake.dispatchEvent(new Event('resize')); fake.dispatchEvent(new Event('scroll')); }
     await wait(700);
-    const top = root.querySelector('.ce-top').getBoundingClientRect(), r1 = prev.getBoundingClientRect(), ta = root.querySelector('.ce-inline textarea').getBoundingClientRect(), sr = root.querySelector('.ce-inline input').getBoundingClientRect();
+    const top = root.querySelector('.ce-top').getBoundingClientRect(), r1 = prev.getBoundingClientRect(), ta = root.querySelector('.ce-inline .ce-ed:not(.one)').getBoundingClientRect(), sr = root.querySelector('.ce-inline .ce-ed.one').getBoundingClientRect();
     Object.assign(out, { kb: root.classList.contains('kb'), rootH: Math.round(root.getBoundingClientRect().height), vvH: Math.round(fake.height), tf: stage.style.transform, cardTop: Math.round(r1.top), headBottom: Math.round(top.bottom), cardBottom: Math.round(r1.bottom), limit: Math.round(fake.height - 56), taTop: Math.round(ta.top), srcBottom: Math.round(sr.bottom), before: Math.round(r0.height), after: Math.round(r1.height) });
     // 키보드 값이 그대로인 신호가 더 와도 카드 크기·자리가 변하지 않는다 (출렁임 없음)
     for (let i = 0; i < 8; i++) { fake.dispatchEvent(new Event('scroll')); await wait(30); }
@@ -1407,7 +1407,7 @@ console.log('\nGoogle Books 모형 호출:', googleCalls.length, '회 / Open Lib
     out.boxTf = box ? box.style.transform : '';
     out.sameScale = box && prev.style.transform.replace(/\s/g, '') === box.style.transform.replace(/\s/g, '');
     // 입력칸이 확대된 카드 위, 카드와 같은 자리에 있다(글 첫 줄 왼쪽이 카드 안쪽)
-    const ta = root.querySelector('.ce-inline textarea'), rt = ta.getBoundingClientRect(), rp = prev.getBoundingClientRect();
+    const ta = root.querySelector('.ce-inline .ce-ed:not(.one)'), rt = ta.getBoundingClientRect(), rp = prev.getBoundingClientRect();
     out.inside = rt.left >= rp.left - 2 && rt.right <= rp.right + 2 && rt.top >= rp.top - 2 && rt.bottom <= rp.bottom + 2;
     out.scaleRatio = +(rt.width / (parseFloat(box.style.width) || 1)).toFixed(2);
     // 키보드가 올라온다 → 커서(글 맨 끝)가 키보드 위 안전한 자리 안에 있도록 화면이 따라간다
