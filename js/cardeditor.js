@@ -660,7 +660,7 @@ export function openCardEditor(opts) {
       row.style.flex = '1'; row.style.minWidth = '0';
       row.addEventListener('click', (e) => {
         const b = e.target.closest('[data-lo]'); if (!b) return;
-        s.layout = b.dataset.lo; s.align = LAYOUT_ALIGN[s.layout] || 'left'; touch();
+        const was = s.layout || ''; s.layout = b.dataset.lo; if (LAYOUT_ALIGN[s.layout]) s.align = LAYOUT_ALIGN[s.layout]; else if (LAYOUT_ALIGN[was]) s.align = 'left'; touch(); // 가운데 맞춤 배치에서 나올 때만 왼쪽으로 돌려놓고, 그 밖에는 고른 정렬을 그대로 둔다
         row.querySelectorAll('.ce-lo').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(0);
       });
       panel.append(top);
@@ -674,7 +674,7 @@ export function openCardEditor(opts) {
           let img = thumbCache.get(k);
           if (!img) {
             try {
-              const c = await renderCardNews(book, st.text, rOpts({ layout: k, align: LAYOUT_ALIGN[k] || 'left' }));
+              const c = await renderCardNews(book, st.text, rOpts({ layout: k, align: LAYOUT_ALIGN[k] || (LAYOUT_ALIGN[s.layout || ''] ? 'left' : (s.align || 'left')) }));
               img = document.createElement('canvas'); img.width = 96; img.height = Math.round(96 * c.height / c.width); img.getContext('2d').drawImage(c, 0, 0, img.width, img.height);
               thumbCache.set(k, img);
             } catch (err) { continue; }
