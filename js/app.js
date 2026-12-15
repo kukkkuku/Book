@@ -14,6 +14,7 @@ import { openEditor } from './editor.js';
 import { THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
+import { buildCaption, captionSource, aiCaption } from './caption.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
@@ -1375,6 +1376,10 @@ async function instaSheet(bookId, { only = null } = {}) {
     const f = IG_FORMATS.find((x) => x.id === fmt);
     makeBtn.disabled = true; makeBtn.textContent = '만드는 중…';
     const files = []; let canvases = [];
+    // 게시글 내용: 이미지를 만드는 동안 함께 쓴다 (AI 키가 있으면 본문까지)
+    let lastNo = 0; try { lastNo = +(await DB.getMeta('igPostNo', 0)) || 0; } catch (e) { /* 처음 */ }
+    const cap = { no: lastNo + 1, book, core: [], connect: [], tags: [], err: '' };
+    const capP = aiReady(S.keys.ai) ? aiCaption(S.keys.ai, book, captionSource(book, chosen)).then((r) => Object.assign(cap, r), (e) => { cap.err = e.message || String(e); }) : Promise.resolve();
     try {
       for (let i = 0; i < chosen.length; i++) {
         status.textContent = `이미지 ${i + 1} / ${chosen.length} 만드는 중…`;
@@ -1391,8 +1396,9 @@ async function instaSheet(bookId, { only = null } = {}) {
         files.push(new File([r.blob], `${safeFileName(book.title || 'book')}-릴스.${r.ext}`, { type: r.mime }));
       }
       if (stop) { building = false; makeBtn.disabled = false; makeBtn.textContent = '다시 만들기'; status.textContent = '중단했어요'; return; }
+      status.textContent = '게시글 내용 쓰는 중…'; await capP;
       window.__igResult = { fmt, files: files.map((x) => ({ name: x.name, type: x.type, size: x.size })), handle: h };
-      instaReady(book, files, f, h, () => instaSheet(bookId, { only: [...sel] }));
+      instaReady(book, files, f, h, () => instaSheet(bookId, { only: [...sel] }), { ...cap, src: captionSource(book, chosen) });
     } catch (e) {
       building = false; makeBtn.disabled = false; makeBtn.textContent = '만들기';
       status.textContent = '만들지 못했어요: ' + (e.message || e);
@@ -1414,10 +1420,28 @@ async function instaSheet(bookId, { only = null } = {}) {
   ]);
 }
 // 다 만든 뒤: 공유 버튼은 사용자가 누른 직후에 공유 창을 열어야 해서(아이폰 규칙) 한 단계 더 둔다
-function instaReady(book, files, f, handle, back) {
+function instaReady(book, files, f, handle, back, cap) {
   const isVideo = files[0] && files[0].type.startsWith('video/');
   const prevUrl = URL.createObjectURL(files[0]); libUrls.push(prevUrl);
   const media = isVideo ? el('video', { src: prevUrl, class: 'ig-prev', controls: true, playsinline: true, muted: true, loop: true }) : el('img', { src: prevUrl, class: 'ig-prev', alt: '' });
+  // 게시글 내용 (가이드 형식). 공유하기를 누르면 먼저 복사해 두어, 인스타그램 문구 칸에 붙여넣기만 하면 된다
+  const noIn = el('input', { type: 'number', class: 'card-source ig-no', min: '0', inputmode: 'numeric', value: String(cap.no), 'aria-label': '게시물 번호' });
+  const capTa = el('textarea', { class: 'card-source ig-cap', rows: '12', 'aria-label': '게시글 내용', spellcheck: 'false' });
+  const capNote = el('p', { class: 'hint', style: 'margin:6px 0 0', 'aria-live': 'polite' });
+  const fill = () => { capTa.value = buildCaption({ ...cap, no: noIn.value }); };
+  fill();
+  noIn.addEventListener('input', () => { capTa.value = capTa.value.replace(/^READING ATLAS\. \d*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]); });
+  capNote.textContent = cap.err ? `AI가 본문을 쓰지 못했어요 (${cap.err}). 본문은 직접 적어 주세요.` : cap.core.length ? 'AI가 쓴 본문이에요. 고쳐서 써도 돼요.' : '본문(핵심 메시지·생각의 연결)은 직접 적어 주세요. 설정에서 AI 키를 넣으면 AI가 써 줘요.';
+  const copyCap = async (quiet) => {
+    try { await navigator.clipboard.writeText(capTa.value); await DB.setMeta('igPostNo', +noIn.value || cap.no); if (!quiet) toast('게시글 내용을 복사했어요'); return true; }
+    catch (e) { if (!quiet) toast('복사하지 못했어요'); return false; }
+  };
+  const again = aiReady(S.keys.ai) ? el('button', { class: 'btn sub', text: '✨ AI로 다시 쓰기', onclick: async (e) => {
+    const b = e.currentTarget; b.disabled = true; capNote.textContent = 'AI가 쓰는 중…';
+    try { Object.assign(cap, await aiCaption(S.keys.ai, book, cap.src), { err: '' }); fill(); capNote.textContent = 'AI가 새로 썼어요. 고쳐서 써도 돼요.'; }
+    catch (err) { capNote.textContent = '쓰지 못했어요: ' + (err.message || err); }
+    b.disabled = false;
+  } }) : null;
   openSheet([
     el('h2', { text: '보낼 준비가 됐어요' }),
     el('p', { class: 'hint', text: isVideo ? `릴스 영상 1개 (${(files[0].size / 1048576).toFixed(1)}MB)` : `${f.name} 이미지 ${files.length}장 (${f.w}×${f.h})` }),
@@ -1425,13 +1449,18 @@ function instaReady(book, files, f, handle, back) {
     el('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' },
       el('button', { class: 'btn accent', id: 'igShare', text: isNative ? '📤 공유하기' : '📤 공유 창 열기 (Instagram 선택)', onclick: async () => {
         try {
+          const copied = await copyCap(true);
           const r = await shareFiles(files, { title: book.title || '' });
-          toast(r === 'shared' ? '공유 창을 닫았어요' : '파일로 내려받았어요. 인스타그램에서 사진·영상을 골라 올려 주세요');
+          toast(r === 'shared' ? (copied ? '게시글 내용은 복사해 뒀어요. 인스타 문구 칸에 붙여넣기 하세요' : '공유 창을 닫았어요') : '파일로 내려받았어요. 인스타그램에서 사진·영상을 골라 올려 주세요');
         } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
       } }),
       isNative ? null : el('a', { class: 'btn', id: 'igOpen', href: handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/', target: '_blank', rel: 'noopener', text: '📸 인스타그램 열기' }),
       el('button', { class: 'btn sub', text: '다시 고르기', onclick: back })),
     el('p', { class: 'hint', style: 'margin-top:10px', text: '공유 창에서 Instagram → 스토리 / 릴스 / 피드를 고르면 돼요. 인스타그램 앱이 공유 창에 안 보이면 ‘더 보기’에서 켜 주세요.' }),
+    el('h3', { class: 'menu-h', text: '게시글 내용 (공유하기를 누르면 복사돼요)' }),
+    el('label', { class: 'ig-norow' }, '게시물 번호', noIn),
+    capTa, capNote,
+    el('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, el('button', { class: 'btn', text: '📋 내용 복사', onclick: () => copyCap(false) }), again),
   ]);
   // 아이폰 앱은 누르지 않아도 공유 창을 열 수 있다. ‘인스타그램 열기’(사진 없이 인스타만 여는 링크)는 공유로 잘못 누르기 쉬워 앱에서는 뺐다
   if (isNative) $('#igShare').click();

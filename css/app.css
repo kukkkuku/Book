@@ -673,3 +673,8 @@ body.ce-open { background: var(--bg); position: fixed; inset: 0; width: 100%; ov
   #bookView .bar-row { width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
   #cardEditor .ce-tabs, #editor .ed-bar { width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
 }
+
+/* 인스타 게시글 내용 */
+.ig-cap { width: 100%; box-sizing: border-box; min-height: 260px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; resize: vertical; }
+.ig-norow { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; font-weight: 700; }
+.ig-norow .ig-no { width: 110px; flex: none; margin: 0; }

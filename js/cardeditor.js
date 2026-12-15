@@ -736,7 +736,7 @@ export function openCardEditor(opts) {
         const lab = (m) => { const x = st.text.slice(m[0], m[1]).replace(/\s+/g, ' ').trim(); return x.length > 9 ? x.slice(0, 8) + '…' : x; };
         emRow.innerHTML = (ms.length > 1 ? `<div class="ce-scroll ce-em" role="group" aria-label="고칠 강조"><span class="ce-emlab">고칠 곳</span><button class="ce-chip" type="button" data-sel="-1" aria-pressed="${emSel < 0}">모두</button>${ms.map((m, i) => `<button class="ce-chip" type="button" data-sel="${i}" aria-pressed="${emSel === i}">${esc(lab(m))}</button>`).join('')}</div>` : '')
           + `<div class="ce-scroll ce-em" role="group" aria-label="글자 강조 모양"><span class="ce-emlab">강조</span>${EM_BASE.map(([k, n]) => `<button class="ce-chip" type="button" data-em="${k}" aria-pressed="${cur.m === k}">${n}</button>`).join('')}<button class="ce-chip" type="button" data-em="-" ${ms.length ? '' : 'disabled'}>모두 풀기</button></div>`
-          + `<div class="ce-em ce-emsz"><span class="ce-emlab">강조 크기</span><input type="range" min="100" max="250" step="10" value="${Math.round(cur.k * 100)}" aria-label="강조한 글자 크기"><output>${Math.round(cur.k * 100)}%</output></div>`;
+          + `<div class="ce-em ce-emsz"><span class="ce-emlab">강조 크기</span><input type="range" min="100" max="300" step="10" value="${Math.round(cur.k * 100)}" aria-label="강조한 글자 크기"><output>${Math.round(cur.k * 100)}%</output></div>`;
       };
       const applyEm = (patch) => {
         const p = { ...pen(), ...patch };
