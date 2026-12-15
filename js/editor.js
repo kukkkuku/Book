@@ -93,6 +93,18 @@ function mergeRows(ls) {
   });
 }
 
+// 맨 위 1~3줄이 본문과 크게 떨어져 있으면(줄 간격의 2.5배 넘게) 제목으로 보고 나눈다. 아니면 null
+export function splitHeading(lines) {
+  const ls = (lines || []).filter((l) => l && l.text && l.y != null).sort((a, b) => a.y - b.y);
+  if (ls.length < 4) return null;
+  const gaps = ls.slice(1).map((l, i) => l.y - ls[i].y);
+  const pitch = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)];
+  for (let i = 0; i < Math.min(3, gaps.length); i++) {
+    if (gaps[i] > Math.max(pitch * 2.5, ls[i].h * 2.2) && ls.length - (i + 1) >= 2) return { head: ls.slice(0, i + 1), body: ls.slice(i + 1) };
+  }
+  return null;
+}
+
 // 큰 글(주된 글)과 작은 글(화자·출처)을 글자 크기로 나눈다: 위나 아래에 붙은 작은 글 1~3줄을 화자·출처로 본다
 export function splitSource(lines) {
   let ls = (lines || []).filter((l) => l && l.text && l.h > 0);
@@ -377,12 +389,16 @@ export async function openEditor(item, ctx) {
         }
         if (stop && !out.length) { panel.hidden = true; return; }
         // 한 덩어리를 읽었을 때: 작은 글(화자·출처)과 주된 글을 나눈다
-        let source = '', auto = false, mainText = out.join('\n');
+        let source = '', auto = false, mainText = out.join('\n'), head = '';
         if (regions.length === 1 && lastLines && !skipSplit) {
           const sp = splitSource(lastLines);
           if (sp.source.length) { source = sp.source.map((l) => l.text).join(' ').replace(/\s+/g, ' ').trim(); mainText = sp.main.map((l) => l.text).join('\n'); auto = true; }
+          // 본문 위에 멀리 떨어진 제목 줄은 본문 문장에 붙이지 않고 따로 둔다
+          const hb = splitHeading(sp.source.length ? sp.main : lastLines);
+          if (hb) { head = hb.head.map((l) => cleanOcrLine(l.text)).filter(Boolean).join('\n'); mainText = hb.body.map((l) => l.text).join('\n'); }
         }
-        const text = keepLines(mainText) || toSentences(mainText.split('\n').map(cleanOcrLine).join('\n'));
+        const bodyText = keepLines(mainText) || toSentences(mainText.split('\n').map(cleanOcrLine).join('\n'));
+        const text = [head, bodyText].filter(Boolean).join('\n');
         if (!text) { setPanel(el('p', { class: 'ed-hint', text: '글자를 읽지 못했어요. 글줄이 있는 부분만 영역으로 골라 다시 읽어 보세요.' })); return; }
         await openCard(text, { low, source, auto });
       } catch (e) {

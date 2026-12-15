@@ -316,10 +316,13 @@ function makeHighlightTest(bg, loose = false) {
   // 글자 가장자리(바탕색과 어두운 글자색의 섞임)는 바탕과 색기운이 같은 방향이라 걸러진다.
   const minDiff = loose ? 12 : 16, minV = loose ? 0.62 : 0.74;
   const bm = (bg[0] + bg[1] + bg[2]) / 3, b0 = bg[0] - bm, b1 = bg[1] - bm, b2 = bg[2] - bm;
+  // 형광은 바탕보다 색이 진하다. 색종이(보라·하늘색 등) 위의 흰 글자처럼 바탕보다 색이 옅은 것은 형광이 아니다
+  const bgChroma = Math.max(Math.abs(b0), Math.abs(b1), Math.abs(b2));
   return (r, g, b) => {
     const mx = Math.max(r, g, b);
     if (mx / 255 < minV) return false;
     const m = (r + g + b) / 3;
+    if (bgChroma >= 14 && Math.max(Math.abs(r - m), Math.abs(g - m), Math.abs(b - m)) < bgChroma) return false;
     return Math.max(Math.abs(r - m - b0), Math.abs(g - m - b1), Math.abs(b - m - b2)) >= minDiff;
   };
 }
@@ -366,7 +369,8 @@ export function highlightRegions(canvas) {
       }
     }
   }
-  const regions = boxes.filter((b) => (b.x1 - b.x0) > w * 0.08 && (b.y1 - b.y0) > h * 0.008)
+  // 사진 대부분을 덮는 덩어리는 형광이 아니라 색이 있는 종이다 (보라색 책장 등)
+  const regions = boxes.filter((b) => (b.x1 - b.x0) > w * 0.08 && (b.y1 - b.y0) > h * 0.008 && (b.x1 - b.x0) * (b.y1 - b.y0) < w * h * 0.5)
     .sort((a, b) => a.y0 - b.y0)
     .map((b) => ({ x: b.x0 / w, y: b.y0 / h, w: (b.x1 - b.x0 + 1) / w, h: (b.y1 - b.y0 + 1) / h }));
   return { ratio, regions, bg };
