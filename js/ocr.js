@@ -1,6 +1,6 @@
 // 글자 인식(Tesseract.js, 기기 안에서 실행) + 표지 제목 후보 추출 + ISBN 숫자 인식
 import { loadScriptOnce, rotateCanvas, scaleCanvas } from './util.js';
-import { deskew, verticalLines, skewGuess, binarize, horizontalLines, lineSkew, stripEdgeMarks } from './imgproc.js';
+import { deskew, verticalLines, skewGuess, binarize, horizontalLines, lineSkew, stripEdgeMarks, lightRatio, invertCanvas } from './imgproc.js';
 import { findIsbns } from './isbn.js';
 import { isNative, nativeOcr } from './native.js';
 
@@ -356,7 +356,9 @@ export function mergeByLine(a, c) {
 // 목차·본문 사진에서 글자를 읽는다. 잘 안 읽히면 이진화·기울기 후보를 바꿔 가며 가장 잘 읽힌 결과를 쓴다.
 // 돌려주는 값: { text, q, tries, low }  (low: 끝까지 해도 믿을 만하지 않음)
 export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = () => false } = {}) {
-  const base = scaleCanvas(canvas, 2200);
+  let base = scaleCanvas(canvas, 2200);
+  const ratio = isNative ? 0 : lightRatio(base), inverted = ratio >= 1.5; // 어두운 바탕의 밝은 글자는 뒤집어서 읽는다 (아래 모든 방법이 검은 글자를 기준으로 하므로)
+  if (inverted) base = invertCanvas(base);
   if (isNative) { // 아이폰 앱: 띄어쓰기까지 정확한 애플 글자 인식을 먼저 쓰고, 아무것도 못 읽었을 때만 아래 방법으로 넘어간다
     onStep('기본');
     try {
@@ -403,6 +405,8 @@ export async function readTextBlockQ(canvas, { onStep = () => {}, shouldStop = (
       keep('크기 맞춤', await colRead(c2));
     }
   }
+  // 밝은 글자일 가능성이 어느 정도 있는데 잘 안 읽혔으면, 뒤집어서도 읽어 보고 더 잘 읽힌 쪽을 쓴다
+  if (!inverted && ratio >= 0.8 && best().q < GOOD_Q && !shouldStop()) { onStep('밝은 글자로 다시 읽기'); keep('반전', await colRead(invertCanvas(sk.canvas))); }
   const g = skewGuess(base);
   const tilted = Math.abs(g.angle) >= 3 && Math.abs(g.angle - sk.angle) >= 2;
   // 깨끗한 긴 본문은 여기서 끝낸다. 그 밖의 사진(짧은 글귀·기울어진 사진·그늘)은 더 정확하게 읽는다.

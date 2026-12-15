@@ -151,7 +151,7 @@ export function openCardEditor(opts) {
         prev.width = c.width; prev.height = c.height; prev.getContext('2d').drawImage(c, 0, 0);
         prev.style.aspectRatio = `${c.width} / ${c.height}`;
         prev.classList.toggle('photo', st.usePhoto && !!st.img);
-        if (view.s > 1) { if (hasPh()) resetView(); else applyView(); } // 크기가 바뀌어도(키보드·비율) 크게 보던 자리를 이어 간다
+        if (view.s > 1) { if (hasPh() && !inline) resetView(); else applyView(); } // 크기가 바뀌어도(키보드·비율) 크게 보던 자리를 이어 간다
         truncated = !!c.__truncated;
         const small = c.__size < 46 && (+st.style.fontPct || 100) >= 100; // 일부러 줄인 글씨에는 안내하지 않는다
         note.hidden = !(truncated || c.__atMax || small);

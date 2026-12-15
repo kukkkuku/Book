@@ -766,6 +766,13 @@ const tq2 = await page.evaluate(async () => {
   return (await m.readTextBlockQ(await u.fileToCanvas(blob, 2200))).text;
 });
 ok('기울어진 책 한 쪽 사진: 첫 줄 ‘생각하지 말고 느껴라’와 둘째 줄 ‘달을’이 모두 읽힌다', /느껴라/.test(tq2.split('\n')[0]) && /생\s?각/.test(tq2.split('\n')[0]) && /달을/.test(tq2.split('\n')[1] || ''), tq2.replace(/\n/g, ' / '));
+// 어두운 보라색 쪽에 밝은 글자로 인쇄된 책 사진: 글자를 뒤집어 읽어서 본문이 읽혀야 한다 (예전에는 첫 두 줄과 줄 끝이 통째로 빠졌다)
+const lod = await page.evaluate(async () => {
+  const m = await import('./js/ocr.js'), u = await import('./js/util.js'), ip = await import('./js/imgproc.js');
+  const blob = await (await fetch('./tests/fixtures/lightOnDark.jpg')).blob(); const cv = await u.fileToCanvas(blob, 2200);
+  return { text: (await m.readTextBlockQ(cv)).text, light: ip.isLightOnDark(cv) };
+});
+ok('어두운 바탕의 밝은 글자 사진: 밝은 글자로 알아보고 본문(‘지난 20년’·‘단순하게’·‘방식이 되었다’)을 읽는다', lod.light && /지난/.test(lod.text) && /단순하게/.test(lod.text) && /방식이/.test(lod.text), lod.text.replace(/\n/g, ' / ').slice(0, 160));
 // 줄 맨 앞 여는 따옴표(‘)는 지우고 글자는 그대로 둔다
 const sm = await page.evaluate(async () => {
   const ip = await import('./js/imgproc.js');

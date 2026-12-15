@@ -32,6 +32,35 @@ function otsu(gray) {
   return thr;
 }
 
+// 밝은 글자가 어두운 바탕에 놓인 사진(어두운 색지·표지·야간 사진)인지 본다.
+// 가는 획(글자)만 남기는 탑햇 변환으로, 둘레보다 밝은 가는 획과 어두운 가는 획 중 어느 쪽이 더 많은지 비교한다.
+function morph(src, w, h, r, pick) { // 가로·세로로 나눠 최소(침식)·최대(팽창)를 구한다
+  const tmp = new Uint8Array(w * h), out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = src[y * w + x]; for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) v = pick(v, src[y * w + k]); tmp[y * w + x] = v; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = tmp[y * w + x]; for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) v = pick(v, tmp[k * w + x]); out[y * w + x] = v; }
+  return out;
+}
+export function lightRatio(canvas, maxSide = 800) { // 밝은 가는 획 ÷ 어두운 가는 획: 클수록 밝은 글자일 가능성이 크다 (1.5 이상이면 거의 확실)
+  const { gray, w, h } = grayOf(canvas, maxSide);
+  const r = Math.max(2, Math.round(Math.max(w, h) / 260)), mn = Math.min, mx = Math.max;
+  const open = morph(morph(gray, w, h, r, mn), w, h, r, mx), close = morph(morph(gray, w, h, r, mx), w, h, r, mn);
+  let white = 0, black = 0;
+  for (let i = 0; i < gray.length; i++) { const a = gray[i] - open[i], c = close[i] - gray[i]; if (a > 18) white += a; if (c > 18) black += c; }
+  return white > gray.length * 0.4 ? white / Math.max(1, black) : 0;
+}
+export const isLightOnDark = (canvas) => lightRatio(canvas) >= 1.5;
+
+// 밝은 글자를 어두운 글자로 뒤집는다 (회색조 + 반전): 아래의 글자 읽기는 모두 흰 바탕의 검은 글자를 기준으로 한다
+export function invertCanvas(canvas) {
+  const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height;
+  const g = out.getContext('2d', { willReadFrequently: true });
+  g.drawImage(canvas, 0, 0);
+  const img = g.getImageData(0, 0, out.width, out.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = 255 - (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000; d[i] = d[i + 1] = d[i + 2] = v; }
+  g.putImageData(img, 0, 0);
+  return out;
+}
+
 // 잉크(글자) 마스크: 소수 쪽 색을 글자로 본다
 export function inkMask(gray) {
   const thr = otsu(gray);
