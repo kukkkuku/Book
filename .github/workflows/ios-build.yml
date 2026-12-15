@@ -40,3 +40,26 @@ jobs:
       - name: 전체 로그 (실패했을 때)
         if: failure()
         run: grep -nE "error:" build.log | head -60 || true
+
+  # 서명하지 않은 아이폰용 설치 파일(.ipa)을 만든다. 내려받아 AltStore · Sideloadly 같은 도구로 본인 애플 계정으로 서명해 설치한다. (맥·Xcode 없이도 설치 가능)
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 빌드 (서명 없음, 실제 아이폰용)
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/Atlas.xcodeproj -scheme Atlas -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log | grep -E "error:|BUILD" | tail -40
+      - name: .ipa 만들기
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Atlas.app
+          test -d "$APP"
+          mkdir -p out/Payload && cp -R "$APP" out/Payload/
+          (cd out && zip -qry Atlas-unsigned.ipa Payload)
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atlas-unsigned-ipa
+          path: out/Atlas-unsigned.ipa
