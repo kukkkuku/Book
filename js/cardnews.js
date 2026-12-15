@@ -105,7 +105,7 @@ export function flowMarks(text, marks) {
     for (let i = b; i <= ln.length; i++) map[pos + i] = out;
     pos += ln.length + 1;
   }
-  return (marks || []).map(([s, e]) => [map[Math.max(0, Math.min(raw.length, s))], map[Math.max(0, Math.min(raw.length, e))]]).filter(([s, e]) => e > s);
+  return (marks || []).map(([s, e, st]) => [map[Math.max(0, Math.min(raw.length, s))], map[Math.max(0, Math.min(raw.length, e))], ...(st ? [st] : [])]).filter(([s, e]) => e > s);
 }
 // 글을 고칠 때 강조 자리를 따라 옮긴다: 앞쪽·뒤쪽에서 같은 부분을 빼고 바뀐 곳만 본다
 export function shiftMarks(marks, a, b) {
@@ -115,56 +115,83 @@ export function shiftMarks(marks, a, b) {
   let q = 0; while (q < m - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
   const oldEnd = a.length - q, delta = b.length - a.length, ins = b.length - q - p;
   const out = [];
-  for (let [s, e] of marks) {
-    if (e <= p) out.push([s, e]);
-    else if (s >= oldEnd) out.push([s + delta, e + delta]);
-    else if (s < p && e > oldEnd) out.push([s, e + delta]);          // 강조 한가운데를 고침
-    else if (s < p) out.push([s, p + ins]);                           // 뒤쪽이 바뀜
-    else if (e > oldEnd) out.push([p + ins, e + delta]);              // 앞쪽이 바뀜
+  for (const [s, e, st] of marks) {
+    const x = st ? [st] : [];
+    if (e <= p) out.push([s, e, ...x]);
+    else if (s >= oldEnd) out.push([s + delta, e + delta, ...x]);
+    else if (s < p && e > oldEnd) out.push([s, e + delta, ...x]);          // 강조 한가운데를 고침
+    else if (s < p) out.push([s, p + ins, ...x]);                           // 뒤쪽이 바뀜
+    else if (e > oldEnd) out.push([p + ins, e + delta, ...x]);              // 앞쪽이 바뀜
     // 강조가 통째로 바뀐 곳 안에 들어 있으면 지운다
   }
   return out.filter(([s, e]) => e > s);
 }
 // 겹치거나 맞닿은 강조를 하나로 합친다
-export const mergeMarks = (marks) => { const a = [...marks].sort((x, y) => x[0] - y[0]), out = []; for (const m of a) { const l = out[out.length - 1]; if (l && m[0] <= l[1]) l[1] = Math.max(l[1], m[1]); else out.push([...m]); } return out; };
+// (모양이 같은 것끼리만. 모양이 다른 강조는 겹치면 뒤의 것이 앞의 것을 덮는다)
+const sameSt = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+export const mergeMarks = (marks) => { const a = [...marks].sort((x, y) => x[0] - y[0]), out = []; for (const m of a) { const l = out[out.length - 1]; if (l && m[0] <= l[1] && sameSt(l[2], m[2])) l[1] = Math.max(l[1], m[1]); else out.push([...m]); } return out; };
+// 강조 하나의 모양: 표시 [시작, 끝, {m, k}] 의 m 은 'hl'·'bold'·'ul'·'' (없음), k 는 글자 크기 배율(1 = 그대로).
+// 모양이 적혀 있지 않은 예전 강조는 카드 전체 강조 모양(em: 'hl+big' 처럼)을 따른다
+export function markStyle(mark, em) {
+  const st = mark && mark[2];
+  if (st && typeof st === 'object') return { m: st.m || '', k: Math.max(1, Math.min(3, +st.k || 1)) };
+  const ms = String(em || 'hl').split('+');
+  return { m: ms.find((x) => x !== 'big') || '', k: ms.includes('big') ? 1.3 : 1 };
+}
 const inkLum = (c) => { const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c || ''); if (m) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); return lum('#' + h); } const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return r ? (0.299 * r[1] + 0.587 * r[2] + 0.114 * r[3]) / 255 : 0; };
 
-// 줄마다 강조한 글자를 따로 그린다 (형광펜 · 굵게+포인트 색 · 밑줄 · 크게)
-// mode: 'hl' · 'bold' · 'ul' 중 하나와 'big'(크게)을 '+'로 함께 쓸 수 있다 (예: 'hl+big')
-function drawEmLines(g, lay, body, marks, x, y, { align, color, weight, family, mode, emColor, hlColor, maxW }) {
-  const ms = String(mode || 'hl').split('+'), big = ms.includes('big'), base = ms.find((m) => m !== 'big') || '';
+// 강조가 있는 글: 강조마다 모양·크기가 다를 수 있어 글자 크기가 섞인 채로 줄을 나눈다
+// 반환: { lines: [{ runs: [{ t, st|null, w, size }], w, h, asc }], h }
+function richLayout(g, body, marks, { size, lh, weight, family, maxW, em }) {
+  const sty = new Array(body.length).fill(null);
+  marks.forEach((mk) => { const st = markStyle(mk, em); for (let i = Math.max(0, mk[0]); i < Math.min(body.length, mk[1]); i++) sty[i] = st; });
+  const fontFor = (st) => fontOf(size * (st ? st.k : 1), st && st.m === 'bold' ? 900 : weight, family);
+  const meas = (s, st) => { g.font = fontFor(st); return g.measureText(s).width; };
+  // 글자를 같은 모양끼리 묶은 조각들로 (i..j)
+  const pieces = (i, j) => { const out = []; let a = i; for (let k = i + 1; k <= j; k++) if (k === j || sty[k] !== sty[a]) { const s = body.slice(a, k); out.push({ t: s, st: sty[a], w: meas(s, sty[a]), size: size * (sty[a] ? sty[a].k : 1), font: fontFor(sty[a]) }); a = k; } return out; };
+  const lines = [];
+  const finish = (runs) => {
+    while (runs.length && runs[runs.length - 1].space) runs.pop();
+    const big = Math.max(size, ...runs.map((r) => r.size));
+    lines.push({ runs, w: runs.reduce((s0, r) => s0 + r.w, 0), h: lh * size + (big - size) * 1.05, asc: big });
+  };
   let pos = 0;
-  lay.lines.forEach((ln, i) => {
-    while (pos < body.length && (body[pos] === ' ' || body[pos] === '\n')) pos++;
-    const start = pos; pos += ln.length;
-    const top = y + i * lay.lh;
-    // 이 줄에 걸친 강조를 줄 안 글자 번호로
-    const cuts = marks.map(([s, e]) => [Math.max(s, start) - start, Math.min(e, start + ln.length) - start]).filter(([s, e]) => e > s);
-    if (!cuts.length) { g.font = fontOf(lay.size, weight, family); g.fillStyle = color; g.textAlign = align; g.textBaseline = 'top'; g.fillText(ln, x, top); return; }
-    const runs = []; let at = 0;
-    for (const [s, e] of cuts.sort((a, b) => a[0] - b[0])) { if (s > at) runs.push([ln.slice(at, s), false]); runs.push([ln.slice(s, e), true]); at = e; }
-    if (at < ln.length) runs.push([ln.slice(at), false]);
-    const bigK = (() => {
-      if (!big) return 1;
-      g.font = fontOf(lay.size, weight, family);
-      let wn = 0, wm = 0; for (const [t, em] of runs) { const w = g.measureText(t).width; if (em) wm += w; else wn += w; }
-      return wm ? Math.max(1, Math.min(1.22, (maxW - wn) / wm)) : 1;
-    })();
-    const fontFor = (em) => !em ? fontOf(lay.size, weight, family) : fontOf(lay.size * (big ? bigK : 1), base === 'bold' ? 900 : weight, family);
-    const ws = runs.map(([t, em]) => { g.font = fontFor(em); return g.measureText(t).width; });
-    const total = ws.reduce((a, b) => a + b, 0);
-    let cx = align === 'left' ? x : align === 'center' ? x - total / 2 : x - total;
-    g.textAlign = 'left'; g.textBaseline = 'top';
-    runs.forEach(([t, em], k) => {
-      const w = ws[k];
-      const dy = em && big ? lay.size * 0.86 * (1 - bigK) : 0, sz = em && big ? lay.size * bigK : lay.size; // 크게: 글줄 바닥에 맞춰 위로 키운다
-      if (em && base === 'hl') { g.fillStyle = hlColor; g.fillRect(cx - 6, top + dy + sz * 0.5, w + 12, sz * 0.46); }
-      g.font = fontFor(em); g.fillStyle = em && base === 'bold' ? emColor : color;
-      g.fillText(t, cx, top + dy);
-      if (em && base === 'ul') { g.fillStyle = emColor; g.fillRect(cx, top + dy + sz * 1.04, w, Math.max(4, sz * 0.07)); }
-      cx += w;
+  for (const para of body.split('\n')) {
+    const words = []; const re = /\S+/g; let m;
+    while ((m = re.exec(para))) words.push([pos + m.index, pos + m.index + m[0].length]);
+    if (!words.length) lines.push({ runs: [], w: 0, h: lh * size, asc: size });
+    let cur = [], curW = 0;
+    for (let wi = 0; wi < words.length; wi++) {
+      const [a, b] = words[wi], ps = pieces(a, b), ww = ps.reduce((s0, r) => s0 + r.w, 0);
+      const spSt = cur.length && sty[a - 1] && sty[a] === sty[a - 1] ? sty[a] : null; // 강조 안의 빈칸은 강조와 같은 크기로
+      const sp = cur.length ? { t: ' ', st: spSt, w: meas(' ', spSt), size: size * (spSt ? spSt.k : 1), font: fontFor(spSt) } : null;
+      if (cur.length && curW + sp.w + ww > maxW) { finish(cur); cur = []; curW = 0; }
+      if (cur.length) { cur.push({ ...sp, space: !spSt }); curW += sp.w; }
+      cur.push(...ps); curW += ww;
+    }
+    if (cur.length) finish(cur);
+    pos += para.length + 1;
+  }
+  return { lines, h: lines.reduce((s0, l) => s0 + l.h, 0) };
+}
+function drawRich(g, rich, x, y, { align, color, emColor, hlColor }) {
+  let top = y;
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  for (const ln of rich.lines) {
+    const bl = top + (ln.h - ln.asc) * 0.5 + ln.asc * 0.92; // 글줄 바닥: 가장 큰 글자에 맞춘다
+    let cx = align === 'left' ? x : align === 'center' ? x - ln.w / 2 : x - ln.w;
+    ln.runs.forEach((r, i) => {
+      const st = r.st, sz = r.size;
+      if (st && st.m === 'hl') {
+        const pre = i > 0 && ln.runs[i - 1].st === st ? 0 : 6, post = ln.runs[i + 1] && ln.runs[i + 1].st === st ? 0 : 6;
+        g.fillStyle = hlColor; g.fillRect(cx - pre, bl - sz * 0.4, r.w + pre + post, sz * 0.46);
+      }
+      if (r.t.trim()) { g.font = r.font; g.fillStyle = st && st.m === 'bold' ? emColor : color; g.fillText(r.t, cx, bl); }
+      if (st && st.m === 'ul') { g.fillStyle = emColor; g.fillRect(cx, bl + sz * 0.12, r.w, Math.max(4, sz * 0.07)); }
+      cx += r.w;
     });
-  });
+    top += ln.h;
+  }
 }
 
 export async function renderCardNews(book, text, opts = {}) {
@@ -544,8 +571,17 @@ export async function renderCardNews(book, text, opts = {}) {
       if (total <= avail || tries === 15) { stack = built; stack.h = total; break; }
     }
   }
+  // 강조가 있으면 강조마다의 모양·크기로 줄을 다시 나눈다. 넘치면 글자를 조금씩 줄인다
+  let rich = null;
+  if (marks.length && !stack) {
+    const avail = Math.max(160, maxH - srcH);
+    for (let sz = lay.size; ; sz -= 1) {
+      rich = richLayout(g, body, marks, { size: sz, lh: fs.lh, weight: fs.w, family, maxW: tw, em: o.em });
+      if (rich.h <= avail || sz <= 14) break;
+    }
+  }
   const tagH = spec.src === 'tag' && srcLay ? srcH : 0;
-  const blockH = (stack ? stack.h : lay.h) + srcH;
+  const blockH = (stack ? stack.h : rich ? rich.h : lay.h) + srcH;
   const glassMode = !!ph && ph.mode === 'glass';
   const slack = Math.max(0, maxH - blockH);
   let y0 = top + (glassMode ? (ph.pos === 'top' ? Math.min(slack, 40) : ph.pos === 'bottom' ? Math.max(0, slack - 40) : slack / 2) : (L.vpos || o.vpos) === 'top' ? 0 : (L.vpos || o.vpos) === 'bottom' ? slack : slack / 2); // vpos: 표지 글이 놓이는 높이
@@ -585,9 +621,8 @@ export async function renderCardNews(book, text, opts = {}) {
     }
     if (stack) { stack.forEach((it, i) => { drawLines(g, it.lay, ax, yy, { align, color: ink, weight: fs.w, family }); yy += it.lay.h + (i < stack.length - 1 ? 34 : 0); }); }
     else {
-      if (marks.length) drawEmLines(g, lay, body, marks, ax, yy, { align, color: ink, weight: fs.w, family, mode: o.em || 'hl', emColor: emAcc, hlColor, maxW: tw });
-      else drawLines(g, lay, ax, yy, { align, color: ink, weight: fs.w, family });
-      yy += lay.h;
+      if (rich) { drawRich(g, rich, ax, yy, { align, color: ink, emColor: emAcc, hlColor }); yy += rich.h; }
+      else { drawLines(g, lay, ax, yy, { align, color: ink, weight: fs.w, family }); yy += lay.h; }
     }
     if (srcLay && !tagH) {
       const ruleAt = (x, y) => { g.fillStyle = accent; g.fillRect(align === 'left' ? x : align === 'center' ? ax - 42 : ax - 84, y, 84, 5); };

@@ -1,6 +1,6 @@
 // 카드뉴스 편집기: 한 화면(위 미리보기 + 아래 조작판)에서 색·모양·사진 배경·글을 고치고 저장한다.
 // 새로 만들 때와 이미 만든 카드를 다시 고칠 때 같은 화면을 쓴다.
-import { renderCardNews, CARD_THEMES, CARD_RATIOS, COVER_RATIO, ratioOf, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, DEFAULT_FADE, fontSpec, flowText, PHOTO_FILTER_LIST, CARD_LAYOUTS, LAYOUT_ALIGN, EM_MODES, shiftMarks, flowMarks, mergeMarks } from './cardnews.js';
+import { renderCardNews, CARD_THEMES, CARD_RATIOS, COVER_RATIO, ratioOf, CARD_FONTS, DEFAULT_CARD, DEFAULT_PHOTO, DEFAULT_FADE, fontSpec, flowText, PHOTO_FILTER_LIST, CARD_LAYOUTS, LAYOUT_ALIGN, shiftMarks, flowMarks, mergeMarks, markStyle } from './cardnews.js';
 import { THEMES } from './themes.js';
 import { fileToCanvas, canvasToBlob, rng } from './util.js';
 import { PAINTS } from './paint.js';
@@ -90,6 +90,8 @@ export function openCardEditor(opts) {
       tab: 'text', open: false, sub: {}, cfam: '', sgrp: '종이', shapePicked: !!opts.shapePicked || editing, showBook: false, showIll: false, illust: '',
     };
     st.style.photo = undefined; delete st.style.marks;
+    // 모양이 적혀 있지 않은 예전 강조는 지금 보이는 모양을 그대로 적어 둔다 (다른 강조를 바꿔도 따라 바뀌지 않게)
+    st.marks = st.marks.map((m) => { if (m[2]) return m; const c = markStyle(m, st.style.em); return [m[0], m[1], { m: c.m === 'none' ? '' : c.m, k: c.k }]; });
     if (st.style.usePhoto && st.ph.mode === 'grad') { // 예전의 ‘사진 그라데이션’은 이제 모든 배경에 쓰는 ‘흐리기’가 맡는다 (보이는 모양은 같다)
       st.style.fade = { ...DEFAULT_FADE, kind: 'color', color: st.ph.tone === 'white' ? '#ffffff' : '#000000', dir: st.ph.dir, str: st.ph.str };
       st.ph.mode = 'orig'; st.ph.dark = 0;
@@ -136,7 +138,7 @@ export function openCardEditor(opts) {
     // ── 그리기 ──
     const rOpts = (extra = {}) => {
       const s = st.style;
-      const o = { theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, showBook: s.showBook !== false, fontPct: s.fontPct, inkColor: s.inkColor, align: s.align, vpos: s.vpos, seed: s.seed, fade: s.fade, sizeRel: s.sizeRel, layout: s.layout, em: s.em, marks: st.marks, cover, ...extra };
+      const o = { emK: s.emK, theme: s.theme, color: s.color, color2: s.color2, accent: s.accent, tid: s.tid, ratio: s.ratio, font: s.font, source: st.source, showBook: s.showBook !== false, fontPct: s.fontPct, inkColor: s.inkColor, align: s.align, vpos: s.vpos, seed: s.seed, fade: s.fade, sizeRel: s.sizeRel, layout: s.layout, em: s.em, marks: st.marks, cover, ...extra };
       if (!('photo' in extra) && st.usePhoto && st.img) o.photo = { ...st.ph, img: st.img }; // 모양 미리보기는 extra.photo=undefined 로 사진을 빼고 그린다
       return o;
     };
@@ -162,8 +164,12 @@ export function openCardEditor(opts) {
     const touch = () => { dirty = true; };
     // ── 글자 강조: 글을 고치는 중에 글자를 골라 위쪽 「강조」를 누르면 칠해지고, 이미 강조한 글자를 골라 누르면 풀린다 ──
     const emBtn = root.querySelector('#ceEm');
-    const subtractRange = (marks, a, b) => marks.flatMap(([s0, e0]) => (e0 <= a || s0 >= b) ? [[s0, e0]] : [...(s0 < a ? [[s0, a]] : []), ...(e0 > b ? [[b, e0]] : [])]);
-    const covered = (marks, a, b) => mergeMarks(marks).some(([s0, e0]) => s0 <= a && e0 >= b);
+    const subtractRange = (marks, a, b) => marks.flatMap(([s0, e0, ...x]) => (e0 <= a || s0 >= b) ? [[s0, e0, ...x]] : [...(s0 < a ? [[s0, a, ...x]] : []), ...(e0 > b ? [[b, e0, ...x]] : [])]);
+    const covered = (marks, a, b) => { let at = a; for (const [s0, e0] of [...marks].sort((x, y) => x[0] - y[0])) { if (s0 <= at && e0 > at) at = e0; } return at >= b; };
+    // 붓: 새로 칠할 강조의 모양·크기 (글 탭에서 고른 것). emSel: 글 탭에서 고친 강조 (-1 은 모두)
+    const pen = () => { const s = st.style, c = markStyle([0, 0], s.em); return { m: c.m === 'none' ? '' : c.m, k: +s.emK || c.k }; };
+    const same = (x, y) => x.m === y.m && Math.abs(x.k - y.k) < 0.01;
+    let emSel = -1;
     function toggleEm() {
       if (!inline) return;
       const ta = inline.ta; let a = ta.selectionStart, b = ta.selectionEnd; const v = ta.value;
@@ -174,8 +180,11 @@ export function openCardEditor(opts) {
       }
       while (a < b && /\s/.test(v[a])) a++; while (b > a && /\s/.test(v[b - 1])) b--; // 앞뒤 빈칸은 칠하지 않는다
       if (a >= b) return;
-      const on = !covered(st.marks, a, b);
-      st.marks = on ? mergeMarks([...st.marks, [a, b]]) : subtractRange(mergeMarks(st.marks), a, b);
+      const p = pen(), inside = st.marks.filter(([s0, e0]) => e0 > a && s0 < b);
+      // 이미 같은 모양으로 칠한 곳이면 풀고, 아니면 지금 붓으로 칠한다 (다른 모양이었으면 바뀐다)
+      const on = !(covered(st.marks, a, b) && inside.every((m) => same(markStyle(m, st.style.em), p)));
+      st.marks = on ? mergeMarks([...subtractRange(st.marks, a, b), [a, b, { ...p }]]) : subtractRange(st.marks, a, b);
+      emSel = on ? st.marks.findIndex((m) => m[0] <= a && m[1] >= b) : -1;
       touch(); draw(0); paintMarks();
       ta.setSelectionRange(b, b); // 고른 표시를 풀어야 칠한 색이 바로 보인다
       toast(on ? '강조했어요' : '강조를 풀었어요');
@@ -716,20 +725,47 @@ export function openCardEditor(opts) {
       const paintInk = () => ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', (x.dataset.ink || '') === (s.inkColor || '').toLowerCase()));
       ink.addEventListener('click', (e) => { const b = e.target.closest('[data-ink]'); if (!b) return; s.inkColor = b.dataset.ink; touch(); paintInk(); draw(); });
       ink.querySelector('#ceInkCustom').addEventListener('input', (e) => { s.inkColor = e.target.value; touch(); ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(150); });
-      // 강조 모양: 글을 고치는 중에 골라 둔 글자에 적용된다
-      const emRow = cover ? null : h(`<div class="ce-scroll ce-em" role="group" aria-label="글자 강조 모양"><span class="ce-emlab">강조</span>${EM_MODES.map(([k, n]) => `<button class="ce-chip" type="button" data-em="${k}" aria-pressed="${String(s.em || 'hl').split('+').includes(k)}">${n}</button>`).join('')}<button class="ce-chip" type="button" data-em="-" ${st.marks.length ? '' : 'disabled'}>모두 풀기</button></div>`);
-      if (emRow) emRow.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-em]'); if (!b || b.disabled) return;
-        if (b.dataset.em === '-') { st.marks = []; touch(); draw(); return setTab('text'); }
-        // 형광펜 · 굵게+색 · 밑줄 중 하나와 「크게」를 함께 고를 수 있다. 같은 것을 다시 누르면 꺼진다 (하나는 남긴다)
-        const k = b.dataset.em, ms = String(s.em || 'hl').split('+');
-        let big = ms.includes('big'), base = ms.find((m) => m !== 'big') || '';
-        if (k === 'big') big = !big; else base = base === k ? '' : k;
-        if (!big && !base) return toast('강조 모양을 하나는 골라 주세요');
-        s.em = [base, big ? 'big' : ''].filter(Boolean).join('+'); touch();
-        emRow.querySelectorAll('[data-em]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.em !== '-' && s.em.split('+').includes(x.dataset.em))); draw();
-        if (!st.marks.length) toast('카드 글을 눌러 고치는 중에 낱말을 두 번 눌러 고르고 위쪽 「강조」를 누르세요');
-      });
+      // 강조 모양: 강조마다 따로 고른다. 위 줄에서 고칠 강조(모두 / 하나)를 고르고, 모양과 크기를 바꾼다
+      const emRow = cover ? null : h('<div class="ce-embox"></div>');
+      const EM_BASE = [['hl', '형광펜'], ['bold', '굵게+색'], ['ul', '밑줄']];
+      const renderEm = () => {
+        st.marks = mergeMarks(st.marks);
+        const ms = st.marks; if (emSel >= ms.length) emSel = -1;
+        const cur = emSel >= 0 ? markStyle(ms[emSel], s.em) : ms.length ? markStyle(ms[0], s.em) : pen();
+        if (cur.m === 'none') cur.m = '';
+        const lab = (m) => { const x = st.text.slice(m[0], m[1]).replace(/\s+/g, ' ').trim(); return x.length > 9 ? x.slice(0, 8) + '…' : x; };
+        emRow.innerHTML = (ms.length > 1 ? `<div class="ce-scroll ce-em" role="group" aria-label="고칠 강조"><span class="ce-emlab">고칠 곳</span><button class="ce-chip" type="button" data-sel="-1" aria-pressed="${emSel < 0}">모두</button>${ms.map((m, i) => `<button class="ce-chip" type="button" data-sel="${i}" aria-pressed="${emSel === i}">${esc(lab(m))}</button>`).join('')}</div>` : '')
+          + `<div class="ce-scroll ce-em" role="group" aria-label="글자 강조 모양"><span class="ce-emlab">강조</span>${EM_BASE.map(([k, n]) => `<button class="ce-chip" type="button" data-em="${k}" aria-pressed="${cur.m === k}">${n}</button>`).join('')}<button class="ce-chip" type="button" data-em="-" ${ms.length ? '' : 'disabled'}>모두 풀기</button></div>`
+          + `<div class="ce-em ce-emsz"><span class="ce-emlab">강조 크기</span><input type="range" min="100" max="250" step="10" value="${Math.round(cur.k * 100)}" aria-label="강조한 글자 크기"><output>${Math.round(cur.k * 100)}%</output></div>`;
+      };
+      const applyEm = (patch) => {
+        const p = { ...pen(), ...patch };
+        s.em = p.m || 'none'; s.emK = p.k; // 다음에 칠할 강조도 같은 모양으로
+        const set = (m) => { const c = markStyle(m, s.em); m[2] = { m: c.m === 'none' ? '' : c.m, k: c.k, ...patch }; };
+        if (emSel >= 0 && st.marks[emSel]) set(st.marks[emSel]); else st.marks.forEach(set);
+        touch();
+      };
+      if (emRow) {
+        renderEm();
+        emRow.addEventListener('click', (e) => {
+          const sb = e.target.closest('[data-sel]');
+          if (sb) { emSel = +sb.dataset.sel; return renderEm(); }
+          const b = e.target.closest('[data-em]'); if (!b || b.disabled) return;
+          if (b.dataset.em === '-') { st.marks = []; emSel = -1; touch(); draw(); return setTab('text'); }
+          const ms = st.marks, cur = emSel >= 0 && ms[emSel] ? markStyle(ms[emSel], s.em) : ms.length ? markStyle(ms[0], s.em) : pen();
+          const k = b.dataset.em, m = cur.m === k ? '' : k; // 같은 것을 다시 누르면 모양 없이 (크기만)
+          if (!m && cur.k <= 1) return toast('모양이나 크기 중 하나는 골라 주세요');
+          applyEm({ m }); renderEm(); draw();
+          if (!ms.length) toast('카드 글을 눌러 고치는 중에 낱말을 두 번 눌러 고르고 위쪽 「강조」를 누르세요');
+        });
+        emRow.addEventListener('input', (e) => {
+          if (e.target.type !== 'range') return;
+          const k = +e.target.value / 100; e.target.nextElementSibling.textContent = e.target.value + '%';
+          const ms = st.marks, cur = emSel >= 0 && ms[emSel] ? markStyle(ms[emSel], s.em) : ms.length ? markStyle(ms[0], s.em) : pen();
+          applyEm(k <= 1 && (!cur.m || cur.m === 'none') ? { k, m: 'hl' } : { k }); draw(120);
+          if (k <= 1 && (!cur.m || cur.m === 'none')) renderEm();
+        });
+      }
       const top = h('<div class="ce-row"></div>'), low = h('<div class="ce-row"></div>');
       top.append(sz, foldBtn());
       low.append(al, ...(vp ? [vp] : []), ink, write, copyBtn, ...(saveEx ? [saveEx] : []), swap);
@@ -831,7 +867,7 @@ export function openCardEditor(opts) {
         const style = { ...st.style, photo: undefined };
         delete style.photo; delete style.usePhoto;
         if (st.usePhoto && st.img) { style.usePhoto = true; style.photo = { ...st.ph }; }
-        { const lead = st.text.length - st.text.trimStart().length, len = st.text.trim().length; style.marks = st.marks.map(([s0, e0]) => [Math.max(0, s0 - lead), Math.min(len, e0 - lead)]).filter(([s0, e0]) => e0 > s0); if (!style.marks.length) delete style.marks; }
+        { const lead = st.text.length - st.text.trimStart().length, len = st.text.trim().length; style.marks = st.marks.map(([s0, e0, x]) => [Math.max(0, s0 - lead), Math.min(len, e0 - lead), ...(x ? [x] : [])]).filter(([s0, e0]) => e0 > s0); if (!style.marks.length) delete style.marks; }
         close({ action: b.dataset.do, canvas: c, text: st.text.trim(), source: st.source.trim(), style, bgBlob: st.usePhoto && st.img ? st.bgBlob : null });
       } catch (err) { saving = false; b.disabled = false; toast('저장하지 못했어요: ' + (err.message || err)); }
     });
