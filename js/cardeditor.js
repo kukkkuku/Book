@@ -717,11 +717,17 @@ export function openCardEditor(opts) {
       ink.addEventListener('click', (e) => { const b = e.target.closest('[data-ink]'); if (!b) return; s.inkColor = b.dataset.ink; touch(); paintInk(); draw(); });
       ink.querySelector('#ceInkCustom').addEventListener('input', (e) => { s.inkColor = e.target.value; touch(); ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(150); });
       // 강조 모양: 글을 고치는 중에 골라 둔 글자에 적용된다
-      const emRow = cover ? null : h(`<div class="ce-scroll ce-em" role="group" aria-label="글자 강조 모양"><span class="ce-emlab">강조</span>${EM_MODES.map(([k, n]) => `<button class="ce-chip" type="button" data-em="${k}" aria-pressed="${k === (s.em || 'hl')}">${n}</button>`).join('')}<button class="ce-chip" type="button" data-em="-" ${st.marks.length ? '' : 'disabled'}>모두 풀기</button></div>`);
+      const emRow = cover ? null : h(`<div class="ce-scroll ce-em" role="group" aria-label="글자 강조 모양"><span class="ce-emlab">강조</span>${EM_MODES.map(([k, n]) => `<button class="ce-chip" type="button" data-em="${k}" aria-pressed="${String(s.em || 'hl').split('+').includes(k)}">${n}</button>`).join('')}<button class="ce-chip" type="button" data-em="-" ${st.marks.length ? '' : 'disabled'}>모두 풀기</button></div>`);
       if (emRow) emRow.addEventListener('click', (e) => {
         const b = e.target.closest('[data-em]'); if (!b || b.disabled) return;
         if (b.dataset.em === '-') { st.marks = []; touch(); draw(); return setTab('text'); }
-        s.em = b.dataset.em; touch(); emRow.querySelectorAll('[data-em]').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw();
+        // 형광펜 · 굵게+색 · 밑줄 중 하나와 「크게」를 함께 고를 수 있다. 같은 것을 다시 누르면 꺼진다 (하나는 남긴다)
+        const k = b.dataset.em, ms = String(s.em || 'hl').split('+');
+        let big = ms.includes('big'), base = ms.find((m) => m !== 'big') || '';
+        if (k === 'big') big = !big; else base = base === k ? '' : k;
+        if (!big && !base) return toast('강조 모양을 하나는 골라 주세요');
+        s.em = [base, big ? 'big' : ''].filter(Boolean).join('+'); touch();
+        emRow.querySelectorAll('[data-em]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.em !== '-' && s.em.split('+').includes(x.dataset.em))); draw();
         if (!st.marks.length) toast('카드 글을 눌러 고치는 중에 낱말을 두 번 눌러 고르고 위쪽 「강조」를 누르세요');
       });
       const top = h('<div class="ce-row"></div>'), low = h('<div class="ce-row"></div>');

@@ -61,7 +61,15 @@ const lum = (h) => { const [r, g, b] = hex(h); return (0.299 * r + 0.587 * g + 0
 const rgba = (h, a) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},${a})`; };
 
 // 카드에 올릴 글: 적은 줄바꿈을 그대로 살리고 줄 안의 공백만 정리한다
-export const flowText = (t) => String(t || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); // 줄바꿈은 적은 그대로 카드에 나타난다 (빈 줄만 없앤다)
+// 줄바꿈은 적은 그대로 카드에 나타난다. 빈 줄로 띄운 곳도 한 줄 띄움으로 살린다 (빈 줄이 여럿이면 하나로, 맨 앞·끝 빈 줄은 없앤다)
+export const flowText = (t) => {
+  const out = [];
+  for (const l of String(t || '').split('\n').map((x) => x.replace(/\s+/g, ' ').trim())) {
+    if (l) out.push(l); else if (out.length && out[out.length - 1] !== '') out.push('');
+  }
+  while (out.length && out[out.length - 1] === '') out.pop();
+  return out.join('\n');
+};
 
 // ── 배치(글 놓는 모양)와 글자 강조 ──
 // 배치는 배경·색·글꼴과 따로 고른다. '' 은 예전 그대로의 모양.
@@ -78,12 +86,12 @@ const LAYOUT_SPEC = {
 // 강조 표시([시작, 끝) 글자 번호)는 적은 글(raw) 기준으로 저장한다. 카드에 그릴 때는 공백·빈 줄을 정리한 글(flowText) 기준으로 옮긴다.
 export function flowMarks(text, marks) {
   const raw = String(text || ''), map = new Array(raw.length + 1).fill(0);
-  let out = 0, pos = 0, first = true;
+  let out = 0, pos = 0, first = true, blank = false;
   for (const ln of raw.split('\n')) {
     const t = ln.replace(/\s+/g, ' ').trim();
-    if (!t) { for (let i = 0; i <= ln.length; i++) map[pos + i] = out; pos += ln.length + 1; continue; }
-    if (!first) out += 1;
-    first = false;
+    if (!t) { if (!first) blank = true; for (let i = 0; i <= ln.length; i++) map[pos + i] = out; pos += ln.length + 1; continue; }
+    if (!first) out += blank ? 2 : 1; // 띄운 빈 줄은 줄바꿈 하나를 더 남긴다 (flowText 와 같게)
+    first = false; blank = false;
     let a = 0; while (a < ln.length && /\s/.test(ln[a])) a++;
     let b = ln.length; while (b > a && /\s/.test(ln[b - 1])) b--;
     for (let i = 0; i < a; i++) map[pos + i] = out;
@@ -122,7 +130,9 @@ export const mergeMarks = (marks) => { const a = [...marks].sort((x, y) => x[0] 
 const inkLum = (c) => { const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c || ''); if (m) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); return lum('#' + h); } const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return r ? (0.299 * r[1] + 0.587 * r[2] + 0.114 * r[3]) / 255 : 0; };
 
 // 줄마다 강조한 글자를 따로 그린다 (형광펜 · 굵게+포인트 색 · 밑줄 · 크게)
+// mode: 'hl' · 'bold' · 'ul' 중 하나와 'big'(크게)을 '+'로 함께 쓸 수 있다 (예: 'hl+big')
 function drawEmLines(g, lay, body, marks, x, y, { align, color, weight, family, mode, emColor, hlColor, maxW }) {
+  const ms = String(mode || 'hl').split('+'), big = ms.includes('big'), base = ms.find((m) => m !== 'big') || '';
   let pos = 0;
   lay.lines.forEach((ln, i) => {
     while (pos < body.length && (body[pos] === ' ' || body[pos] === '\n')) pos++;
@@ -135,22 +145,23 @@ function drawEmLines(g, lay, body, marks, x, y, { align, color, weight, family, 
     for (const [s, e] of cuts.sort((a, b) => a[0] - b[0])) { if (s > at) runs.push([ln.slice(at, s), false]); runs.push([ln.slice(s, e), true]); at = e; }
     if (at < ln.length) runs.push([ln.slice(at), false]);
     const bigK = (() => {
-      if (mode !== 'big') return 1;
+      if (!big) return 1;
       g.font = fontOf(lay.size, weight, family);
       let wn = 0, wm = 0; for (const [t, em] of runs) { const w = g.measureText(t).width; if (em) wm += w; else wn += w; }
       return wm ? Math.max(1, Math.min(1.22, (maxW - wn) / wm)) : 1;
     })();
-    const fontFor = (em) => !em ? fontOf(lay.size, weight, family) : mode === 'bold' ? fontOf(lay.size, 900, family) : mode === 'big' ? fontOf(lay.size * bigK, weight, family) : fontOf(lay.size, weight, family);
+    const fontFor = (em) => !em ? fontOf(lay.size, weight, family) : fontOf(lay.size * (big ? bigK : 1), base === 'bold' ? 900 : weight, family);
     const ws = runs.map(([t, em]) => { g.font = fontFor(em); return g.measureText(t).width; });
     const total = ws.reduce((a, b) => a + b, 0);
     let cx = align === 'left' ? x : align === 'center' ? x - total / 2 : x - total;
     g.textAlign = 'left'; g.textBaseline = 'top';
     runs.forEach(([t, em], k) => {
       const w = ws[k];
-      if (em && mode === 'hl') { g.fillStyle = hlColor; g.fillRect(cx - 6, top + lay.size * 0.5, w + 12, lay.size * 0.46); }
-      g.font = fontFor(em); g.fillStyle = em && (mode === 'bold') ? emColor : color;
-      g.fillText(t, cx, top + (em && mode === 'big' ? lay.size * 0.86 * (1 - bigK) : 0));
-      if (em && mode === 'ul') { g.fillStyle = emColor; g.fillRect(cx, top + lay.size * 1.04, w, Math.max(4, lay.size * 0.07)); }
+      const dy = em && big ? lay.size * 0.86 * (1 - bigK) : 0, sz = em && big ? lay.size * bigK : lay.size; // 크게: 글줄 바닥에 맞춰 위로 키운다
+      if (em && base === 'hl') { g.fillStyle = hlColor; g.fillRect(cx - 6, top + dy + sz * 0.5, w + 12, sz * 0.46); }
+      g.font = fontFor(em); g.fillStyle = em && base === 'bold' ? emColor : color;
+      g.fillText(t, cx, top + dy);
+      if (em && base === 'ul') { g.fillStyle = emColor; g.fillRect(cx, top + dy + sz * 1.04, w, Math.max(4, sz * 0.07)); }
       cx += w;
     });
   });
