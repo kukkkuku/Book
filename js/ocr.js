@@ -2,6 +2,7 @@
 import { loadScriptOnce, rotateCanvas, scaleCanvas } from './util.js';
 import { deskew, verticalLines, skewGuess, binarize, horizontalLines, lineSkew, stripEdgeMarks, lightRatio, invertCanvas } from './imgproc.js';
 import { findIsbns } from './isbn.js';
+import { joinOcrLines } from './textproc.js';
 import { isNative, nativeOcr } from './native.js';
 
 const BASE = new URL('../vendor/', import.meta.url).href;
@@ -123,7 +124,7 @@ export function groupLines(lines, imgW, imgH) {
   }
   const maxH = Math.max(1, ...groups.map((g) => g.lines.reduce((s, l) => s + l.h, 0) / g.lines.length));
   for (const g of groups) {
-    g.text = g.lines.map((l) => l.text).join(' ').replace(/\s+/g, ' ').trim();
+    g.text = joinOcrLines(g.lines.map((l) => l.text.replace(/\s+/g, ' ').trim()).filter(Boolean));
     g.h = g.lines.reduce((s, l) => s + l.h, 0) / g.lines.length;
     g.conf = g.lines.reduce((s, l) => s + l.conf, 0) / g.lines.length;
     g.rel = g.h / maxH; // 가장 큰 글자 대비 크기

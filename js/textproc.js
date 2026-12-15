@@ -132,12 +132,45 @@ export function reflowOcr(text) {
   const keep = [];
   for (const raw of String(text || '').split(/\n/)) {
     const l = raw.replace(/\s+/g, ' ').trim();
-    if (l.length < 4) continue;
+    if (l.length < 4 && !(keep.length && /^[가-힣]{1,3}[.,!?…"'”’)]*$/.test(l))) continue; // 짧은 줄은 버리되, 문단 끝의 ‘했다.’ 같은 남은 글은 둔다
     const letters = (l.match(/[가-힣A-Za-z]/g) || []).length;
     if (letters / l.length < 0.55) continue;
     keep.push(l);
   }
-  return keep.join(' ');
+  return joinOcrLines(keep);
+}
+
+// 책은 줄 끝에서 낱말 중간을 끊기도 한다(‘드 / 물었다’, ‘남들 / 이’). 줄을 이을 때 낱말 중간이면 띄어 쓰지 않는다.
+const hasBatchim = (ch) => { const c = ch.charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 && c % 28 !== 0; };
+// 혼자 한 낱말이 되는 한 글자 (이 밖의 한 글자로 줄이 끝나면 다음 줄과 한 낱말로 본다)
+const ONE_WORD = new Set('그 이 저 및 더 잘 꼭 또 왜 수 것 때 등 안 못 한 두 세 네 새 첫 각 온 뭐 좀 참 곧 늘 다 덜 딱 막 쭉 줄 데 바 듯 뿐 채 척 양 체 번 개 명 년 월 일 분 초 살 권 장 쪽 집 길 날 밤 낮 눈 손 발 말 물 불 돈 일 몸 맘 꿈 땅 산 강 숲 책 글 맛 힘 빛 앞 뒤 옆 위 속 밖 곳 너 나 난 날 넌 넷 둘 셋 왜 내 네 제 걔 쟤 얘 꽤 퍽 확 쑥 휙'.split(' '));
+// 앞 낱말 뒤에 바로 붙는 조사·어미 (다음 줄이 이 조각 하나로 시작하면 앞줄 끝 낱말에 붙인다). 받침이 있어야 하는 것 / 없어야 하는 것을 가린다
+const AFTER_B = new Set(['은', '이', '을', '과', '으로', '이다', '이며', '이고', '이나', '이라', '이란', '이면', '이었다', '이었고']);
+const AFTER_NB = new Set(['는', '가', '를', '와', '로', '다', '며', '고', '나', '라', '란', '면', '였다', '였고', '서']);
+const AFTER_ANY = new Set(['에', '에서', '에게', '의', '도', '만', '까지', '부터', '처럼', '보다', '마다', '조차', '께서', '한테', '하고', '하며', '하는', '했다', '한다', '된다', '되었다', '지', '게', '기', '서', '면서', '어서', '아서', '도록', '듯이', '니까', '던', '들', '들이', '들은', '들을', '들의', '었다', '았다', '겠다']);
+const VERBISH = new Set(['하는', '했다', '한다', '된다', '되었다', '하고', '하며', '들']);
+const PARTICLE_END = /(은|는|이|가|을|를|에|의|도|와|과|로|고|며|서|면|다|만|게|지|요|죠)$/;
+function glued(prevLine, nextLine) {
+  const pw = prevLine.split(' ').pop(), nw = nextLine.split(' ')[0];
+  if (!/[가-힣]$/.test(pw) || !/^[가-힣]/.test(nw)) return false;
+  const last = pw.slice(-1);
+  const w = nw.replace(/[.,!?…"'”’)\]]+$/, '');
+  if (pw.length === 1 && !ONE_WORD.has(pw)) return true; // ‘드 / 물었다’
+  if (AFTER_ANY.has(w) || (hasBatchim(last) ? AFTER_B.has(w) : AFTER_NB.has(w))) {
+    // 앞 낱말이 이미 조사로 끝났으면 조사가 또 붙는 일은 드물다: ‘내가 / 가 본 곳’, ‘그가 / 하는 일’은 띄운다 (‘쌓이면 / 서’만 예외)
+    if (PARTICLE_END.test(pw) && w !== '서' && (w.length === 1 || VERBISH.has(w))) return false;
+    return true;
+  }
+  return false;
+}
+export function joinOcrLines(lines) {
+  let s = '';
+  for (const l of lines) {
+    if (!s) { s = l; continue; }
+    if (/[A-Za-z]-$/.test(s) && /^[a-z]/.test(l)) s = s.slice(0, -1) + l; // 영어 낱말을 줄 끝에서 ‘-’로 끊은 것
+    else s += (glued(s, l) ? '' : ' ') + l;
+  }
+  return s;
 }
 
 export const SRC_LABEL = { desc: '공개 책 소개', wiki: '위키백과', user: '내가 넣은 자료', page: '내가 찍은 페이지', toc: '목차' };
