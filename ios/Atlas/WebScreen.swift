@@ -30,6 +30,7 @@ struct WebScreen: UIViewRepresentable {
         #if DEBUG
         web.isInspectable = true
         #endif
+        web.hideKeyboardAccessory()
         web.load(URLRequest(url: URL(string: "app://localhost/index.html")!))
         return web
     }
@@ -80,5 +81,24 @@ struct WebScreen: UIViewRepresentable {
             a.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler(true) })
             top.present(a, animated: true)
         }
+    }
+}
+
+extension WKWebView {
+    /// 글을 칠 때 키보드 위에 뜨는 ∧ ∨ ✓ 막대를 없앤다.
+    /// 웹 화면의 입력 부분(WKContentView)을 inputAccessoryView 가 nil 인 하위 클래스로 바꿔 끼우는 방법이라, 입력 · 키보드 동작은 그대로다.
+    func hideKeyboardAccessory() {
+        guard let content = scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }) else { return }
+        let base: AnyClass = type(of: content)
+        let name = "\(NSStringFromClass(base))_NoAccessory"
+        var made: AnyClass? = NSClassFromString(name)
+        if made == nil {
+            guard let c = objc_allocateClassPair(base, name, 0) else { return }
+            let block: @convention(block) (AnyObject) -> AnyObject? = { _ in nil }
+            class_addMethod(c, NSSelectorFromString("inputAccessoryView"), imp_implementationWithBlock(block), "@@:")
+            objc_registerClassPair(c)
+            made = c
+        }
+        if let c = made { object_setClass(content, c) }
     }
 }
