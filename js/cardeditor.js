@@ -63,6 +63,7 @@ function mkEd(multi) {
     selectionStart: { get: () => sel()[0] }, selectionEnd: { get: () => sel()[1] },
     placeholder: { set(v) { el.setAttribute('data-ph', v); }, get: () => el.getAttribute('data-ph') || '' },
   });
+  el.rangeOf = (a, b) => { const r = document.createRange(), p = pos(a), q = pos(b); r.setStart(p[0], p[1]); r.setEnd(q[0], q[1]); return r; }; // 글자 번호 → 화면의 범위 (강조 보이기용)
   el.setSelectionRange = (a, b) => {
     const s = window.getSelection(); if (!s) return;
     const r = document.createRange(), p = pos(a), q = b === a ? p : pos(b);
@@ -168,13 +169,23 @@ export function openCardEditor(opts) {
       const ta = inline.ta; let a = ta.selectionStart, b = ta.selectionEnd; const v = ta.value;
       if (a === b) { // 글자를 고르지 않았으면 커서가 놓인 강조를 푼다
         const hit = st.marks.find(([s0, e0]) => a >= s0 && a <= e0);
-        if (!hit) return toast('강조할 글자를 길게 눌러 고른 뒤 눌러 주세요');
+        if (!hit) return toast('강조할 낱말을 두 번 눌러 고른 뒤 눌러 주세요');
         a = hit[0]; b = hit[1];
       }
       while (a < b && /\s/.test(v[a])) a++; while (b > a && /\s/.test(v[b - 1])) b--; // 앞뒤 빈칸은 칠하지 않는다
       if (a >= b) return;
-      st.marks = covered(st.marks, a, b) ? subtractRange(mergeMarks(st.marks), a, b) : mergeMarks([...st.marks, [a, b]]);
-      touch(); draw(0);
+      const on = !covered(st.marks, a, b);
+      st.marks = on ? mergeMarks([...st.marks, [a, b]]) : subtractRange(mergeMarks(st.marks), a, b);
+      touch(); draw(0); paintMarks();
+      ta.setSelectionRange(b, b); // 고른 표시를 풀어야 칠한 색이 바로 보인다
+      toast(on ? '강조했어요' : '강조를 풀었어요');
+    }
+    // 글을 고치는 동안에도 강조한 글자에 색을 깔아 보여 준다 (카드 글은 고치는 동안 숨겨지므로)
+    function paintMarks() {
+      if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined') return;
+      if (!inline || !st.marks.length) { CSS.highlights.delete('ce-em'); return; }
+      const n = inline.ta.value.length;
+      try { CSS.highlights.set('ce-em', new Highlight(...mergeMarks(st.marks).filter(([s, e]) => e > s && s < n).map(([s, e]) => inline.ta.rangeOf(s, Math.min(e, n))))); } catch (e) { /* 무시 */ }
     }
     if (emBtn) {
       emBtn.addEventListener('pointerdown', (e) => e.preventDefault()); // 글 입력칸에서 포커스(와 고른 글자)를 빼앗지 않는다
@@ -362,7 +373,7 @@ export function openCardEditor(opts) {
       box.append(ta, sep, src); stage.append(box);
       enablePan(box);
       inline = { box, ta, sep, src, wasEdited: () => edited };
-      const sync = () => { edited = true; if (st.marks.length) st.marks = shiftMarks(st.marks, prevVal, ta.value); prevVal = ta.value; st.text = ta.value; st.source = src.value; touch(); st.exSaved = ''; placeInline(); draw(0); };
+      const sync = () => { edited = true; if (st.marks.length) st.marks = shiftMarks(st.marks, prevVal, ta.value); prevVal = ta.value; st.text = ta.value; st.source = src.value; touch(); st.exSaved = ''; placeInline(); draw(0); paintMarks(); };
       ta.addEventListener('input', sync); src.addEventListener('input', sync);
       tapCaret(ta); tapCaret(src);
       const follow = () => requestAnimationFrame(reveal);
@@ -376,13 +387,14 @@ export function openCardEditor(opts) {
       const first = onSrc ? src : ta;
       first.focus({ preventScroll: true }); const pos = caretAt(first, at); first.setSelectionRange(pos, pos);
       root.classList.add('inl'); if (emBtn) emBtn.hidden = false;
+      paintMarks();
       if (inlineRO) inlineRO.observe(prev);
       draw(0); requestAnimationFrame(() => { placeInline(); autoZoom(); });
     }
     function endInline() {
       if (!inline) return;
       const { box, ta, src, wasEdited } = inline; if (wasEdited()) { st.text = ta.value; st.source = src.value.trim(); }
-      document.removeEventListener('selectionchange', inline.follow); inline = null; stage.style.transform = ''; inlineEndedAt = Date.now(); box.remove(); root.classList.remove('inl'); if (emBtn) emBtn.hidden = true; if (inlineRO) inlineRO.disconnect();
+      document.removeEventListener('selectionchange', inline.follow); inline = null; paintMarks(); stage.style.transform = ''; inlineEndedAt = Date.now(); box.remove(); root.classList.remove('inl'); if (emBtn) emBtn.hidden = true; if (inlineRO) inlineRO.disconnect();
       autoUnzoom(); touch(); if (st.tab === 'text') setTab('text');
       draw(0);
     }
@@ -710,7 +722,7 @@ export function openCardEditor(opts) {
         const b = e.target.closest('[data-em]'); if (!b || b.disabled) return;
         if (b.dataset.em === '-') { st.marks = []; touch(); draw(); return setTab('text'); }
         s.em = b.dataset.em; touch(); emRow.querySelectorAll('[data-em]').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw();
-        if (!st.marks.length) toast('「글 고치기」에서 글자를 길게 눌러 고른 뒤 위쪽 「강조」를 누르세요');
+        if (!st.marks.length) toast('카드 글을 눌러 고치는 중에 낱말을 두 번 눌러 고르고 위쪽 「강조」를 누르세요');
       });
       const top = h('<div class="ce-row"></div>'), low = h('<div class="ce-row"></div>');
       top.append(sz, foldBtn());
@@ -786,7 +798,7 @@ export function openCardEditor(opts) {
     function close(result) {
       if (closed) return;
       if (vv) { vv.removeEventListener('resize', fitKeyboard); vv.removeEventListener('scroll', fitKeyboard); }
-      closed = true; clearTimeout(timer); window.removeEventListener('resize', placeInline);
+      closed = true; clearTimeout(timer); if (window.CSS && CSS.highlights) CSS.highlights.delete('ce-em'); window.removeEventListener('resize', placeInline);
       urls.forEach((u) => URL.revokeObjectURL(u));
       root.remove(); document.body.classList.remove('ce-open'); if (appEl) appEl.inert = wasInert; if (!document.getElementById('editor')) document.body.classList.remove('editing');
       try { window.scrollTo(0, scrollY0); } catch (e) { /* 무시 */ }

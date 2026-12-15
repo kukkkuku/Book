@@ -445,7 +445,7 @@ export async function renderCardNews(book, text, opts = {}) {
   const panelCol = inkLight ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.45)';
   const lineCol = inkLight ? 'rgba(255,255,255,.72)' : 'rgba(38,35,29,.66)';
   const emAcc = inkLight ? '#f2d58f' : (lum(acc) < 0.6 ? acc : '#b4552b');
-  const hlColor = inkLight ? 'rgba(255,225,140,.4)' : 'rgba(255,205,90,.62)';
+  const hlColor = inkLight ? 'rgba(245,180,50,.72)' : 'rgba(255,205,90,.62)';
   const footY0 = H - M - 110;
   const spec = { top: null, bottom: null, padL: L.padL || 0, padR: 0, src: 'below' };
   if (!o.cover && L.deco) {

@@ -488,6 +488,7 @@ body.editing #sheet { z-index: 71; }
 #cardEditor .ce-prev.photo { cursor: grab; }
 #cardEditor .ce-inline { position: absolute; z-index: 3; display: flex; flex-direction: column; }
 #cardEditor .ce-inline .ce-ed { display: block; width: 100%; border: 0; background: transparent; padding: 0; margin: 0; overflow: hidden; outline: none; border-radius: 0; font-family: inherit; box-shadow: none; white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; min-height: 1.2em; -webkit-user-select: text; user-select: text; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+::highlight(ce-em) { background-color: rgba(245, 180, 50, .6); }
 #cardEditor .ce-inline .ce-ed.one { white-space: pre; overflow-x: hidden; text-overflow: clip; }
 #cardEditor .ce-inline .ce-ed.is-empty::before { content: attr(data-ph); opacity: .45; pointer-events: none; }
 #cardEditor .ce-inline textarea, #cardEditor .ce-inline input { display: block; width: 100%; border: 0; background: transparent; padding: 0; margin: 0; resize: none; overflow: hidden; outline: none; border-radius: 0; font-family: inherit; box-shadow: none; -webkit-appearance: none; appearance: none; }
