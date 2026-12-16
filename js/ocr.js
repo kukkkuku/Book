@@ -147,6 +147,20 @@ export async function readCover(canvas, onStep = () => {}) {
     variants.push({ label, lines: r.lines.length });
     return r;
   };
+  // 아이폰 앱: 애플 글자 인식으로 먼저 읽는다. 무늬 있는 종이·밝은 글자 표지도 훨씬 잘 읽는다.
+  // 아무 제목도 못 찾았을 때만 아래(웹용 엔진) 방법으로 넘어간다
+  if (isNative) {
+    onStep('read');
+    try {
+      const sc = scaleCanvas(canvas, 2200);
+      const nl = (await nativeOcr(sc)).map((l) => ({ text: l.text, conf: l.conf, x0: l.x0, x1: l.x1, y0: l.y, y1: l.yb, h: l.h, w: l.x1 - l.x0, variant: '아이폰' }));
+      const ng = groupLines(nl, sc.width, sc.height);
+      if (ng.some((g) => (g.text.match(/[가-힣A-Za-z]/g) || []).length >= 2)) {
+        const lines = nl.filter((l) => isTextish(tidyText(l.text))).map((l) => ({ ...l, text: tidyText(l.text) }));
+        return { groups: ng, lines, text: lines.map((l) => l.text).join('\n'), variants: [{ label: '아이폰', lines: nl.length }], rawText: nl.map((l) => l.text).join('\n') };
+      }
+    } catch (e) { console.warn('아이폰 글자 인식 실패', e); }
+  }
   onStep('read');
   const main = await run(sk.angle ? `기울기 ${sk.angle.toFixed(1)}° 보정` : '가로쓰기', sk.canvas, { psm: PSM.SPARSE });
   let groups = groupLines(all, sk.canvas.width, sk.canvas.height);
