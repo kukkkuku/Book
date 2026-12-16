@@ -727,7 +727,7 @@ export function openCardEditor(opts) {
       ink.querySelector('#ceInkCustom').addEventListener('input', (e) => { s.inkColor = e.target.value; touch(); ink.querySelectorAll('[data-ink]').forEach((x) => x.setAttribute('aria-pressed', 'false')); draw(150); });
       // 강조 모양: 강조마다 따로 고른다. 위 줄에서 고칠 강조(모두 / 하나)를 고르고, 모양과 크기를 바꾼다
       const emRow = cover ? null : h('<div class="ce-embox"></div>');
-      const EM_BASE = [['hl', '형광펜'], ['bold', '굵게+색'], ['ul', '밑줄']];
+      const EM_BASE = [['hl', '형광펜'], ['bold', '굵게+색'], ['ul', '밑줄'], ['wavy', '물결 밑줄'], ['box', '글상자']];
       const renderEm = () => {
         st.marks = mergeMarks(st.marks);
         const ms = st.marks; if (emSel >= ms.length) emSel = -1;

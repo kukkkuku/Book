@@ -678,3 +678,7 @@ body.ce-open { background: var(--bg); position: fixed; inset: 0; width: 100%; ov
 .ig-cap { width: 100%; box-sizing: border-box; min-height: 260px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; resize: vertical; }
 .ig-norow { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; font-weight: 700; }
 .ig-norow .ig-no { width: 110px; flex: none; margin: 0; }
+.ig-bgs { align-items: center; }
+.ig-bg { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(0,0,0,.12); padding: 0; flex: none; }
+.ig-bg.on { outline: 3px solid var(--accent, #2b4a5c); outline-offset: 2px; }
+#igCoverStyle + .ig-bgs, .ig-bgs + textarea { margin-top: 8px; }

@@ -174,7 +174,7 @@ function richLayout(g, body, marks, { size, lh, weight, family, maxW, em }) {
   }
   return { lines, h: lines.reduce((s0, l) => s0 + l.h, 0) };
 }
-function drawRich(g, rich, x, y, { align, color, emColor, hlColor }) {
+function drawRich(g, rich, x, y, { align, color, emColor, hlColor, boxBg = '#ffffff', boxInk = '#151515' }) {
   let top = y;
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   for (const ln of rich.lines) {
@@ -186,8 +186,18 @@ function drawRich(g, rich, x, y, { align, color, emColor, hlColor }) {
         const pre = i > 0 && ln.runs[i - 1].st === st ? 0 : 6, post = ln.runs[i + 1] && ln.runs[i + 1].st === st ? 0 : 6;
         g.fillStyle = hlColor; g.fillRect(cx - pre, bl - sz * 0.4, r.w + pre + post, sz * 0.46);
       }
-      if (r.t.trim()) { g.font = r.font; g.fillStyle = st && st.m === 'bold' ? emColor : color; g.fillText(r.t, cx, bl); }
+      if (st && st.m === 'box') { // 글상자: 글자 뒤에 네모 판을 깐다
+        const pre = i > 0 && ln.runs[i - 1].st === st ? 0 : sz * 0.3, post = ln.runs[i + 1] && ln.runs[i + 1].st === st ? 0 : sz * 0.3;
+        g.fillStyle = boxBg; g.fillRect(cx - pre, bl - sz * 0.98, r.w + pre + post, sz * 1.3);
+      }
+      if (r.t.trim()) { g.font = r.font; g.fillStyle = st && st.m === 'bold' ? emColor : st && st.m === 'box' ? boxInk : color; g.fillText(r.t, cx, bl); }
       if (st && st.m === 'ul') { g.fillStyle = emColor; g.fillRect(cx, bl + sz * 0.12, r.w, Math.max(4, sz * 0.07)); }
+      if (st && st.m === 'wavy') { // 물결 밑줄
+        const amp = Math.max(2.5, sz * 0.045), wl = Math.max(14, sz * 0.32), yb = bl + sz * 0.16;
+        g.strokeStyle = emColor; g.lineWidth = Math.max(3, sz * 0.05); g.lineCap = 'round'; g.beginPath();
+        for (let px = 0; px <= r.w; px += 2) { const yy = yb + Math.sin(((cx + px) / wl) * Math.PI * 2) * amp; if (px === 0) g.moveTo(cx + px, yy); else g.lineTo(cx + px, yy); }
+        g.stroke();
+      }
       cx += r.w;
     });
     top += ln.h;
@@ -621,7 +631,7 @@ export async function renderCardNews(book, text, opts = {}) {
     }
     if (stack) { stack.forEach((it, i) => { drawLines(g, it.lay, ax, yy, { align, color: ink, weight: fs.w, family }); yy += it.lay.h + (i < stack.length - 1 ? 34 : 0); }); }
     else {
-      if (rich) { drawRich(g, rich, ax, yy, { align, color: ink, emColor: emAcc, hlColor }); yy += rich.h; }
+      if (rich) { drawRich(g, rich, ax, yy, { align, color: ink, emColor: emAcc, hlColor, boxBg: inkLight ? '#ffffff' : '#1d1d1f', boxInk: inkLight ? '#151515' : '#ffffff' }); yy += rich.h; }
       else { drawLines(g, lay, ax, yy, { align, color: ink, weight: fs.w, family }); yy += lay.h; }
     }
     if (srcLay && !tagH) {

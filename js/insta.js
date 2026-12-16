@@ -1,6 +1,6 @@
 // 인스타그램으로 보내기: 카드뉴스(여러 장)를 스토리·피드 이미지 묶음이나 릴스 영상으로 만들어 공유 시트로 넘긴다.
 // 인스타그램 계정에 직접 올리는 일(로그인·게시 API)은 서버와 Meta 앱 승인이 필요해서, 아이폰의 공유 시트(Instagram 선택)를 쓴다.
-import { newCanvas, fontOf, FONT_UI } from './draw.js';
+import { newCanvas, fontOf, FONT_UI, fitText, drawLines } from './draw.js';
 import { canvasToBlob } from './util.js';
 import { ensureFonts } from './render.js';
 import { renderCardNews } from './cardnews.js';
@@ -41,8 +41,9 @@ function blurBackground(g, bmp, w, h) {
 
 // item(책에 담긴 이미지) 한 장을 인스타그램 크기 한 장으로 만든다. 스토리·릴스는 위아래 인터페이스가 가리지 않도록 안전한 영역 안에 놓는다.
 // fill: 사진을 여백 없이 꽉 채운다(가장자리가 잘린다)
-export async function renderSlide(item, { w, h, handle = '', book = {}, fill = false }) {
+export async function renderSlide(item, { w, h, handle = '', book = {}, fill = false, cover = null }) {
   await ensureFonts();
+  if (item.kind === 'cover' && cover && cover.style) return renderCoverSlide(item, { w, h, handle, book, ...cover });
   const same = item.w && item.h && Math.abs(item.w / item.h - w / h) < 0.02;
   const bmp = (!same && await redrawCard(book, item, w, h)) || await createImageBitmap(item.blob);
   const c = newCanvas(w, h), g = c.getContext('2d');
@@ -139,4 +140,75 @@ export async function shareFiles(files, { title = '', text = '' } = {}) {
     await new Promise((r) => setTimeout(r, 350));
   }
   return 'downloaded';
+}
+
+// ── 책 표지 꾸미기: 색 배경 위에 책을 놓은 모양 ──
+// style 'mock': 단색 배경 + 그림자 진 책 / 'title': 위에 《제목》, 가운데 책, 아래 한 줄 문장
+// bg: '' 이면 표지 색을 연하게 깐다. 아니면 '#rrggbb'
+export const COVER_STYLES = [['', '그대로'], ['mock', '색 배경'], ['title', '제목 + 문장']];
+export const COVER_BGS = ['#a3161c', '#1f2a44', '#c3bfdf', '#e9e2d3', '#2b2b2b', '#cfd8c6', '#f2c9b8'];
+const rgbOf = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const n = m ? parseInt(m[1], 16) : 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const css = (c) => `rgb(${c.join(',')})`;
+const lumOf = (c) => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+// 표지의 대표 색: 아주 작게 줄여 채도가 있는 칸 위주로 평균을 낸다
+function coverColor(bmp) {
+  const s = newCanvas(24, 24), g = s.getContext('2d'); g.drawImage(bmp, 0, 0, 24, 24);
+  const d = g.getImageData(0, 0, 24, 24).data; let r = 0, gg = 0, b = 0, n = 0, r2 = 0, g2 = 0, b2 = 0, n2 = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+    r2 += d[i]; g2 += d[i + 1]; b2 += d[i + 2]; n2++;
+    if (mx - mn > 28 && mx > 40) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; }
+  }
+  return n > 20 ? [r / n, gg / n, b / n].map(Math.round) : [r2 / n2, g2 / n2, b2 / n2].map(Math.round);
+}
+async function renderCoverSlide(item, { w, h, handle, book, style, bg, line }) {
+  const bmp = await createImageBitmap(item.blob);
+  const c = newCanvas(w, h), g = c.getContext('2d');
+  const tone = coverColor(bmp);
+  const back = bg ? rgbOf(bg) : mixRgb(tone, [255, 255, 255], 0.62);
+  const light = lumOf(back) > 0.6;
+  const ink = light ? css(mixRgb(bg ? back : tone, [20, 20, 30], bg ? 0.78 : 0.45)) : 'rgba(255,255,255,.94)';
+  g.fillStyle = css(back); g.fillRect(0, 0, w, h);
+  // 종이 질감처럼 아주 옅은 빛 (가운데가 조금 밝다)
+  const rad = g.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h * 0.45, Math.max(w, h) * 0.75);
+  rad.addColorStop(0, 'rgba(255,255,255,.10)'); rad.addColorStop(1, 'rgba(0,0,0,.10)'); g.fillStyle = rad; g.fillRect(0, 0, w, h);
+  const tall = h / w > 1.6, safeTop = tall ? 230 : 70, safeBot = tall ? 330 : 80;
+  let top = safeTop, bottom = h - safeBot;
+  const titled = style === 'title';
+  if (titled) {
+    const title = `《${book.title || ''}》`;
+    const lay = fitText(g, title, { maxW: w * 0.8, maxH: h * 0.16, size: Math.round(w * 0.066), min: 34, weight: 800, lh: 1.32, maxLines: 3 });
+    const ty = top + (tall ? 40 : 20);
+    drawLines(g, lay, w / 2, ty, { align: 'center', color: ink, weight: 800 });
+    top = ty + lay.h + Math.round(h * 0.045);
+    const ln = String(line || '').trim();
+    if (ln) {
+      const ll = fitText(g, ln, { maxW: w * 0.78, maxH: h * 0.13, size: Math.round(w * 0.04), min: 26, weight: 500, lh: 1.5, maxLines: 3, keepLines: true });
+      const ly = bottom - ll.h - (tall ? 10 : 20);
+      drawLines(g, ll, w / 2, ly, { align: 'center', color: ink, weight: 500 });
+      bottom = ly - Math.round(h * 0.045);
+    } else bottom -= Math.round(h * 0.03);
+  }
+  // 책: 남은 자리 안에서 가장 크게 (너무 크지 않게 폭 58% 까지)
+  const room = { w: w * (titled ? 0.5 : 0.58), h: (bottom - top) * (titled ? 1 : 0.84) };
+  const k = Math.min(room.w / bmp.width, room.h / bmp.height);
+  const bw = Math.round(bmp.width * k), bh = Math.round(bmp.height * k);
+  const bx = Math.round((w - bw) / 2), by = Math.round(top + (bottom - top - bh) / 2);
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,.42)'; g.shadowBlur = Math.round(w * 0.045); g.shadowOffsetX = Math.round(w * 0.012); g.shadowOffsetY = Math.round(w * 0.022);
+  g.fillStyle = '#000'; g.fillRect(bx, by, bw, bh);
+  g.restore();
+  g.imageSmoothingQuality = 'high'; g.drawImage(bmp, bx, by, bw, bh);
+  // 책등 쪽 접힌 자국과 가장자리 빛: 평면 사진이 아니라 책처럼 보이게
+  const sp = g.createLinearGradient(bx, 0, bx + bw * 0.06, 0);
+  sp.addColorStop(0, 'rgba(0,0,0,.22)'); sp.addColorStop(0.35, 'rgba(255,255,255,.14)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = sp; g.fillRect(bx, by, bw * 0.06, bh);
+  g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1.5; g.strokeRect(bx + 0.75, by + 0.75, bw - 1.5, bh - 1.5);
+  if (bmp.close) bmp.close();
+  if (handle) {
+    g.font = fontOf(tall ? 36 : 28, 700, FONT_UI); g.textBaseline = 'alphabetic'; g.fillStyle = light ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.75)';
+    if (tall) { g.textAlign = 'center'; g.fillText('@' + handle, w / 2, h - 190); } else { g.textAlign = 'right'; g.fillText('@' + handle, w - 36, h - 34); }
+  }
+  return c;
 }

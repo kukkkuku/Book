@@ -15,7 +15,7 @@ import { THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { buildCaption, captionSource, aiCaption } from './caption.js';
-import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles } from './insta.js';
+import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles, COVER_STYLES, COVER_BGS } from './insta.js';
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
 import { enableBookDrag } from './dragdrop.js';
@@ -1364,6 +1364,21 @@ async function instaSheet(bookId, { only = null } = {}) {
   const idIn = el('input', { type: 'text', class: 'card-source', value: handle, placeholder: '인스타그램 아이디 (예: reading_atlas)', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': '인스타그램 아이디' });
   const mark = el('input', { type: 'checkbox', id: 'igMark', checked: true });
   const fill = el('input', { type: 'checkbox', id: 'igFill' });
+  // 표지 꾸미기: 색 배경 위에 책을 놓은 모양 (표지 이미지에만)
+  let cv = { style: '', bg: '', line: '' };
+  try { cv = { ...cv, ...((await DB.getMeta('igCover', {})) || {}) }; } catch (e) { /* 기본값 */ }
+  const hasCover = all.some((x) => x.kind === 'cover');
+  const cvRow = el('div', { class: 'card-chips', id: 'igCoverStyle' }), bgRow = el('div', { class: 'card-chips ig-bgs' });
+  const lineIn = el('textarea', { class: 'card-source', rows: '2', placeholder: '표지 아래에 넣을 한 줄 (예: 상대의 긴장을 낮추는 말은 관계의 온도를 바꾼다.)', 'aria-label': '표지 아래 문장' });
+  lineIn.value = cv.line || '';
+  lineIn.addEventListener('input', () => { cv.line = lineIn.value; });
+  const drawCv = () => {
+    cvRow.replaceChildren(...COVER_STYLES.map(([k, n]) => el('button', { class: 'chip' + (k === cv.style ? ' on' : ''), onclick: () => { cv.style = k; drawCv(); } }, n)));
+    bgRow.replaceChildren(el('button', { class: 'chip' + (!cv.bg ? ' on' : ''), onclick: () => { cv.bg = ''; drawCv(); } }, '표지 색'),
+      ...COVER_BGS.map((c) => el('button', { class: 'ig-bg' + (c === cv.bg ? ' on' : ''), style: `background:${c}`, 'aria-label': `배경 ${c}`, onclick: () => { cv.bg = c; drawCv(); } })));
+    bgRow.hidden = !cv.style; lineIn.hidden = cv.style !== 'title';
+  };
+  drawCv();
   const status = el('p', { class: 'hint', style: 'margin:10px 0 0', 'aria-live': 'polite' });
   let stop = false, building = false;
   const make = async () => {
@@ -1372,7 +1387,7 @@ async function instaSheet(bookId, { only = null } = {}) {
     if (!chosen.length) return toast('보낼 이미지를 골라 주세요');
     building = true; stop = false;
     const h = cleanHandle(idIn.value);
-    try { await DB.setMeta('igHandle', h); await DB.setMeta('igFormat', fmt); } catch (e) { /* 무시 */ }
+    try { await DB.setMeta('igHandle', h); await DB.setMeta('igFormat', fmt); await DB.setMeta('igCover', cv); } catch (e) { /* 무시 */ }
     const f = IG_FORMATS.find((x) => x.id === fmt);
     makeBtn.disabled = true; makeBtn.textContent = '만드는 중…';
     const files = []; let canvases = [];
@@ -1383,7 +1398,7 @@ async function instaSheet(bookId, { only = null } = {}) {
     try {
       for (let i = 0; i < chosen.length; i++) {
         status.textContent = `이미지 ${i + 1} / ${chosen.length} 만드는 중…`;
-        const c = await renderSlide(chosen[i], { w: f.w, h: f.h, handle: mark.checked ? h : '', book, fill: fill.checked });
+        const c = await renderSlide(chosen[i], { w: f.w, h: f.h, handle: mark.checked ? h : '', book, fill: fill.checked, cover: cv });
         if (fmt === 'reel') canvases.push(c);
         else files.push(await slideFile(c, `${safeFileName(book.title || 'book')}-${f.name}-${String(i + 1).padStart(2, '0')}.jpg`));
       }
@@ -1414,6 +1429,7 @@ async function instaSheet(bookId, { only = null } = {}) {
       el('button', { class: 'btn sub', text: '선택 해제', onclick: () => { sel.clear(); drawGrid(); } })),
     el('h3', { class: 'menu-h', text: '비율 (모두 한 번에 바뀌어요)' }), fmtRow,
     el('label', { class: 'ig-check', for: 'igFill' }, fill, ' 사진을 여백 없이 꽉 채우기 (가장자리가 잘려요)'),
+    ...(hasCover ? [el('h3', { class: 'menu-h', text: '책 표지 꾸미기' }), cvRow, bgRow, lineIn] : []),
     el('h3', { class: 'menu-h', text: '내 인스타그램 아이디 (선택)' }), idIn,
     el('label', { class: 'ig-check', for: 'igMark' }, mark, ' 이미지 아래쪽에 @아이디 넣기'),
     el('div', { class: 'row', style: 'margin-top:14px' }, makeBtn), status,
