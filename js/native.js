@@ -28,6 +28,12 @@ export async function nativeOcr(canvas) {
   return lines.map((l) => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter((l) => l.text).sort((a, b) => (a.y + a.yb) - (b.y + b.yb));
 }
 
+// 책 뒷면 바코드를 카메라로 비추기만 하면 읽는다(아이폰 앱). 돌려주는 값: ISBN 13자리 · 'photo'(사진으로 찍기) · 'denied'(카메라 권한 없음) · null(닫음)
+export async function scanBarcodeLive() {
+  if (!isNative) return 'photo';
+  try { return await call('scan'); } catch (e) { return 'photo'; }
+}
+
 // 앨범에서 사진 고르기: 아이폰 앱은 앨범을 바로 열고, 웹은 파일 선택(input)을 누른 것과 같다
 export async function openAlbum(input, use, many = false) {
   if (!isNative) return input.click();

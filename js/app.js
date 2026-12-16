@@ -19,7 +19,7 @@ import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles,
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
 import { enableBookDrag } from './dragdrop.js';
-import { isNative, nativeBuiltAt, moveLegacy, uprightPhoto, openAlbum } from './native.js';
+import { isNative, nativeBuiltAt, moveLegacy, uprightPhoto, openAlbum, scanBarcodeLive } from './native.js';
 import { makeBackup, restoreBackup } from './backup.js';
 
 // 새로 받은 사진: 크기를 줄이고, 옆으로 누웠으면 세운다
@@ -516,6 +516,28 @@ function openCandidates(dec, sCtx, errors) {
 }
 
 // 같은 화면에서 ISBN/제목 직접 검색
+// 바코드를 바로 읽었을 때: 사진 없이 ISBN 으로 곧장 책을 찾는다
+async function searchByIsbn(isbn) {
+  if (S.busy) return;
+  setBusy(true);
+  const ctx = { mode: 'barcode' };
+  try {
+    setHeader({ title: `ISBN ${prettyIsbn(isbn)}`, tag: '바코드 인식' });
+    showBusy({ title: '도서 검색 중…', sub: `ISBN ${prettyIsbn(isbn)}` });
+    const r = await lookupByIsbn(isbn, { keys: S.keys });
+    if (r.book) {
+      await createBookFrom({ ...r.book, enriched: true }, { ...ctx, idSource: 'ISBN', evidence: ['ISBN 일치'] });
+      setBusy(false); return;
+    }
+    setBusy(false);
+    showStatus({ kind: 'err', title: 'ISBN으로 책을 찾지 못했어요', sub: (errSummary(r.errors) || '제목으로 직접 검색해 보세요') });
+    openManual({ ctx, isbn, note: errSummary(r.errors) });
+  } catch (e) {
+    setBusy(false);
+    showStatus({ kind: 'err', title: '검색하지 못했어요', sub: String(e.message || e) });
+    openManual({ ctx, isbn });
+  }
+}
 function openManual({ ctx = {}, query = '', isbn = '', note = '' } = {}) {
   const input = el('input', { type: 'search', value: isbn || query, placeholder: 'ISBN(13자리·10자리) 또는 책 제목', enterkeyhint: 'search', 'aria-label': 'ISBN 또는 제목' });
   const list = el('div', { class: 'list' });
@@ -1853,7 +1875,15 @@ function bindInputs() {
   pick('#inCoverAlbum', (f) => reshootCover(f[0]));
   pick('#inText', (f) => ocrTextPhoto(f[0]));
   $('#actCover').onclick = () => { setMode('cover'); $('#inCover').click(); };
-  $('#actBarcode').onclick = () => { setMode('barcode'); $('#inBarcode').click(); };
+  if (isNative) { $('#actBarcode span').textContent = '바코드 스캔'; MODES.barcode.empty = '뒷면 바코드에 카메라를 대면 바로 찾아요'; }
+  $('#actBarcode').onclick = async () => {
+    setMode('barcode');
+    if (!isNative) return $('#inBarcode').click();
+    const code = await scanBarcodeLive();
+    if (code === 'photo') return $('#inBarcode').click();
+    if (code === 'denied') return showStatus({ kind: 'err', title: '카메라를 쓸 수 없어요', sub: '아이폰 설정 → 독서 아틀라스 → 카메라를 켜 주세요', actions: [{ label: '사진으로 찍기', main: true, fn: () => $('#inBarcode').click() }] });
+    if (code) searchByIsbn(code);
+  };
   $('#actPick').onclick = () => { setMode('pick'); openAlbum($('#inPick1'), (f) => runRecognition(f, 'pick')); };
   $('#manualBtn').onclick = () => openManual({});
   $('#actShoot').onclick = () => $('#inShoot').click();

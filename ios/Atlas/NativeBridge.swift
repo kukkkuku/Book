@@ -45,6 +45,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "album":
             guard album == nil, let top = Self.topViewController() else { return replyHandler([String](), nil) }
             album = AlbumPicker(many: body["many"] as? Bool ?? false, from: top) { [weak self] photos in self?.album = nil; replyHandler(photos, nil) }
+        case "scan":
+            guard let top = Self.topViewController() else { return replyHandler(nil, nil) }
+            BarcodeScanner.present(from: top) { code in replyHandler(code, nil) }
         case "share":
             share(body["ids"] as? [Int] ?? [], text: body["text"] as? String ?? "", from: message.webView, replyHandler)
         default:
