@@ -408,25 +408,41 @@ export function isolateHighlighted(canvas, bg) {
     if (xs.length >= minCount) { lo[y] = xs[Math.floor(xs.length * 0.004)]; hi[y] = xs[Math.floor(xs.length * 0.996)]; rows++; }
   }
   if (rows < h * 0.02) return whitenHighlights(canvas, bg); // 형광이 거의 없으면 지우기만
-  // 줄 사이 얇은 틈에서 범위가 끊기지 않도록 위아래 이웃 행으로 메운다
-  const gap = Math.max(2, Math.round(h * 0.01));
-  for (let y = 0; y < h; y++) if (lo[y] < 0) {
-    let a = -1, b = -1;
-    for (let k = 1; k <= gap; k++) { if (a < 0 && y - k >= 0 && lo[y - k] >= 0) a = y - k; if (b < 0 && y + k < h && lo[y + k] >= 0) b = y + k; }
-    if (a >= 0 && b >= 0) { lo[y] = Math.min(lo[a], lo[b]); hi[y] = Math.max(hi[a], hi[b]); }
+  // 형광 띠는 글줄 한가운데가 아니라 위나 아래로 치우쳐 칠해지는 일이 많다.
+  // 그래서 띠가 지나간 픽셀 행만 남기면 글자 반쪽이 잘려 엉뚱하게 읽힌다 → 글줄을 먼저 찾고, 띠가 닿은 글줄은 위아래 통째로 남긴다.
+  const bm = (bg[0] + bg[1] + bg[2]) / 3, inkT = Math.min(150, bm * 0.62);
+  const ink = new Int32Array(h);
+  for (let y = 0; y < h; y++) { let n = 0; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if ((d[i] + d[i + 1] + d[i + 2]) / 3 < inkT) n++; } ink[y] = n; }
+  const inkMin = Math.max(2, Math.round(w * 0.004));
+  const lines = []; // 글줄: 글자 픽셀이 있는 행이 이어진 곳
+  for (let y = 0, st = -1, miss = 0; y <= h; y++) {
+    const on = y < h && ink[y] >= inkMin;
+    if (on) { if (st < 0) st = y; miss = 0; } else if (st >= 0 && (++miss > 1 || y === h)) { const e = y - miss + 1; if (e - st >= 4) lines.push({ y0: st, y1: e, lo: 1e9, hi: -1 }); st = -1; miss = 0; }
   }
-  // 손으로 칠한 형광은 끝이 둥글어 위아래 몇 줄만 보면 범위가 좁아 보이므로, 이웃 행의 가장 넓은 범위를 쓴다
-  const kk = Math.max(2, Math.round(h * 0.014));
-  const lo2 = new Int32Array(h).fill(-1), hi2 = new Int32Array(h).fill(-1);
-  for (let y = 0; y < h; y++) if (lo[y] >= 0) {
-    let a = lo[y], b = hi[y];
-    for (let k = -kk; k <= kk; k++) { const yy = y + k; if (yy >= 0 && yy < h && lo[yy] >= 0) { if (lo[yy] < a) a = lo[yy]; if (hi[yy] > b) b = hi[yy]; } }
-    lo2[y] = a; hi2[y] = b;
+  // 형광 띠: 형광 픽셀이 있는 행이 이어진 곳 (가로 범위는 행마다의 범위를 합친다)
+  const bands = [];
+  for (let y = 0, cur = null; y <= h; y++) {
+    if (y < h && lo[y] >= 0) { if (!cur) cur = { y0: y, y1: y + 1, lo: lo[y], hi: hi[y] }; else { cur.y1 = y + 1; cur.lo = Math.min(cur.lo, lo[y]); cur.hi = Math.max(cur.hi, hi[y]); } }
+    else if (cur) { if (cur.y1 - cur.y0 >= 2) bands.push(cur); cur = null; }
   }
-  const m = Math.max(4, Math.round(w * 0.012));
+  // 띠마다 겹치는 글줄(겹친 높이가 글줄의 30% 이상)에 붙인다. 없으면 가장 가까운 글줄 하나에 붙인다
+  for (const b of bands) {
+    let hit = false;
+    for (const L of lines) { const ov = Math.min(b.y1, L.y1) - Math.max(b.y0, L.y0); if (ov >= (L.y1 - L.y0) * 0.3 || ov >= (b.y1 - b.y0) * 0.6) { L.lo = Math.min(L.lo, b.lo); L.hi = Math.max(L.hi, b.hi); hit = true; } }
+    if (!hit && lines.length) {
+      const bc = (b.y0 + b.y1) / 2; let best = null, bd = 1e9;
+      for (const L of lines) { const dd = Math.abs((L.y0 + L.y1) / 2 - bc); if (dd < bd) { bd = dd; best = L; } }
+      if (best && bd < (best.y1 - best.y0) * 1.2) { best.lo = Math.min(best.lo, b.lo); best.hi = Math.max(best.hi, b.hi); }
+    }
+  }
+  const keep = lines.filter((L) => L.hi >= 0);
+  if (!keep.length) return whitenHighlights(canvas, bg);
+  const m = Math.max(4, Math.round(w * 0.012)), pad = 2;
+  const rowLo = new Int32Array(h).fill(-1), rowHi = new Int32Array(h).fill(-1);
+  for (const L of keep) for (let y = Math.max(0, L.y0 - pad); y < Math.min(h, L.y1 + pad); y++) { rowLo[y] = rowLo[y] < 0 ? L.lo - m : Math.min(rowLo[y], L.lo - m); rowHi[y] = Math.max(rowHi[y], L.hi + m); }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = (y * w + x) * 4;
-    const inside = lo2[y] >= 0 && x >= lo2[y] - m && x <= hi2[y] + m;
+    const inside = rowHi[y] >= 0 && x >= rowLo[y] && x <= rowHi[y];
     if (!inside || loose(d[i], d[i + 1], d[i + 2])) { d[i] = d[i + 1] = d[i + 2] = 255; }
   }
   const c = document.createElement('canvas'); c.width = w; c.height = h;

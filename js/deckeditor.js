@@ -189,6 +189,7 @@ export function openDeckEditor(opts) {
     const setL = (id) => { const cl = { ...s.cl }; for (let i = 0; i < N; i++) if (all() || i === s.sel) cl[i] = id; change({ cl }); };
     const fontAt = (i) => s.cf[i] || thAt(i).font;
     const setFont = (id) => { const cf = { ...s.cf }; for (let i = 0; i < N; i++) if (all() || i === s.sel) cf[i] = id; change({ cf }); };
+    const fsNow = () => { const fsv = s.cs[s.sel] || 1, sl = slots[s.sel]; return Math.min(fsv, (sl && sl.fs) || fsv); }; // 실제로 그려진 글자 크기
     const setLh = (v) => { const clh = { ...s.clh }; for (let i = 0; i < N; i++) if (all() || i === s.sel) clh[i] = v; change({ clh }); }; // 본문 줄 사이
     const setEs = (v) => { const ces = { ...s.ces }; for (let i = 0; i < N; i++) if (all() || i === s.sel) ces[i] = v; change({ ces }); }; // 강조한 글자만 크기
     const setFs = (v) => { const cs = { ...s.cs }; for (let i = 0; i < N; i++) if (all() || i === s.sel) cs[i] = v; change({ cs }); };
@@ -349,6 +350,7 @@ export function openDeckEditor(opts) {
             const c = await draw(i, [w, hgt], gOn());
             const cv = slots[i].cv; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
             slots[i].sig = sigOf(i); slots[i].hits = c.__hits || []; slots[i].fs = c.__fs;
+            if (i === s.sel) { const pc = layer.querySelector('[data-k="fsPct"]'); if (pc) pc.textContent = Math.round(fsNow() * 100) + '%'; } // 그려진 크기로 숫자를 맞춘다
             copyThumbs(i);
           } catch (e) { console.warn('카드 그리기 실패', e); slots[i].sig = sig; }
           await new Promise((r) => setTimeout(r, 0));
@@ -495,6 +497,9 @@ export function openDeckEditor(opts) {
       setTimeout(() => { root.addEventListener('pointerdown', outside, true); ta.focus(); }, 60);
     };
     // 글 도구: 카드 아래쪽에 떠 있는 어두운 툴바 (비율 바와 같은 모양)
+    // 글자 크기: 카드에 꽉 차면 그리는 쪽에서 저절로 줄이므로, 실제로 그려진 크기를 기준으로 키우고 줄인다
+    const fsUp = () => { const fsv = s.cs[s.sel] || 1; if (fsNow() < fsv - 0.01 || fsv >= 2) return toast('글이 카드에 꽉 차서 더 키울 수 없어요'); setFs(Math.min(2, Math.round((fsv + 0.1) * 100) / 100)); };
+    const fsDown = () => setFs(Math.max(0.5, Math.round((fsNow() - 0.1) * 100) / 100));
     const textBar = () => {
       const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), [cv, ch] = vhAt(s.sel).split('-'), quote = CARDS[s.sel].kind === 'quote';
       const nx = (list, c) => list[(list.indexOf(c) + 1) % list.length];
@@ -511,8 +516,8 @@ export function openDeckEditor(opts) {
       const prev = (id) => `<span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:700;line-height:1.1;color:${id === 'gold' ? (ec || '#F0655B') : id === 'box' ? '#1E1C1A' : 'currentColor'};background:${id === 'marker' ? `linear-gradient(transparent 52%,${ec || '#F6D860'} 52%)` : id === 'box' ? (ec || '#FFFFFF') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || RD}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || RD} 1.5px` : 'none'};padding:${id === 'box' ? '0 3px' : '0 1px'};border-radius:2px">가</span>`;
       // 맨 아래 줄: 글꼴 · 크기 · 위치 · 정렬 · 하이라이트 · 편집
       const row1 = `<div>${btn(sub === 'font', '글꼴', () => set({ tsub: sub === 'font' ? null : 'font', emcOpen: false }), '<span style="font-family:\'Gowun Batang\',serif;font-size:15px;font-weight:700">Aa</span>')}${SEP}
-${btn(false, '글자 크게', () => { const eff = slots[s.sel].fs || fsv; if (eff < fsv - 0.01 || fsv >= 2) return toast('글이 카드에 꽉 차서 더 키울 수 없어요'); setFs(Math.min(2, Math.round((fsv + 0.1) * 100) / 100)); }, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M18 3.5v6M15 6.5h6"/>'))}
-${btn(false, '글자 작게', () => { const eff = Math.min(fsv, slots[s.sel].fs || fsv); setFs(Math.max(0.5, Math.round((eff - 0.1) * 100) / 100)); }, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M15 6.5h6"/>'))}${SEP}
+${btn(false, '글자 크게', fsUp, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M18 3.5v6M15 6.5h6"/>'))}
+${btn(false, '글자 작게', fsDown, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M15 6.5h6"/>'))}${SEP}
 ${btn(false, `위치 ${VN[cv]}, 눌러서 바꾸기`, () => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch), ico(LIC[cv]))}
 ${btn(false, `정렬 ${HN[ch]}, 눌러서 바꾸기`, () => setL(cv + '-' + nx(['left', 'center', 'right'], ch)), ico(LIC[ch === 'center' ? 'hc' : ch]))}
 ${btn(false, `줄 간격 ${LHN[lhv]}, 눌러서 바꾸기`, () => setLh(nx(LHS, lhv)), ico(LHI[lhv], '<path d="M3 7l2-2.5L7 7M3 17l2 2.5L7 17M5 5v14"/>'))}
@@ -548,9 +553,9 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     const emphPop = () => {
       const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), on = all();
       return `<div class="floatbar" role="dialog" aria-label="글"><div style="gap:2px;color:#FFFFFF">
-        <button class="pop" ${A(() => setFs(Math.max(0.6, Math.round((fsv - 0.1) * 10) / 10)))} aria-label="글자 작게" style="color:#E8E1D7;font-size:12px">가−</button>
-        <span style="min-width:44px;text-align:center;font-size:12px;font-weight:700">${Math.round(fsv * 100)}%</span>
-        <button class="pop" ${A(() => setFs(Math.min(2, Math.round((fsv + 0.1) * 10) / 10)))} aria-label="글자 크게" style="color:#E8E1D7;font-size:15px">가+</button></div>
+        <button class="pop" ${A(fsDown)} aria-label="글자 작게" style="color:#E8E1D7;font-size:12px">가−</button>
+        <span data-k="fsPct" style="min-width:44px;text-align:center;font-size:12px;font-weight:700">${Math.round(fsNow() * 100)}%</span>
+        <button class="pop" ${A(fsUp)} aria-label="글자 크게" style="color:#E8E1D7;font-size:15px">가+</button></div>
         <div>${EMPHS.filter(([id]) => id !== 'none').map(([id, name]) => { const o = id === em; return `<button class="pop" ${A(() => setEmph(id))} aria-pressed="${o}" style="background:${o ? '#FFFFFF' : 'transparent'};color:${o ? '#2A2723' : '#E8E1D7'}">${name}</button>`; }).join('')}</div></div>`;
     };
     const grid = () => `<div class="grid"><div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 12px"><span style="font-size:13px;font-weight:700;color:#6E675E">전체 ${N}장</span><span style="font-size:11px;color:#A59B92">눌러서 크게 보기</span></div>
