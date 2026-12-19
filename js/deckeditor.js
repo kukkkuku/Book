@@ -492,14 +492,15 @@ export function openDeckEditor(opts) {
       }
       const ch = vhAt(i).split('-')[1], m = Math.max(0.03, (ch === 'center' ? Math.min(x0, 1 - x1) : ch === 'left' ? x0 : 1 - x1) - 0.03);
       const fsPx = Math.max(16, lhN * r.height / 1.8), lhPx = fsPx * 1.7; // 너무 작으면 고치기 힘들어서 16px 아래로는 안 내린다
-      const left = r.left - R.left + m * r.width - 8, width = (1 - 2 * m) * r.width + 16;
+      const mm = Math.min(m, 0.07); // 글 상자 안처럼 좁아도 카드 폭 대부분을 쓴다
+      const left = r.left - R.left + mm * r.width, width = (1 - 2 * mm) * r.width;
       const top = r.top - R.top + y0 * r.height - 8, hgt = (y1 - y0) * r.height + 16;
       const col = colorAt(i), photo = col.bgk === 'photo' && col.img, ink = photo ? '#FFFFFF' : tOf(i).ink;
       const ta = document.createElement('textarea');
       ta.setAttribute('aria-label', '카드 글 고치기'); ta.value = c.text || '';
       Object.assign(ta.style, { position: 'absolute', zIndex: 6, left: left + 'px', width: width + 'px', top: top + 'px', height: hgt + 'px',
-        background: 'transparent', color: ink, caretColor: '#D9533F', textShadow: photo ? '0 1px 6px rgba(0,0,0,.55)' : 'none',
-        border: '1.5px dashed ' + (ink === '#FFFFFF' ? 'rgba(255,255,255,.7)' : 'rgba(30,28,26,.35)'), borderRadius: '8px', padding: '7px 6px', boxSizing: 'border-box',
+        background: ink === '#FFFFFF' ? 'rgba(30,28,26,.9)' : 'rgba(255,255,255,.97)', color: ink === '#FFFFFF' ? '#FFFFFF' : '#1E1C1A', caretColor: '#D9533F',
+        border: '0', boxShadow: '0 0 0 1.5px rgba(217,83,63,.55),0 10px 28px rgba(0,0,0,.22)', borderRadius: '12px', padding: '10px 12px', boxSizing: 'border-box',
         font: `400 ${fsPx}px/${lhPx}px ${DFONTS[fontAt(i)] || DFONTS.batang}`, textAlign: ch === 'left' ? 'left' : ch === 'right' ? 'right' : 'center', outline: 'none', resize: 'none', overflow: 'hidden', webkitUserSelect: 'text', userSelect: 'text' });
       const saveBtn = root.querySelector('[data-k="save"]'), saveTx = saveBtn.textContent; saveBtn.textContent = '완료';
       const done = document.createElement('button'); done.textContent = '완료'; done.setAttribute('aria-label', '글 고치기 완료');
@@ -517,10 +518,12 @@ export function openDeckEditor(opts) {
       inl = { finish };
       root.append(ta, done);
       const fb = layer.querySelector('.floatbar'), fbTop = fb && fb.firstElementChild ? fb.firstElementChild.getBoundingClientRect().top : r.bottom;
-      const maxH = Math.min(r.bottom, fbTop) - R.top - 56 - top; // 아래 툴바에 가리지 않게
-      const fit = () => { ta.style.height = 'auto'; const h = Math.min(maxH, Math.max(hgt, ta.scrollHeight + 2)); ta.style.height = h + 'px'; ta.style.overflow = ta.scrollHeight > h + 2 ? 'auto' : 'hidden'; done.style.top = (top + h + 10) + 'px'; };
+      // 입력칸은 카드 안에만: 글이 길면 위로 넓히고, 그래도 넘치면 칸 안에서 밀어 본다 (아래 완료 단추 자리는 남김)
+      const lim = Math.min(r.bottom, fbTop) - R.top - 56, cTop = r.top - R.top + 0.03 * r.height;
+      const fit = () => { ta.style.height = 'auto'; const need = Math.max(hgt, ta.scrollHeight + 2); const t = Math.max(cTop, Math.min(top, lim - need)), h = Math.min(need, lim - t); ta.style.top = t + 'px'; ta.style.height = h + 'px'; ta.style.overflow = ta.scrollHeight > h + 2 ? 'auto' : 'hidden'; done.style.top = (t + h + 10) + 'px'; if (ta.style.overflow === 'hidden') ta.scrollTop = 0; };
       ta.addEventListener('input', fit); fit(); ta.scrollTop = 0;
-      setTimeout(() => { root.addEventListener('pointerdown', outside, true); ta.focus(); }, 60);
+      setTimeout(() => { root.addEventListener('pointerdown', outside, true); ta.focus({ preventScroll: true }); fit(); }, 60);
+      if (document.fonts) document.fonts.ready.then(() => { if (inl) fit(); });
     };
     // 글 도구: 카드 아래쪽에 떠 있는 어두운 툴바 (비율 바와 같은 모양)
     // 글자 크기: 카드에 꽉 차면 그리는 쪽에서 저절로 줄이므로, 실제로 그려진 크기를 기준으로 키우고 줄인다
