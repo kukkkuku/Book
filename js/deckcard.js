@@ -21,7 +21,7 @@ export const PALS = [
   { id: 'peach', name: '피치', c: ['#F5CEC7', '#E79796', '#FFC98B', '#FFB284', '#C6C09C'] },
   { id: 'forest', name: '숲', c: ['#54C0CC', '#1F4F59', '#7EA00E', '#DCD964', '#213502'] },
 ];
-export const DFONTS = { batang: `"Gowun Batang",${FONT_UI}`, sans: FONT_UI, hand: `"Gamja Flower",${FONT_UI}` };
+export const DFONTS = { batang: `"Gowun Batang",${FONT_UI}`, sans: FONT_UI, dodum: `"Gowun Dodum",${FONT_UI}`, yeon: `"Yeon Sung",${FONT_UI}`, hand: `"Gamja Flower",${FONT_UI}` };
 export const THEMES = [
   { id: 'mini', name: '미니멀', pal: 'neutral', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang' },
   { id: 'paper', name: '종이 노트', pal: 'mustard', idx: 4, flow: 'pal', layout: 'left', emph: 'marker', font: 'batang', texture: true },
@@ -148,19 +148,19 @@ function layoutRich(g, segs, maxW) {
   lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; ln.size = Math.max(segs[0] ? segs[0].size : 10, ...out.map((r) => r.sg.size)); });
   return lines;
 }
-function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow, hits) {
+function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow, hits, ghost) {
   let top = y;
   for (const ln of lines) {
     const lh = ln.size * lhK, bl = top + lh / 2 + ln.size * 0.34;
     let cx = align === 'center' ? x + (w - ln.w) / 2 : align === 'right' ? x + w - ln.w : x;
     for (const r of ln.runs) {
-      const em = r.sg.em, sz = r.sg.size;
+      const em = r.sg.em && !ghost, sz = r.sg.size; // ghost: 글 고치는 중 — 자리만 재고 그리지 않는다
       if (em && E.bgBox) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.bgBox; g.fillRect(cx - sz * 0.32, bl - sz * 0.98, r.wd + sz * 0.64, sz * 1.3); g.restore(); }
       if (em && E.marker) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.marker; const t0 = bl - sz * 0.98, hh = sz * 1.3; g.fillRect(cx, t0 + hh * 0.52, r.wd, hh * 0.48); g.restore(); }
       g.font = r.sg.font; g.fillStyle = em && E.ink ? E.ink : ink;
       if (hits && Number.isFinite(r.i)) { let off = 0; for (const ch of r.w) { hits.push({ i: r.i + off, x: cx + g.measureText(r.w.slice(0, off)).width, y: top, w: g.measureText(ch).width, h: lh }); off += ch.length; } }
       if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; g.shadowOffsetY = shadow / 10; }
-      g.fillText(r.w, cx, bl);
+      if (!ghost) g.fillText(r.w, cx, bl);
       g.shadowColor = 'transparent';
       if (em && E.line) { g.fillStyle = E.line; g.fillRect(cx, bl + sz * 0.3, r.wd, Math.max(1, sz * 0.15)); }
       if (em && E.wavy) {
@@ -340,8 +340,8 @@ export function renderDeckCard(d, size) {
     for (const it of B.items) {
       if (it.kind === 'rule') { g.fillStyle = T.accent; g.fillRect(ix(32 * k), y, 32 * k, 3 * k); }
       if (it.kind === 'mark') { g.fillStyle = T.accent; g.font = font(72 * k, 700, DFONTS.batang); g.textAlign = 'left'; g.fillText('“', ix(30 * k), y + 52 * k); }
-      if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, 1.75, E, T.ink, shadow, hits);
-      if (it.kind === 'lines') {
+      if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, 1.75, E, T.ink, shadow, hits, !!d.ghost);
+      if (it.kind === 'lines' && !d.ghost) {
         g.font = it.font; g.fillStyle = it.ink; g.textAlign = align;
         if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; }
         const ax = align === 'center' ? inX + innerW / 2 : align === 'right' ? inX + innerW : inX;
@@ -380,5 +380,5 @@ function wrapPlain(g, t, maxW) {
 }
 export async function loadDeckFonts() {
   if (!document.fonts) return;
-  try { await Promise.all([document.fonts.load(`700 40px "Gowun Batang"`, '한글 Aa'), document.fonts.load(`400 40px "Gamja Flower"`, '한글'), document.fonts.load(`700 40px ${FONT_UI}`, '한글 Aa')]); } catch (e) { /* 대체 글꼴 */ }
+  try { await Promise.all([document.fonts.load(`700 40px "Gowun Batang"`, '한글 Aa'), document.fonts.load(`400 40px "Gamja Flower"`, '한글'), document.fonts.load(`400 40px "Gowun Dodum"`, '한글'), document.fonts.load(`400 40px "Yeon Sung"`, '한글'), document.fonts.load(`700 40px ${FONT_UI}`, '한글 Aa')]); } catch (e) { /* 대체 글꼴 */ }
 }
