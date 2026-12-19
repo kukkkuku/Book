@@ -1,6 +1,6 @@
 // 카드 묶음 편집기: 책 한 권의 표지 · 발췌 문장 카드들 · 마무리 카드를 옆으로 넘기며 한꺼번에 꾸민다.
 // 화면 구성은 설계 시안(휴대폰 카드 편집 화면)과 같다: 위 줄(뒤로 · 카드 편집 · 모아보기 · 저장), 넘기는 카드, 점, 아래 메뉴(비율 · 테마 · 색 · 사진 · 글)
-import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, pickEm, emSpans, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
+import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, pickEm, emSpans, SAFE, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
 import { newCanvas } from './draw.js';
 
 const ICONS = { src: [['M3 5h13v14H3z', 'none', '#1E1C1A'], ['M3 15l4-4 3 3 2-2 4 4', 'none', '#1E1C1A'], ['M17 3v6M14 6h6', 'none', '#F0655B']], filter: [['M12 4a8 8 0 0 1 0 16z', '#F0655B', 'none'], ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z', 'none', '#1E1C1A']], orig: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 16l5-5 4 4 2.5-2.5L21 19', 'none', '#1E1C1A'], ['M16 6.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], dark: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 4h18v16H3z', 'rgba(30,28,26,.55)', 'none'], ['M15 7.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], blurall: [['M4 8c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A'], ['M4 12c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#F0655B'], ['M4 16c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A']], fade: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M6 14h2M11 14h2M16 14h2M6 17h12', 'none', '#F0655B']], box: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M7 9h10v6H7z', '#F0655B', 'none'], ['M9 12h6', 'none', '#FFFFFF']] };
@@ -111,7 +111,7 @@ export function openDeckEditor(opts) {
           <button class="icon" data-k="grid" aria-label="모아보기"${opts.only ? ' hidden' : ''}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round"><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/></svg></button>
           <button class="icon" data-k="save" style="width:auto;padding:0 14px 0 6px;font-size:14px;font-weight:700;color:#D9533F">저장</button>
         </div></div>
-      <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start">
+      <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden">
         <div class="track" aria-label="카드 넘겨 보기"></div>
         <div class="dots" aria-label="카드 위치"></div>
       </div>
@@ -312,6 +312,9 @@ export function openDeckEditor(opts) {
     const copyThumbs = (i) => layer.querySelectorAll(`canvas[data-th="${i}"]`).forEach((t) => { const src = slots[i].cv; if (!src.width) return; t.width = src.width; t.height = src.height; t.getContext('2d').drawImage(src, 0, 0); });
 
     const updateTrack = () => {
+      // 편집 메뉴가 열리면 안전 영역 위쪽(편집에 안 쓰는 곳)만큼 카드를 올린다
+      const lift = (s.tab && s.tab !== 'ratio') || s.ghost != null ? Math.round((SAFE[s.ratio] || [0, 0])[1] * geo.sc) : 0;
+      track.style.transition = 'transform .25s ease'; track.style.transform = lift ? `translateY(-${lift}px)` : '';
       slots.forEach((sl, i) => { sl.el.style.opacity = i === s.sel ? 1 : 0.92; sl.el.style.touchAction = i === s.sel && canPickEm() ? 'none' : ''; });
       dotsEl.innerHTML = CARDS.map((_, i) => { const on = i === s.sel; return `<button class="pg" data-go="${i}" aria-label="${i + 1}번째 카드" aria-current="${on}"><span aria-hidden="true" style="display:block;width:${on ? 18 : 6}px;height:6px;border-radius:3px;background:${on ? '#D9533F' : '#DDD3CB'};transition:width .2s"></span></button>`; }).join('');
       const cur = dotsEl.children[s.sel]; if (cur && dotsEl.scrollWidth > dotsEl.clientWidth) dotsEl.scrollLeft = cur.offsetLeft - dotsEl.clientWidth / 2;
