@@ -58,6 +58,11 @@ const CSS = `
 #deckEd .floatbar>div{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px;border-radius:22px;background:rgba(42,39,35,.92);box-shadow:0 8px 24px rgba(30,20,10,.25)}
 #deckEd .grid{position:absolute;left:0;right:0;top:calc(48px + var(--sat,0px));bottom:0;z-index:5;overflow-y:auto;background:linear-gradient(180deg,#F6F2EF 0%,#F3EEEA 100%);padding:10px 18px 30px}
 #deckEd .big{position:absolute;inset:0;z-index:7;background:rgba(24,21,18,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+#deckEd .txed{position:absolute;inset:0;z-index:8;background:rgba(30,26,22,.45);display:flex;align-items:flex-start;justify-content:center;padding:calc(70px + var(--sat,0px)) 16px 16px}
+#deckEd .txed .txbox{width:100%;max-width:520px;background:#fff;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 16px 40px rgba(0,0,0,.25)}
+#deckEd .txed textarea,#deckEd .txed input{-webkit-user-select:text;user-select:text;width:100%;box-sizing:border-box;border:1.5px solid #E2DCD3;border-radius:12px;padding:10px 12px;font:15px/1.55 "Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1E1C1A;background:#FBF9F6;outline:none}
+#deckEd .txed textarea{min-height:190px;resize:vertical}
+#deckEd .txed .tb{flex:1;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800}
 #deckEd .busy{position:absolute;inset:0;z-index:9;background:rgba(246,242,239,.7);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
 `;
 
@@ -351,6 +356,29 @@ export function openDeckEditor(opts) {
       return h + '</div>';
     };
 
+    // 글 고치기: 지금 카드의 문장과 출처를 고친다 (저장하면 발췌한 문장에도 반영)
+    const editText = (i) => {
+      const c = CARDS[i]; if (!c || c.kind !== 'quote') return;
+      const ov = document.createElement('div'); ov.className = 'txed'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '글 고치기');
+      ov.innerHTML = `<div class="txbox"><div style="font-size:16px;font-weight:800">글 고치기</div>
+        <textarea aria-label="카드 글"></textarea>
+        <input aria-label="출처 · 쪽수" placeholder="출처 · 쪽수 (없으면 비워 두세요)">
+        <div style="display:flex;gap:8px"><button class="tb" data-x="no" style="background:#F4F0EA;color:#1E1C1A">취소</button><button class="tb" data-x="ok" style="background:#D9533F;color:#fff">완료</button></div></div>`;
+      const ta = ov.querySelector('textarea'), si = ov.querySelector('input');
+      ta.value = c.text || ''; si.value = c.source || '';
+      ov.querySelector('[data-x="no"]').addEventListener('click', () => ov.remove());
+      ov.querySelector('[data-x="ok"]').addEventListener('click', () => {
+        const t = ta.value.replace(/\s+$/g, '').replace(/^\s+/g, ''), so = si.value.trim();
+        if (!t) { ta.focus(); return; }
+        ov.remove();
+        if (t === c.text && so === (c.source || '')) return;
+        const textChanged = t !== c.text;
+        c.text = t; c.source = so; c.edited = true; slots[i].sig = '';
+        const ems = { ...s.ems }; if (textChanged) delete ems[i];
+        change({ ems });
+      });
+      root.append(ov); setTimeout(() => ta.focus(), 50);
+    };
     const sheetText = () => {
       const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), [cv, ch] = vhAt(s.sel).split('-');
       const nx = (list, c) => list[(list.indexOf(c) + 1) % list.length];
@@ -361,7 +389,9 @@ export function openDeckEditor(opts) {
       const dot = (css, on, aria, fn) => `<button class="dot" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:24px;height:24px;background:${css};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},inset 0 0 0 1px rgba(0,0,0,.08)"></button>`;
       const ec = s.emc;
       const pickRow = CARDS[s.sel].kind === 'quote' && em !== 'none' ? '<div style="font-size:11px;font-weight:700;color:#8A837A">카드의 글을 손가락으로 끌어 강조할 부분을 골라요 · 누르면 낱말 하나</div>' : '';
+      const canEdit = CARDS[s.sel].kind === 'quote';
       return `<div style="display:flex;flex-direction:column;gap:14px;padding:2px 20px 0">
+        ${canEdit ? `<button ${A(() => editText(s.sel))} style="height:40px;border-radius:12px;background:#F4F0EA;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:800;color:#1E1C1A"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/><path d="M14 20h6" stroke="#F0655B"/></svg>글 고치기</button>` : ''}
         <div style="display:flex;align-items:center;justify-content:space-between">
           <div style="flex:1;display:flex;align-items:center;gap:8px;margin-right:14px"><span aria-hidden="true" style="font-size:11px;font-weight:700;color:#8A837A">가</span>
             <input class="rng" type="range" min="0.6" max="2" step="0.05" value="${fsv}" ${I((v) => setFs(v))} aria-label="글자 크기" style="flex:1;--p:${pct(fsv, 0.6, 2)}"><span aria-hidden="true" style="font-size:17px;font-weight:700;color:#8A837A">가</span></div>

@@ -118,9 +118,10 @@ function closeSheet(silent) {
 $('#sheetBack').addEventListener('click', () => closeSheet());
 $('#sheetClose').addEventListener('click', () => closeSheet());
 
-function askText(title, value = '', hint = '') {
+function askText(title, value = '', hint = '', { multi = false } = {}) {
   return new Promise((resolve) => {
-    const input = el('input', { type: 'text', value, 'aria-label': title });
+    const input = multi ? el('textarea', { 'aria-label': title, style: 'min-height:160px' }) : el('input', { type: 'text', value, 'aria-label': title });
+    if (multi) input.value = value;
     let done = false;
     const finish = (v) => { if (done) return; done = true; closeSheet(true); resolve(v); };
     openSheet([
@@ -1580,6 +1581,13 @@ async function excerptsSheet(bookId, { pick = false } = {}) {
     } })) : null,
     el('div', { class: 'row' },
       el('button', { class: 'btn accent', icon: 'cards', text: '카드뉴스', onclick: () => deckSheet(bookId, x.id) }),
+      el('button', { class: 'btn sub', text: '고치기', onclick: async () => {
+        const t = await askText('발췌한 문장 고치기', x.text, '고친 글은 이 문장으로 만든 카드에도 다음에 저장할 때 반영돼요', { multi: true });
+        if (t == null || !t.trim() || t.trim() === x.text) return excerptsSheet(bookId);
+        const b = await DB.getBook(bookId); b.excerpts = (b.excerpts || []).map((e) => (e.id === x.id ? { ...e, text: t.trim() } : e)); await DB.putBook(b);
+        if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
+        toast('문장을 고쳤어요'); excerptsSheet(bookId);
+      } }),
       el('button', { class: 'btn sub', text: '복사', onclick: async () => { try { await navigator.clipboard.writeText(x.source ? `${x.text}\n— ${x.source}` : x.text); toast('복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }),
       el('button', { class: 'btn sub', text: '삭제', onclick: async () => {
         const b = await DB.getBook(bookId); b.excerpts = (b.excerpts || []).filter((e) => e.id !== x.id); await DB.putBook(b);
@@ -1844,7 +1852,11 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
       r.deck.cards[i].itemId = it.id; savedIds.push(it.id);
       if (!firstId) firstId = it.id;
     }
-    const b = await DB.getBook(bookId); b.deck = r.deck; await DB.putBook(b);
+    const b = await DB.getBook(bookId); b.deck = r.deck;
+    // 카드에서 고친 글은 발췌한 문장에도 반영
+    const byKey = new Map(r.cards.map((c) => [c.key, c]));
+    b.excerpts = (b.excerpts || []).map((e) => { const c = byKey.get(e.id); return c && c.kind === 'quote' && (c.text !== e.text || (c.source || '') !== (e.source || '')) ? { ...e, text: c.text, source: c.source || '' } : e; });
+    await DB.putBook(b);
   } catch (e) { toast('카드를 저장하지 못했어요: ' + (e.message || e)); return false; } finally { setBusy(false); }
   if (S.book && S.book.id === bookId) { S.book = await DB.getBook(bookId); await reloadItems(firstId); renderStage(); }
   toast(`카드 ${r.cards.length}장을 저장했어요`, 5200, { label: '인스타로 보내기', run: () => instaSheet(bookId, { only: savedIds }) });
