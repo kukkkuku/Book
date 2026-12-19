@@ -910,6 +910,8 @@ html, body { background: var(--bg); }
 #dropMenu button:active { background: var(--soft); }
 #dropMenu button.danger { color: var(--danger); }
 #dropMenu em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ink2); }
+#dropMenu.narrow { min-width: 0; width: 132px; }
+#dropMenu.narrow button { gap: 10px; min-height: 40px; padding: 0 10px; }
 #dropMenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 8px; }
 
 /* ═════════ 아이콘 한 벌: 검은 선 + 산호색 포인트 (카드 편집기와 같은 모양) ═════════ */
@@ -1101,3 +1103,9 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 #bookView .view-btn { min-width: 0; width: 36px; height: 32px; padding: 0; border-radius: 16px; gap: 0; }
 #bookView #pageGrid { top: 44px; }
 #bookView #top { grid-template-columns: 56px 1fr 56px; }
+
+/* 한장씩 · 모아보기 스위치 (책 화면 · 카드 편집 같은 모양) */
+.vsw{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:17px;background:rgba(234,226,220,.85);flex:none}
+.vsw button{width:36px;height:28px;border-radius:14px;display:grid;place-items:center;background:transparent;opacity:.45;transition:background .15s,opacity .15s}
+.vsw button.on{background:#FFFFFF;opacity:1;box-shadow:0 1px 4px rgba(70,45,25,.16)}
+

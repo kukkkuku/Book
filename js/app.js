@@ -306,10 +306,9 @@ function bindTrack() {
 }
 // 위 줄 단추: 한장씩 보기 ↔ 모아보기
 function drawViewBtn() {
-  const b = $('#viewBtn'); if (!b) return;
+  const w = $('#viewSw'); if (!w) return;
   const grid = !$('#pageGrid').hidden;
-  b.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round">${grid ? '<rect x="6.5" y="3" width="11" height="18" rx="1.6"/>' : '<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/>'}</svg>`;
-  b.setAttribute('aria-pressed', String(grid)); b.setAttribute('aria-label', grid ? '한장씩 보기' : '모아보기');
+  w.querySelectorAll('[data-v]').forEach((b) => { const on = (b.dataset.v === 'grid') === grid; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
 }
 // 오른쪽 위 거르기 단추: 지금 고른 종류 이름
 function drawKind() {
@@ -321,7 +320,7 @@ function kindMenu(anchor) {
   if (!S.book || S.busy) return;
   const cnt = (k) => (k === 'all' ? S.items.length : S.items.filter((x) => kindGroup(x) === k).length);
   const rows = GRID_KINDS.filter(([k]) => k === 'all' || cnt(k)).map(([k, name]) => ({ label: (k === gridKind ? '✓ ' : '') + name, n: cnt(k), run: () => setKind(k) }));
-  dropMenu(anchor, rows);
+  dropMenu(anchor, rows, { narrow: true });
 }
 function setKind(k) {
   gridKind = k;
@@ -1087,10 +1086,10 @@ async function openMenu({ lib = false, anchor = null } = {}) {
 }
 
 // 누른 자리에서 펼쳐지는 드롭 목록. rows 의 null 은 구분선
-function dropMenu(anchor, rows) {
+function dropMenu(anchor, rows, { narrow = false } = {}) {
   closeDrop();
   const back = el('div', { id: 'dropBack', onclick: () => closeDrop() });
-  const menu = el('div', { id: 'dropMenu', role: 'menu' }, ...rows.map((r) => r ? el('button', { role: 'menuitem', class: r.danger ? 'danger' : '', onclick: () => { closeDrop(); r.run(); } },
+  const menu = el('div', { id: 'dropMenu', role: 'menu', class: narrow ? 'narrow' : null }, ...rows.map((r) => r ? el('button', { role: 'menuitem', class: r.danger ? 'danger' : '', onclick: () => { closeDrop(); r.run(); } },
     el('span', { text: r.label }), r.n ? el('em', { text: String(r.n) }) : null) : el('hr')));
   document.body.append(back, menu);
   const ar = anchor ? anchor.getBoundingClientRect() : { top: 80, bottom: 80, right: window.innerWidth - 12 };
@@ -2364,7 +2363,7 @@ function bindInputs() {
   $('#btnSettings').onclick = openSettings;
   $('#btnBack').onclick = () => { if (!$('#pageGrid').hidden) return toggleGrid(false); leaveBook(); }; // 모아보기 · 크게 보기 → 카드 줄 → 서재
   $('#btnGrid').onclick = (e) => kindMenu(e.currentTarget);
-  $('#viewBtn').onclick = () => toggleGrid();
+  $('#viewSw').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; const want = b.dataset.v === 'grid'; if (want !== !$('#pageGrid').hidden) toggleGrid(want); };
 }
 
 // 글자 인식 엔진 파일을 앱 저장소에 담아 둔다 → 이후 오프라인에서도 인식 가능
