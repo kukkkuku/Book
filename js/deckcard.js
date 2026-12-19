@@ -218,7 +218,7 @@ export function renderDeckCard(d, size) {
   const fs = d.fs || 1;
   // 글 카드 아래 책 정보 줄: 선 · 굵은 책 제목 · 저자 · 오른쪽 아래 독서 아틀라스
   const foot = kind === 'quote' && d.series !== false && !!(d.title || d.author), fh = foot ? 56 : 0;
-  let usedFs = fs, usedEm = +d.emSize || 1; // 글이 길어 카드에 맞춰 줄인 실제 크기 (본문 · 강조)
+  let usedFs = fs, usedFs1 = fs, usedEm = +d.emSize || 1; // 글이 길어 카드에 맞춰 줄인 실제 크기 (본문 · 강조)
   const hits = [];
 
   const drawFade = (canBlur) => {
@@ -336,7 +336,7 @@ export function renderDeckCard(d, size) {
     const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : foot ? [L[2][0], L[2][1], Math.min(L[2][2], 14), L[2][3]] : L[2]; // 아래 책 정보 줄이 있으면 그 줄이 간격이 되니 아래 여백은 줄인다
     const boxX = (glass ? gx : ex) * k, boxW = W - 2 * boxX, innerW = boxW - (pad[1] + pad[3]) * k;
     const align = ha;
-    let fsK = fs, emK = 1; // emK: 카드가 넘칠 때 강조 글을 먼저 줄이는 몫
+    let fsK = fs, emK = 1, emOne = false; // emK: 카드가 넘칠 때 강조 글을 먼저 줄이는 몫
     const build = (f) => {
       const items = [];
       if (kind === 'end') {
@@ -350,7 +350,7 @@ export function renderDeckCard(d, size) {
       if (lay === 'quote') items.push({ kind: 'mark', h: 34 * k });
       if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
       const txt = String(d.text || ''), spans = on ? emSpans(d.em, txt.length) : [];
-      const base = 19 * f * k, em = on ? base * 1.12 * Math.max(0.5, Math.min(3, (+d.emSize || 1) * emK)) : base;
+      const base = 19 * f * k, em = on ? base * 1.12 * Math.max(0.5, Math.min(3, (emOne ? 1 : (+d.emSize || 1)) * emK)) : base;
       // 제목·서브로 고른 곳은 본문에서 빼서 따로 그린다. 글자 번호는 원래 글 그대로라 편집 화면에서 끌어 고르기가 이어진다
       const R = (Array.isArray(d.roles) ? d.roles : []).filter((r) => r && r[1] > r[0] && (r[2] === 'title' || r[2] === 'sub'));
       const roleAt = (p) => { for (let j = R.length - 1; j >= 0; j--) if (p >= R[j][0] && p < R[j][1]) return R[j][2]; return 'body'; };
@@ -370,7 +370,7 @@ export function renderDeckCard(d, size) {
         return out;
       };
       const tp = pieces('title'), sp = pieces('sub'), bp = R.length ? pieces('body') : [[0, txt.length]];
-      if (tp.length) { const ts = base * 1.38, tf = font(ts, 700, fam), lines = layoutRich(g, segsOf(tp, tf, tf, ts, ts * em / base, on), innerW); items.push({ kind: 'rich', lines, lhK: 1.45, h: lines.reduce((a, l) => a + lineH(l, 1.45), 0) }); }
+      if (tp.length) { /* 제목 속 강조도 칸만이 아니라 글자까지 같이 커지게 */ const ts = base * 1.38, tes = ts * em / base, tf = font(ts, 700, fam), tef = font(tes, 700, fam), lines = layoutRich(g, segsOf(tp, tf, tef, ts, tes, on), innerW); items.push({ kind: 'rich', lines, lhK: 1.45, h: lines.reduce((a, l) => a + lineH(l, 1.45), 0) }); }
       const nf = font(base, 400, fam), ef = font(em, on ? 700 : 400, fam);
       const segs = segsOf(bp, nf, ef, base, em, true);
       if (segs.length || !tp.length) {
@@ -391,6 +391,8 @@ export function renderDeckCard(d, size) {
     const availH = glass ? H - (30 + st + 44 + sb + fh) * k - (pad[0] + pad[2]) * k : H - (st + sb + fh) * k - (pad[0] + pad[2]) * k;
     while (contentH(B) > availH && fsK > 0.4) { fsK *= 0.93; B = build(fsK); } // 자리가 모자라면 강조는 고른 크기 그대로 두고 본문을 조금씩 줄인다 (행간 비율은 그대로)
     usedFs = fsK; usedEm = (+d.emSize || 1) * emK;
+    // 강조를 키우기 전(강조 1배)이라면 본문이 얼마였을지: 편집기가 '본문이 너무 작아지는지'를 이것과 견준다
+    if ((+d.emSize || 1) > 1) { emOne = true; let f1 = fs, B1 = build(f1); while (contentH(B1) > availH && f1 > 0.4) { f1 *= 0.93; B1 = build(f1); } usedFs1 = f1; emOne = false; } else usedFs1 = fsK;
     const ch = contentH(B);
     let boxY, boxH;
     if (glass) {
@@ -441,7 +443,7 @@ export function renderDeckCard(d, size) {
     lines.forEach((t, j) => g.fillText(t, ax, y0 + j * lh + lh * 0.76));
     g.shadowColor = 'transparent'; g.textAlign = 'left';
   });
-  c.__fs = usedFs; c.__em = usedEm;
+  c.__fs = usedFs; c.__fs1 = usedFs1; c.__em = usedEm;
   c.__hits = hits.map((h) => ({ i: h.i, x: h.x / W, y: h.y / H, w: h.w / W, h: h.h / H })); // 글자마다 자리(0~1): 편집 화면에서 끌어 고르기에 쓴다
   // ── 안전 영역 표시(편집 화면에서만) ──
   if (d.guide) {
