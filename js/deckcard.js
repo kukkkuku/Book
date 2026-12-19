@@ -262,8 +262,8 @@ export function renderDeckCard(d, size) {
   g.textBaseline = 'alphabetic';
   if (d.series !== false) {
   g.fillStyle = (photo ? T : T0).sub; g.font = font(9 * k, 700, FONT_UI); // 상자 밖 글씨는 바탕 색에 맞춘다
-  spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), Math.max(22, sx + 6) * k, (18 + st + 9) * k, 1.6 * k, 'left');
-  if (d.handle) { g.font = font(9 * k, 400, FONT_UI); if (foot) spaced(g, '@' + d.handle, W - Math.max(22, sx + 6) * k, (18 + st + 9) * k, 1 * k, 'right'); else spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
+  spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), Math.max(22, sx + 6) * k, (st + 16) * k, 1.6 * k, 'left'); // 맨 위에 조금 더 붙인다
+  if (d.handle) { g.font = font(9 * k, 400, FONT_UI); if (foot) spaced(g, '@' + d.handle, W - Math.max(22, sx + 6) * k, (st + 16) * k, 1 * k, 'right'); else spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
   }
   if (foot) {
     const P = photo ? T : T0, mx = Math.max(22, sx + 6) * k, fw = W - 2 * mx, yb = H - (sb + 12) * k; // 안전 영역 안쪽 맨 아래
@@ -297,8 +297,8 @@ export function renderDeckCard(d, size) {
   // ── 배치 ──
   const VH = String(layout).match(/^(top|center|bottom)-(left|center|right)$/);
   const lay = VH ? layout : (['center', 'left', 'bottom', 'quote'].includes(layout) ? layout : 'center');
-  let L = { center: ['center', 'center', [44, 30, 44, 30]], left: ['center', 'left', [44, 30, 44, 30]], bottom: ['bottom', 'left', [44, 30, 54, 30]], quote: ['center', 'left', [44, 30, 44, 30]] }[lay];
-  if (VH) L = [VH[1], VH[2], { top: [62, 30, 44, 30], center: [44, 30, 44, 30], bottom: [44, 30, 54, 30] }[VH[1]]];
+  let L = { center: ['center', 'center', [34, 30, 44, 30]], left: ['center', 'left', [34, 30, 44, 30]], bottom: ['bottom', 'left', [34, 30, 54, 30]], quote: ['center', 'left', [34, 30, 44, 30]] }[lay];
+  if (VH) L = [VH[1], VH[2], { top: [52, 30, 44, 30], center: [34, 30, 44, 30], bottom: [34, 30, 54, 30] }[VH[1]]];
   const [vj, ha] = L;
   const glass = !!G;
   const shadow = photo && !glass ? 10 * k : 0;
