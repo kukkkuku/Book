@@ -304,8 +304,8 @@ function toggleGrid(force) {
   $('#bookView').classList.toggle('selecting', !!sel);
   g.replaceChildren(
     el('div', { class: 'pg-h' },
-      el('b', { text: sel ? `${sel.size}장 골랐어요` : `전체 ${S.items.length}장` }),
-      el('span', { text: sel ? '이미지를 눌러 고르세요' : '눌러서 그 페이지로' }),
+      el('b', { text: `전체 ${S.items.length}장` }),
+      sel && sel.size ? el('span', { class: 'pg-n', text: `${sel.size}장 선택` }) : null,
       sel ? el('button', { class: 'pg-sel ghost', onclick: () => { gridSel = sel.size === S.items.length ? new Set() : new Set(S.items.map((x) => x.id)); toggleGrid(true); }, text: sel.size === S.items.length ? '모두 풀기' : '모두' }) : null,
       el('button', { class: 'pg-sel', onclick: () => { gridSel = sel ? null : new Set(); toggleGrid(true); }, text: sel ? '취소' : '선택' })),
     el('div', { class: 'pg-grid' + (sel ? ' selecting' : '') }, ...S.items.map((it, i) => {
@@ -320,9 +320,11 @@ function toggleGrid(force) {
     }),
     sel ? null : el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))),
     sel ? el('div', { class: 'pg-bar' },
+      el('button', { class: 'pg-act', 'aria-label': '편집', disabled: !sel.size, onclick: () => { const id = pickedIds(sel)[0], i = S.items.findIndex((x) => x.id === id); if (i < 0) return; S.idx = i; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => { scrollTrackTo(i, false); editCurrent(); }); } }, ico('write'), el('span', { text: '편집' })),
       el('button', { class: 'pg-act', 'aria-label': '공유', disabled: !sel.size, onclick: () => shareMany(pickedIds(sel)) }, ico('share'), el('span', { text: '공유' })),
-      el('button', { class: 'pg-act', 'aria-label': '카드뉴스 만들기', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스 만들기' })),
-      el('button', { class: 'pg-act danger', 'aria-label': sel.size ? `${sel.size}장 삭제` : '삭제', disabled: !sel.size, onclick: () => deleteMany(pickedIds(sel)) }, ico('trash'), el('span', { text: sel.size ? `${sel.size}장 삭제` : '삭제' }))) : null);
+      el('button', { class: 'pg-act', 'aria-label': '인스타로 보내기', disabled: !sel.size, onclick: () => { const ids = pickedIds(sel); toggleGrid(false); instaSheet(S.book.id, { only: ids }); } }, ico('insta'), el('span', { text: '인스타' })),
+      el('button', { class: 'pg-act', 'aria-label': '카드뉴스 만들기', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스' })),
+      el('button', { class: 'pg-act danger', 'aria-label': sel.size ? `${sel.size}장 삭제` : '삭제', disabled: !sel.size, onclick: () => deleteMany(pickedIds(sel)) }, ico('trash'), el('span', { text: '삭제' }))) : null);
   g.hidden = false; g.scrollTop = keep; $('#btnGrid').classList.add('on');
 }
 // 고른 순서가 아니라 페이지 순서대로

@@ -185,9 +185,11 @@ export async function openEditor(item, ctx) {
     const panelX = el('button', { class: 'x-btn ed-panel-x', type: 'button', 'aria-label': '닫기', text: '✕', onclick: () => { panel.hidden = true; } });
     const setPanel = (...nodes) => panel.replaceChildren(panelX, ...nodes); // 글자 읽기 결과 창도 같은 ✕로 닫는다
     const saveBtn = el('button', { class: 'ed-save', text: '저장', onclick: () => askSave() });
+    const backBtn = el('button', { class: 'ed-back', type: 'button', 'aria-label': '닫기', onclick: () => close() }); backBtn.innerHTML = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+    let markSnap = null; // 형광펜을 켤 때의 상태: 취소하면 여기로 돌아간다
     const undoBtn = el('button', { class: 'ed-ic ed-undo', 'aria-label': '되돌리기', title: '되돌리기', onclick: () => undo() }); undoBtn.innerHTML = icon('undo');
     const root = el('div', { id: 'editor', role: 'dialog', 'aria-label': '사진 편집' },
-      el('div', { class: 'ed-top' }, el('b', { text: '사진 편집' }), el('div', { class: 'ed-top-r' }, saveBtn, el('button', { class: 'x-btn ed-close', type: 'button', 'aria-label': '닫기', text: '✕', onclick: () => close() }))),
+      el('div', { class: 'ed-top' }, backBtn, el('b', { text: '사진 편집' }), saveBtn), // 카드 편집기와 같은 배치: 왼쪽 뒤로 · 가운데 제목 · 오른쪽 저장
       stage, panel, bar);
     document.body.append(root); document.body.classList.add('editing');
 
@@ -329,16 +331,20 @@ export async function openEditor(item, ctx) {
         bar.replaceChildren(
           ...(opts.length ? [el('div', { class: 'ed-row' }, ...opts)] : []),
           el('div', { class: 'ed-acts' },
-            undoBtn, ib('turn', '오른쪽으로 돌리기', () => turn(), { 'data-act': 'turn', disabled: busy }),
+            undoBtn, ib('turn', '오른쪽으로 돌리기', () => turn(), { 'data-act': 'turn', disabled: busy }), el('i', { class: 'ed-sep', 'aria-hidden': 'true' }),
             act('crop', '자르기', 'crop', () => applyCrop(), true),
             act('extract', '문장 추출', 'extract', () => extract(sel ? [{ ...sel }] : [{ x: 0, y: 0, w: base.width, h: base.height }])),
-            act('marker', '형광펜', 'mark', () => setTool('mark'))));
+            act('marker', '형광펜', 'mark', () => { markSnap = { strokes: strokes.map((t) => ({ ...t, pts: t.pts.slice() })), hist: history.length }; setTool('mark'); })));
       } else {
         bar.replaceChildren(
           el('div', { class: 'ed-row one' },
             ...HL_COLORS.map(([c, name]) => el('button', { class: 'ed-dot' + (c === color ? ' on' : ''), style: `background:${c}`, 'aria-label': name, onclick: () => { color = c; refresh(); } })),
-            ...BRUSHES.map(([name], i) => el('button', { class: 'ed-chip' + (i === brushIdx ? ' on' : ''), text: name, onclick: () => { brushIdx = i; refresh(); } }))),
-          el('div', { class: 'ed-row' }, undoBtn, ib('trash', '모두 지우기', () => { if (!strokes.length) return; snap(); strokes = []; redraw(); refresh(); }, { disabled: !strokes.length }), btn('✓ 다 칠했어요', () => setTool('crop'), { class: 'ed-btn gold' })));
+            ...BRUSHES.map(([name], i) => el('button', { class: 'ed-chip' + (i === brushIdx ? ' on' : ''), text: name, onclick: () => { brushIdx = i; refresh(); } })),
+            el('i', { class: 'ed-sep', 'aria-hidden': 'true' }), undoBtn, ib('trash', '모두 지우기', () => { if (!strokes.length) return; snap(); strokes = []; redraw(); refresh(); }, { disabled: !strokes.length })),
+          // 켜진 도구만 남기고 취소 · 완료 (카드 편집기와 같은 방식)
+          el('div', { class: 'ed-acts' }, (() => { const b = act('marker', '형광펜', 'mark', () => {}); b.classList.add('on'); return b; })(), el('i', { class: 'ed-sep', 'aria-hidden': 'true' }),
+            el('button', { class: 'ed-pill', text: '취소', onclick: () => { const m = markSnap; markSnap = null; if (m) { strokes = m.strokes; history.length = Math.min(history.length, m.hist); redraw(); } setTool('crop'); } }),
+            el('button', { class: 'ed-pill ok', text: '완료', onclick: () => { markSnap = null; setTool('crop'); } })));
       }
     }
 

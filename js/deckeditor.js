@@ -771,7 +771,9 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     };
     const grid = () => {
       const pk = s.pick, n = pk ? pk.length : 0;
-      const head = `<div style="display:flex;justify-content:space-between;align-items:center;padding:0 2px 12px"><span style="font-size:13px;font-weight:700;color:#6E675E">${pk ? `${n}장 골랐어요` : `전체 ${N}장`}</span>${pk ? `<span style="display:flex;gap:6px"><button ${A(() => set({ pick: n === N ? [] : CARDS.map((_, i) => i) }))} style="font-size:13px;font-weight:700;color:#6E675E;padding:6px 8px">${n === N ? '다 풀기' : '다 고르기'}</button><button ${A(() => set({ pick: null }))} style="font-size:13px;font-weight:800;color:#D9533F;padding:6px 8px">취소</button></span>` : `<button ${A(() => set({ pick: [] }))} style="font-size:13px;font-weight:800;color:#D9533F;padding:6px 8px">고르기</button>`}</div>`;
+      // 책 화면 모아 보기와 같은 모양: 「전체 N장」 + 고르면 「N장 선택」, 오른쪽 흰 알약 단추
+      const pill = (t, fn) => `<button ${A(fn)} style="height:40px;padding:0 18px;border-radius:20px;background:#FFFFFF;box-shadow:0 2px 10px rgba(70,45,25,.12);font-size:15px;font-weight:800;color:#1E1C1A">${t}</button>`;
+      const head = `<div style="display:flex;align-items:center;gap:8px;padding:0 2px 12px"><b style="font-size:17px;font-weight:800;color:#1E1C1A">전체 ${N}장</b>${n ? `<span style="font-size:14px;font-weight:800;color:#D9533F">${n}장 선택</span>` : ''}<span style="flex:1"></span>${pk ? `<button ${A(() => set({ pick: n === N ? [] : CARDS.map((_, i) => i) }))} style="font-size:15px;font-weight:700;color:#6E675E;padding:0 8px;height:40px">${n === N ? '모두 풀기' : '모두'}</button>${pill('취소', () => set({ pick: null }))}` : pill('선택', () => set({ pick: [] }))}</div>`;
       const cells = CARDS.map((_, i) => {
         const on = pk ? pk.includes(i) : i === s.sel;
         const fn = pk ? () => set({ pick: on ? pk.filter((x) => x !== i) : [...pk, i] }) : () => set({ view: 'big', big: i });
@@ -780,10 +782,10 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       }).join('');
       // 첫 화면 카드가 없으면 맨 앞에 만들기 칸을 둔다
       const addCell = introAt() < 0 ? `<button class="thumb" ${A(() => addIntro())} aria-label="첫 화면 카드 만들기"><span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;aspect-ratio:300/${RATIO_H[s.ratio]};border-radius:8px;border:1.5px dashed #C9BFB2;color:#8A7F72;font-size:12px;font-weight:700;box-sizing:border-box"><span aria-hidden="true" style="font-size:24px;line-height:1">+</span>첫 화면</span><span style="display:block;margin-top:6px;font-size:12px;color:transparent">0</span></button>` : '';
-      const ic = (d) => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
-      const ab = (t, d, fn, ok, red) => `<button ${A(fn)} ${ok ? '' : 'aria-disabled="true"'} aria-label="${t}" style="display:flex;flex-direction:column;align-items:center;gap:3px;min-width:58px;padding:6px 8px;border-radius:14px;color:${red ? '#FF8A7A' : '#E8E1D7'};opacity:${ok ? 1 : 0.35};font-size:11px;font-weight:700">${ic(d)}${t}</button>`;
-      const bar = pk ? `<div style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;gap:2px;padding:6px 8px;border-radius:24px;background:rgba(42,39,35,.96);box-shadow:0 10px 28px rgba(0,0,0,.25)">
-        ${ab('편집', 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', pickEdit, n > 0)}${ab('공유', 'M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v7h14v-7', pickShare, n > 0)}${ab('인스타', 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8.5a3.5 3.5 0 1 0 0.01 0zM17.3 6.7h.01', pickInsta, n > 0)}${ab('빼기', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pickDel, n > 0, true)}</div>` : '';
+      const ic = (d) => `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+      const ab = (t, d, fn, ok, red) => `<button ${A(fn)} ${ok ? '' : 'aria-disabled="true"'} aria-label="${t}" style="display:flex;align-items:center;gap:5px;height:44px;padding:0 10px;border-radius:22px;color:${red ? '#FF8A7A' : '#FFFFFF'};opacity:${ok ? 1 : 0.35};font-size:14px;font-weight:700;white-space:nowrap">${ic(d)}${t}</button>`;
+      const bar = pk ? `<div style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;gap:0;padding:6px;border-radius:28px;background:rgba(42,39,35,.96);box-shadow:0 10px 28px rgba(0,0,0,.25)">
+        ${ab('편집', 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', pickEdit, n > 0)}${ab('공유', 'M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v7h14v-7', pickShare, n > 0)}${ab('인스타', 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8.5a3.5 3.5 0 1 0 0.01 0zM17.3 6.7h.01', pickInsta, n > 0)}${ab('삭제', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pickDel, n > 0, true)}</div>` : '';
       return `<div class="grid" style="padding-bottom:${pk ? 110 : 30}px">${head}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px">${addCell}${cells}</div>${bar}</div>`;
     };
     const big = () => {
@@ -921,7 +923,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     const pickDel = () => {
       const list = s.pick || []; if (!list.length) return;
       if (list.length >= N) return toast('카드가 한 장은 남아 있어야 해요');
-      if (!confirm(`고른 카드 ${list.length}장을 뺄까요?`)) return;
+      if (!confirm(`고른 카드 ${list.length}장을 카드 묶음에서 삭제할까요?\n발췌한 문장과 사진은 책에 그대로 남아요.`)) return;
       const ids = list.map((i) => s.itemIds[i] || CARDS[i].itemId).filter(Boolean);
       s.hid = [...new Set([...s.hid, ...list.filter((i) => CARDS[i].kind === 'quote').map((i) => CARDS[i].key)])]; // 빼 둔 문장 카드는 다시 열어도 돌아오지 않게
       restart(cardsNow().filter((_, i) => !list.includes(i)), { removed: ids, startView: 'grid' });

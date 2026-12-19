@@ -1002,3 +1002,47 @@ svg.ln .ac { stroke: #F0655B; }
 
 /* 카드 편집 중에는 안내 문구가 아래 툴바를 가리지 않게 화면 위쪽에 */
 body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96px); }
+
+/* ── 모아 보기 공통 모양 (책 화면 · 카드 전체 편집 둘 다) ──
+   위: 「전체 N장」 + 고르면 「N장 선택」, 오른쪽 흰 알약 「선택」/「취소」
+   아래: 떠 있는 어두운 알약 툴바, 아이콘 + 글 가로로 */
+.pg-h { align-items: center; gap: 8px; }
+.pg-h b { font-size: 17px; font-weight: 800; color: var(--ink); }
+.pg-h .pg-n { font-size: 14px; font-weight: 800; color: var(--coral); }
+.pg-sel { height: 40px; padding: 0 18px; border-radius: 20px; font-size: 15px; }
+.pg-bar { left: 50%; right: auto; bottom: calc(16px + var(--sab)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 20px);
+  padding: 6px; gap: 0; border-radius: 28px; background: rgba(42,39,35,.96); box-shadow: 0 10px 28px rgba(0,0,0,.25); -webkit-backdrop-filter: none; backdrop-filter: none; justify-content: center; }
+.pg-bar .pg-act { width: auto; height: 44px; padding: 0 10px; border-radius: 22px; gap: 5px; color: #FFFFFF; background: transparent; }
+.pg-bar .pg-act span { display: inline; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.pg-bar .pg-act svg { width: 19px; height: 19px; }
+.pg-bar .pg-act svg .ac { stroke: #F0655B; }
+.pg-bar .pg-act:active { background: rgba(255,255,255,.12); }
+.pg-bar .pg-act.danger { color: #FF8A7A; background: transparent; }
+.pg-bar .pg-act.danger svg, .pg-bar .pg-act.danger svg .ac { stroke: #FF8A7A; }
+.pg-bar .pg-act:disabled { opacity: .35; }
+
+/* ── 사진 편집: 카드 편집기와 같은 모양 ──
+   위: 왼쪽 뒤로(<) · 가운데 제목 · 오른쪽 저장 / 아래: 떠 있는 어두운 알약 툴바 */
+#editor .ed-top { grid-template-columns: 1fr auto 1fr; padding: 6px 12px; }
+#editor .ed-top b { justify-self: center; font-size: 17px; font-weight: 800; padding: 0; }
+#editor .ed-back { justify-self: start; width: 40px; height: 40px; display: grid; place-items: center; color: var(--ink); border-radius: 20px; }
+#editor .ed-save { justify-self: end; }
+#editor .ed-bar { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 12px 14px; }
+#editor .ed-acts, #editor .ed-row.one { display: flex; align-items: center; gap: 0; width: max-content; max-width: 100%; padding: 6px; border-radius: 28px;
+  background: rgba(42,39,35,.96); box-shadow: 0 10px 28px rgba(0,0,0,.22); }
+#editor .ed-acts .ed-act, #editor .ed-acts .ed-ic, #editor .ed-row.one .ed-ic { flex: none; height: 44px; min-height: 44px; border-radius: 22px; background: transparent; box-shadow: none; color: #FFFFFF; }
+#editor .ed-acts .ed-act { flex-direction: row; gap: 5px; padding: 0 11px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+#editor .ed-acts .ed-ic, #editor .ed-row.one .ed-ic { width: 44px; }
+#editor .ed-acts .ed-act.gold { background: transparent; color: #FFFFFF; box-shadow: none; }
+#editor .ed-acts svg, #editor .ed-row.one svg { width: 19px; height: 19px; }
+#editor .ed-acts svg .ac, #editor .ed-row.one svg .ac { stroke: #F0655B; }
+#editor .ed-acts .ed-act.on { background: #FFFFFF; color: #1E1C1A; }
+#editor .ed-sep { display: block; width: 1px; height: 22px; margin: 0 4px; background: rgba(255,255,255,.22); }
+#editor .ed-pill { height: 36px; padding: 0 16px; margin: 0 2px; border-radius: 18px; color: #FFFFFF; font-size: 14px; font-weight: 700; background: transparent; }
+#editor .ed-pill.ok { background: #FFFFFF; color: #1E1C1A; }
+#editor .ed-row.one { gap: 4px; padding: 6px 8px; }
+#editor .ed-row.one .ed-dot { width: 26px; height: 26px; border-radius: 13px; border-width: 2px; }
+#editor .ed-row.one .ed-dot.on { border-color: #FFFFFF; }
+#editor .ed-row.one .ed-chip { background: transparent; color: #E8E1D7; padding: 7px 10px; border-radius: 16px; }
+#editor .ed-row.one .ed-chip.on { background: #FFFFFF; color: #1E1C1A; }
+#editor .ed-row:not(.one) .ed-btn { min-height: 40px; padding: 0 16px; border-radius: 20px; font-size: 14px; }
