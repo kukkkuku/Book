@@ -429,6 +429,7 @@ export async function openEditor(item, ctx) {
       panel.hidden = true;
       try {
         const added = await ctx.onCard(text, source);
+        if (added && ctx.step && (!dirty() || confirm('카드를 저장했어요. 형광펜·자르기는 사진에 저장하지 않고 다음 사진으로 넘어갈까요?'))) return done(false, 1); // 여러 장 편집: 카드를 저장했으면 다음 사진으로 (마지막이면 끝). 같은 사진에서 같은 카드가 또 생기지 않게
         if (added && !dirty() && !ctx.step) done(false); // 여러 장 편집 중이면 닫지 않고 카드 편집기에서 돌아오면 같은 사진·같은 순서(1/6)로 이어 간다. 아니면 카드 페이지를 만들었으면 편집 화면을 닫고 그 페이지를 보여 준다 (편집한 내용이 남아 있으면 그대로 둔다)
       } catch (err) { ctx.toast('카드를 열지 못했어요: ' + (err.message || err)); }
     }
