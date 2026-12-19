@@ -331,7 +331,7 @@ export function renderDeckCard(d, size) {
     g.shadowColor = 'transparent';
   } else if (kind !== 'intro') { // 첫 화면 카드는 바탕만 두고 직접 만든 글 상자만 그린다
     // 글 상자 자리
-    const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : L[2];
+    const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : foot ? [L[2][0], L[2][1], Math.min(L[2][2], 22), L[2][3]] : L[2]; // 아래 책 정보 줄이 있으면 그 줄이 간격이 되니 아래 여백은 줄인다
     const boxX = (glass ? gx : ex) * k, boxW = W - 2 * boxX, innerW = boxW - (pad[1] + pad[3]) * k;
     const align = ha;
     let fsK = fs;

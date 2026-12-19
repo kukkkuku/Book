@@ -417,7 +417,8 @@ export function openDeckEditor(opts) {
             const c = await draw(i, [w, hgt], gOn());
             const cv = slots[i].cv; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
             slots[i].sig = sigOf(i); slots[i].hits = c.__hits || []; slots[i].fs = c.__fs;
-            if (i === s.sel) { const pc = layer.querySelector('[data-k="fsPct"]'); if (pc) pc.textContent = Math.round(fsNow() * 100) + '%'; } // 그려진 크기로 숫자를 맞춘다
+            if (i === s.sel) { const pc = layer.querySelector('[data-k="fsPct"]'); if (pc) pc.textContent = Math.round(fsNow() * 100) + '%';
+              if (s.tsub === 'size') { const tv = layer.querySelector('[data-k="tval"]'), rg = tv && tv.parentNode.querySelector('input.rng'), f = Math.round(fsNow() * 100) / 100; if (tv) tv.textContent = Math.round(f * 100) + '%'; if (rg && !hold) { rg.value = f; rg.style.setProperty('--p', pct(f, +rg.min, +rg.max)); } } } // 그려진 크기로 숫자를 맞춘다
             copyThumbs(i);
           } catch (e) { console.warn('카드 그리기 실패', e); slots[i].sig = sig; }
           await new Promise((r) => setTimeout(r, 0));
@@ -710,11 +711,9 @@ export function openDeckEditor(opts) {
     const textBar = () => {
       const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), [cv, ch] = vhAt(s.sel).split('-'), quote = CARDS[s.sel].kind === 'quote';
       const nx = (list, c) => list[(list.indexOf(c) + 1) % list.length];
-      const LHS = [1.75, 2.1, 1.45], lhv = LHS.includes(s.clh[s.sel]) ? s.clh[s.sel] : 1.75, LHN = { 1.75: '보통', 2.1: '넓게', 1.45: '좁게' };
-      const LHI = { 1.75: 'M11 7h10M11 12h10M11 17h10', 2.1: 'M11 5h10M11 12h10M11 19h10', 1.45: 'M11 9h10M11 12h10M11 15h10' };
       const VN = { top: '위', center: '가운데', bottom: '아래' }, HN = { left: '왼쪽', center: '가운데', right: '오른쪽' };
       const rt = s.rTool === 'sub' ? 'sub' : 'title';
-      const def = tOf(s.sel).accent, ec = s.emc, sub = s.tsub === 'font' || s.tsub === 'box' || ((s.tsub === 'em' || s.tsub === 'role') && quote) ? s.tsub : null;
+      const def = tOf(s.sel).accent, ec = s.emc, sub = s.tsub === 'font' || s.tsub === 'size' || s.tsub === 'lh' || s.tsub === 'box' || ((s.tsub === 'em' || s.tsub === 'role') && quote) ? s.tsub : null;
       const LT = '#E8E1D7', DK = '#2A2723', RD = '#F0655B';
       const btn = (on, aria, fn, inner, w = 36) => `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:${w}px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${inner}</button>`;
       const ico = (d, extra = '') => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${extra}</svg>`;
@@ -732,11 +731,10 @@ export function openDeckEditor(opts) {
         : `<div style="gap:0;padding:4px 6px">${bStyle}${quote ? SEP + bEm + bTi + bSu : ''}</div>`;
       // 글자 모양 단추를 누르면 위에 열리는 줄: 글꼴 · 크기 · 위치 · 정렬 · 줄 간격
       const grpRow = mode === 'grp' ? `<div style="gap:0;padding:4px 6px">${btn(sub === 'font', '글꼴', () => set({ tsub: sub === 'font' ? null : 'font', emcOpen: false }), '<span style="font-family:\'Gowun Batang\',serif;font-size:15px;font-weight:700">Aa</span>')}${SEP}
-${btn(false, '글자 크게', fsUp, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M18 3.5v6M15 6.5h6"/>'))}
-${btn(false, '글자 작게', fsDown, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M15 6.5h6"/>'))}${SEP}
+${btn(sub === 'size', '글자 크기', () => set({ tsub: sub === 'size' ? null : 'size', emcOpen: false }), ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M18 4v15M15.5 6.5L18 4l2.5 2.5M15.5 16.5L18 19l2.5-2.5" stroke="' + RD + '"/>'))}
+${btn(sub === 'lh', '줄 간격', () => set({ tsub: sub === 'lh' ? null : 'lh', emcOpen: false }), ico('M11 6h10M11 12h10M11 18h10', '<path d="M3 7l2-2.5L7 7M3 17l2 2.5L7 17M5 5v14" stroke="' + RD + '"/>'))}${SEP}
 ${btn(false, `위치 ${VN[cv]}, 눌러서 바꾸기`, () => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch), ico(LIC[cv]))}
 ${btn(false, `정렬 ${HN[ch]}, 눌러서 바꾸기`, () => setL(cv + '-' + nx(['left', 'center', 'right'], ch)), ico(LIC[ch === 'center' ? 'hc' : ch]))}
-${btn(false, `줄 간격 ${LHN[lhv]}, 눌러서 바꾸기`, () => setLh(nx(LHS, lhv)), ico(LHI[lhv], '<path d="M3 7l2-2.5L7 7M3 17l2 2.5L7 17M5 5v14"/>'))}
 </div>` : '';
       // 하이라이트를 고르면 위에 열리는 줄: 지우개 · 강조 모양 · 강조 색
       const row2 = sub === 'em' ? `<div>${btn(s.emTool === 'erase', '지우개: 끌어서 강조 지우기', () => set({ emTool: 'erase' }), ERASE)}${SEP}
@@ -746,6 +744,21 @@ ${btn(false, '강조 글자 작게', () => setEs(Math.max(0.7, Math.round(((s.ce
 ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria-hidden="true" style="width:18px;height:18px;border-radius:9px;background:${emc};box-shadow:0 0 0 1.5px ${s.emcOpen ? DK : 'rgba(255,255,255,.7)'}"></span>`)}</div>` : '';
       // 펼침 줄: 글꼴 목록 또는 강조 색
       let row0 = '';
+      // 크기 · 줄 간격: 끌개 + 한 칸씩 − / + , 오른쪽에 지금 값
+      const tsl = (name, min, max, st, cur, fn, fmt) => {
+        const val = cur(), put = (v) => { v = Math.max(min, Math.min(max, Math.round(v / st) * st)); fn(+v.toFixed(3)); };
+        return `<div style="width:min(340px,calc(100vw - 32px));gap:4px;padding:2px 6px">
+<button class="pop" ${A(() => put(cur() - st))} aria-label="${name} 줄이기" style="color:${LT};font-size:18px;padding:0 10px">−</button>
+<input class="rng" type="range" min="${min}" max="${max}" step="${st}" value="${val}" ${I((v) => { fn(v); const o = root.querySelector('[data-k="tval"]'); if (o) o.textContent = fmt(v); })} aria-label="${name}" style="--p:${pct(val, min, max)}">
+<button class="pop" ${A(() => put(cur() + st))} aria-label="${name} 늘리기" style="color:${LT};font-size:18px;padding:0 10px">+</button>
+<span data-k="tval" style="flex-shrink:0;min-width:46px;text-align:right;font-size:13px;font-weight:700;color:#FFFFFF;padding-right:6px">${fmt(val)}</span></div>`;
+      };
+      const FULL_TIP = '카드가 꽉 찼어요 · 줄 간격을 줄이면 더 키울 수 있어요';
+      // 글이 카드에 꽉 차 있으면 더 키워도 그대로라, 키우려 할 때 이유를 알려 준다
+      const full = () => fsNow() < (s.cs[s.sel] || 1) - 0.01;
+      const fsTry = (v) => { if (v > fsNow() + 0.001 && full()) { if (!(Date.now() - (s.ftAt || 0) < 2500)) { s.ftAt = Date.now(); toast(FULL_TIP); } return; } setFs(v); };
+      if (sub === 'size' && mode === 'grp') row0 = tsl('글자 크기', 0.5, 2, 0.05, () => Math.round(fsNow() * 100) / 100, fsTry, (v) => Math.round(v * 100) + '%');
+      if (sub === 'lh' && mode === 'grp') row0 = tsl('줄 간격', 1.2, 2.6, 0.05, () => Math.round((s.clh[s.sel] || 1.75) * 100) / 100, (v) => setLh(v), (v) => (+v).toFixed(2));
       if (sub === 'font' && mode === 'grp') row0 = `<div>${FONT_CH.map(([id, name]) => { const on = fontAt(s.sel) === id; return `<button class="pop" ${A(() => setFont(id))} aria-pressed="${on}" aria-label="글꼴 ${name}" style="background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};font-family:${DFONTS[id].replace(/"/g, "'")};font-size:${id === 'hand' ? 16 : 13}px;font-weight:400">${name}</button>`; }).join('')}</div>`;
       if (sub === 'em' && s.emcOpen) {
         const base = ['#F6D860', '#FF6B5B', '#FFFFFF', '#1E1C1A', ...palOf(colorAt(s.sel).pal).c].filter((c, k, a) => a.findIndex((y) => y.toLowerCase() === c.toLowerCase()) === k).slice(0, 7);
