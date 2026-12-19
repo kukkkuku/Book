@@ -116,6 +116,7 @@ export function openDeckEditor(opts) {
       </div>
       <input type="file" accept="image/*" hidden data-f="album">
       <input type="file" accept="image/*" capture="environment" hidden data-f="cam">
+      <input type="color" data-f="bgpicker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
       <input type="color" data-f="picker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
       <div class="layer"></div>`;
     const track = root.querySelector('.track'), dotsEl = root.querySelector('.dots'), layer = root.querySelector('.layer');
@@ -183,14 +184,15 @@ export function openDeckEditor(opts) {
       const o = [0, 1, 2, 3, 4];
       for (let k = o.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [o[k], o[r]] = [o[r], o[k]]; }
       const cc = {};
-      for (let i = 0; i < N; i++) cc[i] = { ...colorAt(i), pal: p.id, idx: o[i % 5] };
+      for (let i = 0; i < N; i++) cc[i] = { ...colorAt(i), pal: p.id, idx: o[i % 5], hex: '' };
       change({ cc });
     };
 
     // 카드 한 장의 그림 재료
+    const tOf = (i) => { const c = colorAt(i), pal = palOf(c.pal); return c.hex ? colorOf({ ...pal, c: [c.hex, ...pal.c] }, 0) : colorOf(pal, c.idx); }; // 직접 고른 바탕색이 있으면 그 색으로
     const specOf = (i) => {
-      const c = colorAt(i), pal = palOf(c.pal), card = CARDS[i];
-      return { kind: card.kind, T: { ...colorOf(pal, c.idx), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture }, layout: layoutAt(i),
+      const c = colorAt(i), card = CARDS[i];
+      return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture }, layout: layoutAt(i),
         bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' ? phOf(c) : null, fs: s.cs[i] || 1, emc: s.emc || '', ratio: s.ratio,
         text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i };
     };
@@ -322,10 +324,10 @@ export function openDeckEditor(opts) {
       return `<div style="display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;justify-content:space-between;align-items:center;padding:0 16px 0 20px"><span style="font-size:11px;font-weight:700;color:#8A837A">${WHOLE ? '팔레트 · 모든 카드' : '팔레트 · 이 카드'}</span>
           <button class="icon" ${A(() => shuffleAll(curPal))} ${WHOLE ? '' : 'hidden'} aria-label="카드 색 다시 섞기" style="width:auto;height:30px;padding:0 10px;gap:4px;border-radius:15px;font-size:11px;font-weight:700;color:#1E1C1A;background:#F4F0EA"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c4 0 6 10 10 10h4"/><path d="M3 17h4c1.5 0 2.7-1.4 3.7-3.2M13.3 10.2C14.3 8.4 15.5 7 17 7h4"/><path d="M18 4l3 3-3 3" stroke="#F0655B"/><path d="M18 14l3 3-3 3" stroke="#F0655B"/></svg>다시 섞기</button></div>
-        <div class="rail" data-keep="pals" style="gap:10px;padding-top:6px;padding-bottom:8px">${PALS.map((p) => { const on = p.id === cur.pal; return `<button class="pbig" ${A(() => WHOLE ? shuffleAll(p) : setOne({ pal: p.id }))} aria-pressed="${on}" aria-label="${p.name}" style="flex-shrink:0;width:54px;height:36px;box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},0 2px 6px rgba(60,40,20,.10)">${p.c.map((c) => `<span style="flex:1;background:${c}"></span>`).join('')}</button>`; }).join('')}</div>
+        <div class="rail" data-keep="pals" style="gap:10px;padding-top:6px;padding-bottom:8px">${PALS.map((p) => { const on = p.id === cur.pal; return `<button class="pbig" ${A(() => WHOLE ? shuffleAll(p) : setOne({ pal: p.id, hex: '' }))} aria-pressed="${on}" aria-label="${p.name}" style="flex-shrink:0;width:54px;height:36px;box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},0 2px 6px rgba(60,40,20,.10)">${p.c.map((c) => `<span style="flex:1;background:${c}"></span>`).join('')}</button>`; }).join('')}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 20px 0"><span style="font-size:11px;font-weight:700;color:#8A837A">${String(s.sel + 1).padStart(2, '0')} 카드 색</span>
           <button class="chk" ${A(() => setOne({ bgk: grad ? 'flat' : 'grad' }))} aria-pressed="${grad}" style="color:${grad ? '#1E1C1A' : '#8A837A'}"><span aria-hidden="true" style="width:30px;height:18px;border-radius:9px;background:${grad ? '#1E1C1A' : '#D8CFC6'};position:relative;transition:background .2s"><span style="position:absolute;top:2px;left:${grad ? 14 : 2}px;width:14px;height:14px;border-radius:7px;background:#FFFFFF;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .2s"></span></span>그라데이션</button></div>
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 22px 4px">${curPal.c.map((c, i) => { const on = cur.bgk !== 'photo' && i === cur.idx, nb = curPal.c[i + 1] || curPal.c[i - 1]; return `<button class="dot5" ${A(() => setOne({ bgk: grad ? 'grad' : 'flat', idx: i }))} aria-pressed="${on}" aria-label="이 카드 색 ${i + 1}" style="background:${grad ? `linear-gradient(135deg,${c},${nb})` : c};box-shadow:0 0 0 3px #FFFFFF,0 0 0 5px ${on ? '#1E1C1A' : 'transparent'},0 3px 8px rgba(60,40,20,.16)"></button>`; }).join('')}</div></div>`;
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 22px 4px">${curPal.c.map((c, i) => { const on = cur.bgk !== 'photo' && !cur.hex && i === cur.idx, nb = curPal.c[i + 1] || curPal.c[i - 1]; return `<button class="dot5" ${A(() => setOne({ bgk: grad ? 'grad' : 'flat', idx: i, hex: '' }))} aria-pressed="${on}" aria-label="이 카드 색 ${i + 1}" style="background:${grad ? `linear-gradient(135deg,${c},${nb})` : c};box-shadow:0 0 0 3px #FFFFFF,0 0 0 5px ${on ? '#1E1C1A' : 'transparent'},0 3px 8px rgba(60,40,20,.16)"></button>`; }).join('')}${(() => { const on = cur.bgk !== 'photo' && !!cur.hex; return `<button class="dot5" ${A(() => { const p = root.querySelector('[data-f="bgpicker"]'); p.value = cur.hex || curPal.c[cur.idx] || '#FFFFFF'; p.click(); })} aria-pressed="${on}" aria-label="바탕색 직접 고르기" style="background:${on ? cur.hex : 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)'};box-shadow:0 0 0 3px #FFFFFF,0 0 0 5px ${on ? '#1E1C1A' : 'transparent'},0 3px 8px rgba(60,40,20,.16)"></button>`; })()}</div></div>`;
     };
 
     const sheetPhoto = () => {
@@ -380,7 +382,7 @@ export function openDeckEditor(opts) {
       const lhPx = lhN * r.height, fsPx = lhPx / 1.8;
       const left = r.left - R.left + m * r.width - 8, width = (1 - 2 * m) * r.width + 16;
       const top = r.top - R.top + y0 * r.height - 8, hgt = (y1 - y0) * r.height + 16;
-      const col = colorAt(i), photo = col.bgk === 'photo' && col.img, ink = photo ? '#FFFFFF' : colorOf(palOf(col.pal), col.idx).ink;
+      const col = colorAt(i), photo = col.bgk === 'photo' && col.img, ink = photo ? '#FFFFFF' : tOf(i).ink;
       const ta = document.createElement('textarea');
       ta.setAttribute('aria-label', '카드 글 고치기'); ta.value = c.text || '';
       Object.assign(ta.style, { position: 'absolute', zIndex: 6, left: left + 'px', width: width + 'px', top: top + 'px', height: hgt + 'px',
@@ -411,7 +413,7 @@ export function openDeckEditor(opts) {
       const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), [cv, ch] = vhAt(s.sel).split('-');
       const nx = (list, c) => list[(list.indexOf(c) + 1) % list.length];
       const VN = { top: '위', center: '가운데', bottom: '아래' }, HN = { left: '왼쪽', center: '가운데', right: '오른쪽' };
-      const def = colorOf(palOf(colorAt(s.sel).pal), colorAt(s.sel).idx).accent;
+      const def = tOf(s.sel).accent;
       const base = ['#F6D860', '#FF6B5B', '#FFFFFF', '#1E1C1A', ...palOf(colorAt(s.sel).pal).c].filter((c, k, a) => a.findIndex((y) => y.toLowerCase() === c.toLowerCase()) === k).slice(0, 7);
       const custom = s.emc && !base.some((c) => c.toLowerCase() === s.emc.toLowerCase()) ? s.emc : '';
       const dot = (css, on, aria, fn) => `<button class="dot" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:24px;height:24px;background:${css};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},inset 0 0 0 1px rgba(0,0,0,.08)"></button>`;
@@ -421,7 +423,7 @@ export function openDeckEditor(opts) {
       const canEdit = CARDS[s.sel].kind === 'quote';
       return `<div style="display:flex;flex-direction:column;gap:14px;padding:2px 20px 0">
         ${canEdit ? `<button ${A(() => editText(s.sel))} style="height:40px;border-radius:12px;background:#F4F0EA;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:800;color:#1E1C1A"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/><path d="M14 20h6" stroke="#F0655B"/></svg>글 고치기</button>` : ''}
-        <div style="display:flex;gap:6px;justify-content:space-between">${FONT_CH.map(([id, name]) => { const on = fontAt(s.sel) === id; return `<button ${A(() => setFont(id))} aria-pressed="${on}" aria-label="글꼴 ${name}" style="flex:1;height:40px;border-radius:12px;background:${on ? '#FFFFFF' : '#F4F0EA'};box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};font-family:${DFONTS[id].replace(/"/g, "'")};font-size:${id === 'hand' ? 17 : 14}px;color:#1E1C1A">${name}</button>`; }).join('')}</div>
+        <div style="display:flex;gap:6px;justify-content:space-between">${FONT_CH.map(([id, name]) => { const on = fontAt(s.sel) === id; return `<button ${A(() => setFont(id))} aria-pressed="${on}" aria-label="글꼴 ${name}" style="flex:1;min-width:0;height:40px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:12px;background:${on ? '#FFFFFF' : '#F4F0EA'};box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};font-family:${DFONTS[id].replace(/"/g, "'")};font-size:${id === 'hand' ? 17 : 14}px;color:#1E1C1A">${name}</button>`; }).join('')}</div>
         <div style="display:flex;align-items:center;justify-content:space-between">
           <div style="flex:1;display:flex;align-items:center;gap:8px;margin-right:14px"><span aria-hidden="true" style="font-size:11px;font-weight:700;color:#8A837A">가</span>
             <input class="rng" type="range" min="0.6" max="2" step="0.05" value="${fsv}" ${I((v) => setFs(v))} aria-label="글자 크기" style="flex:1;--p:${pct(fsv, 0.6, 2)}"><span aria-hidden="true" style="font-size:17px;font-weight:700;color:#8A837A">가</span></div>
@@ -524,6 +526,7 @@ export function openDeckEditor(opts) {
     const fileIn = { album: root.querySelector('[data-f="album"]'), cam: root.querySelector('[data-f="cam"]') };
     const pick = (k) => fileIn[k].click();
     Object.values(fileIn).forEach((el) => el.addEventListener('change', () => { const f = el.files && el.files[0]; if (f) { setOne({ bgk: 'photo', img: f }); set({ pstep: null, showBook: false }); } el.value = ''; }));
+    root.querySelector('[data-f="bgpicker"]').addEventListener('input', (e) => { const c = colorAt(s.sel); setOne({ hex: e.target.value.toUpperCase(), bgk: c.bgk === 'grad' ? 'grad' : 'flat' }); });
     root.querySelector('[data-f="picker"]').addEventListener('input', (e) => change({ emc: e.target.value.toUpperCase() }));
 
     // 위 줄
