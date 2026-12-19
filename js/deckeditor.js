@@ -238,7 +238,7 @@ export function openDeckEditor(opts) {
       const i = Math.max(0, Math.min(N - 1, Math.round(track.scrollLeft / geo.step)));
       if (i !== s.sel) { s.sel = i; s.emphOpen = false; clearTimeout(scrollT); scrollT = setTimeout(refresh, 60); updateTrack(); }
     }, { passive: true });
-    function tap(i) { if (swallow) { swallow = false; return; } if (i !== s.sel) { s.sel = i; to(i, true); set({ emphOpen: false }); } else set({ emphOpen: !s.emphOpen, tab: null }); }
+    function tap(i) { if (swallow) { swallow = false; return; } if (i !== s.sel) { s.sel = i; to(i, true); set({ emphOpen: false }); } else if (s.tab !== 'text') set({ tab: 'text', tsub: null, emphOpen: false }); } // 지금 카드를 누르면 글 툴바 (예전 강조 팝업은 없앰)
 
     // ── 강조할 부분: 글 메뉴가 열려 있을 때 카드의 글을 손가락으로 끌어 고른다 ──
     const canPickEm = () => s.tab === 'text' && (s.tsub === 'em' || s.tsub === 'role') && CARDS[s.sel].kind === 'quote' && !!String(CARDS[s.sel].text || '').trim();
@@ -724,7 +724,6 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       const sheetEl = layer.querySelector('.sheet'), sheetTop = sheetEl ? sheetEl.scrollTop : 0;
       acts = []; ins = [];
       let h = '';
-      if (s.emphOpen && !s.tab) h += emphPop();
       if (s.tab === 'text') h += textBar();
       else if (s.tab === 'photo' || s.tab === 'fx') h += photoBar(s.tab);
       else if (s.tab === 'theme') h += themeBar(); else if (s.tab === 'color') h += colorBar(); else if (s.tab) h += sheet();
