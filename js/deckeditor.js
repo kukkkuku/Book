@@ -819,7 +819,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       clearTimeout(bubT); bubT = setTimeout(() => { bub.style.opacity = '0'; }, 1300);
     };
     layer.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && layer.contains(b)) { e.stopPropagation(); const f = acts[+b.dataset.a];
-      const lab = (b.getAttribute('aria-label') || '').split(/[,:]/)[0].trim(), iconOnly = lab && b.textContent.trim().length <= 2, rc = b.getBoundingClientRect(), tip0 = s.tip;
+      const lab = (b.getAttribute('aria-label') || '').split(/[,:]/)[0].trim(), iconOnly = lab && b.textContent.trim().length <= 2 && !b.closest('.nav'), rc = b.getBoundingClientRect(), tip0 = s.tip;
       if (f) f(e);
       if (iconOnly && s.tip === tip0) showBub(lab, rc); } });
     // 끌개: 끄는 동안에는 판을 다시 만들지 않고 값과 카드만 바꾼다
