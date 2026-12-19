@@ -73,13 +73,15 @@ export function openDeckEditor(opts) {
     const CARDS = opts.only === 'cover' ? [{ key: 'cover', kind: 'cover' }] : [{ key: 'cover', kind: 'cover' }, ...excerpts.map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' })), { key: 'end', kind: 'end' }];
     const N = CARDS.length;
     const sv = saved && saved.v === 1 ? saved : null;
-    const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '4:5', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, itemIds: {},
+    const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '4:5', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, ct: {}, ce: {}, itemIds: {},
       sel: 0, tab: null, pstep: null, scope: 'one', guide: false, view: 'edit', big: 0, emphOpen: false, showBook: false };
     if (sv) for (const c of sv.cards || []) {
       const i = CARDS.findIndex((x) => x.key === c.key);
       if (i < 0) continue;
       if (c.cc) s.cc[i] = { ...c.cc };
       if (c.cl) s.cl[i] = c.cl;
+      if (c.ct) s.ct[i] = c.ct;
+      if (c.ce) s.ce[i] = c.ce;
       if (c.fs) s.cs[i] = c.fs;
       if (c.em) s.ems[i] = c.em;
       if (c.itemId) s.itemIds[i] = c.itemId;
@@ -122,10 +124,23 @@ export function openDeckEditor(opts) {
 
     // ── 상태 도우미 (시안과 같은 규칙) ──
     const th = () => themeOf(s.th);
-    const emphOf = () => s.emph || th().emph;
-    const seq = () => flowIdx(th(), N);
-    const colorAt = (i) => s.cc[i] || { bgk: 'flat', pal: th().pal, idx: seq()[i] };
-    const layoutAt = (i) => s.cl[i] || th().layout;
+    const thAt = (i) => themeOf(s.ct[i] || s.th); // 카드마다 따로 고른 테마가 있으면 그것
+    const emphOf = (i = s.sel) => s.ce[i] || (s.ct[i] ? thAt(i).emph : s.emph || th().emph);
+    const colorAt = (i) => s.cc[i] || { bgk: 'flat', pal: thAt(i).pal, idx: flowIdx(thAt(i), N)[i] };
+    const layoutAt = (i) => s.cl[i] || thAt(i).layout;
+    // 강조 모양: 전체 적용이면 모든 카드, 아니면 지금 카드만
+    const setEmph = (id) => { if (all()) return change({ emph: id, ce: {} }); change({ ce: { ...s.ce, [s.sel]: id } }); };
+    // 테마: 전체 적용이면 모든 카드, 아니면 지금 카드만 바꾼다
+    const pickTheme = (t) => {
+      if (all()) {
+        const cc = {}; for (let i = 0; i < N; i++) { const c = s.cc[i]; if (c && c.bgk === 'photo' && c.img) cc[i] = { ...c, pal: t.pal, idx: flowIdx(t, N)[i] }; }
+        return change({ th: t.id, emph: null, cc, cl: {}, ct: {}, ce: {} });
+      }
+      const i = s.sel, cc = { ...s.cc }, cl = { ...s.cl }, ce = { ...s.ce }, c = s.cc[i];
+      if (c && c.bgk === 'photo' && c.img) cc[i] = { ...c, pal: t.pal, idx: flowIdx(t, N)[i] }; else delete cc[i];
+      delete cl[i]; delete ce[i];
+      change({ ct: { ...s.ct, [i]: t.id }, cc, cl, ce });
+    };
     const vhAt = (i) => { const l = layoutAt(i); return LEGACY_L[l] || l; };
     const emOf = (i) => s.ems[i] || pickEm(CARDS[i].text);
     const phOf = (c) => ({ ...PH0, ...(c.ph || {}), fade: { ...PH0.fade, ...((c.ph && c.ph.fade) || {}) }, glass: { ...PH0.glass, ...((c.ph && c.ph.glass) || {}) } });
@@ -160,7 +175,7 @@ export function openDeckEditor(opts) {
     // 카드 한 장의 그림 재료
     const specOf = (i) => {
       const c = colorAt(i), pal = palOf(c.pal), card = CARDS[i];
-      return { kind: card.kind, T: { ...colorOf(pal, c.idx), font: th().font, emph: emphOf(), layout: layoutAt(i), texture: !!th().texture }, layout: layoutAt(i),
+      return { kind: card.kind, T: { ...colorOf(pal, c.idx), font: thAt(i).font, emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture }, layout: layoutAt(i),
         bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' ? phOf(c) : null, fs: s.cs[i] || 1, emc: s.emc || '', ratio: s.ratio,
         text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '' };
     };
@@ -194,7 +209,7 @@ export function openDeckEditor(opts) {
     function tap(i) { if (swallow) { swallow = false; return; } if (i !== s.sel) { s.sel = i; to(i, true); set({ emphOpen: false }); } else set({ emphOpen: !s.emphOpen, tab: null }); }
 
     // ── 강조할 부분: 글 메뉴가 열려 있을 때 카드의 글을 손가락으로 끌어 고른다 ──
-    const canPickEm = () => s.tab === 'text' && CARDS[s.sel].kind === 'quote' && emphOf() !== 'none' && !!String(CARDS[s.sel].text || '').trim();
+    const canPickEm = () => s.tab === 'text' && CARDS[s.sel].kind === 'quote' && emphOf(s.sel) !== 'none' && !!String(CARDS[s.sel].text || '').trim();
     let pickD = null, swallow = false;
     const hitAt = (i, e, list) => {
       const sl = slots[i], r = sl.el.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
@@ -283,7 +298,7 @@ export function openDeckEditor(opts) {
     const slider = (name, min, max, step, val, fn, fmt) => `<label class="srow"><span style="width:34px;font-weight:700">${name}</span><input class="rng" type="range" min="${min}" max="${max}" step="${step}" value="${val}" ${I((v) => fn(v))} aria-label="${name}" style="--p:${pct(val, min, max)}"><span style="width:34px;text-align:right;color:#8A837A">${fmt ? fmt(val) : pct(val, min, max)}</span></label>`;
     const popt = (list, curId, fn) => list.map(([id, name]) => { const on = id === curId; return `<button class="fchip" ${A(() => fn(id))} aria-pressed="${on}" style="background:${on ? '#1E1C1A' : '#F4F0EA'};color:${on ? '#FFFFFF' : '#6E675E'}">${name}</button>`; }).join('');
 
-    const sheetTheme = () => `<div style="display:flex;flex-direction:column;gap:8px"><div class="rail" style="gap:8px;justify-content:space-between;overflow:visible;padding-top:6px">${THEMES.map((t) => { const on = t.id === s.th; return `<button class="ttile" ${A(() => { const cc = {}; for (let i = 0; i < N; i++) { const c = s.cc[i]; if (c && c.bgk === 'photo' && c.img) cc[i] = { ...c, pal: t.pal, idx: flowIdx(t, N)[i] }; } change({ th: t.id, emph: null, cc, cl: {} }); })} aria-pressed="${on}" aria-label="${t.name}"><span style="display:block;width:50px;height:63px;position:relative;overflow:hidden;border-radius:10px;box-shadow:0 0 0 2px ${on ? '#2A2723' : 'transparent'},0 6px 14px rgba(60,40,20,.14)"><canvas data-tt="${t.id}" style="width:50px;height:63px;display:block"></canvas></span><span style="font-size:10px;font-weight:700;color:#2A2723;white-space:nowrap;font-family:${DFONTS[t.font]}">${t.name}</span></button>`; }).join('')}</div></div>`;
+    const sheetTheme = () => `<div style="display:flex;flex-direction:column;gap:8px"><div class="rail" style="gap:8px;justify-content:space-between;overflow:visible;padding-top:6px">${THEMES.map((t) => { const on = t.id === thAt(s.sel).id; return `<button class="ttile" ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}"><span style="display:block;width:50px;height:63px;position:relative;overflow:hidden;border-radius:10px;box-shadow:0 0 0 2px ${on ? '#2A2723' : 'transparent'},0 6px 14px rgba(60,40,20,.14)"><canvas data-tt="${t.id}" style="width:50px;height:63px;display:block"></canvas></span><span style="font-size:10px;font-weight:700;color:#2A2723;white-space:nowrap;font-family:${DFONTS[t.font]}">${t.name}</span></button>`; }).join('')}</div></div>`;
 
     const sheetColor = () => {
       const cur = colorAt(s.sel), curPal = palOf(cur.pal), grad = cur.bgk === 'grad';
@@ -333,7 +348,7 @@ export function openDeckEditor(opts) {
     };
 
     const sheetText = () => {
-      const fsv = s.cs[s.sel] || 1, em = emphOf(), [cv, ch] = vhAt(s.sel).split('-');
+      const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), [cv, ch] = vhAt(s.sel).split('-');
       const nx = (list, c) => list[(list.indexOf(c) + 1) % list.length];
       const VN = { top: '위', center: '가운데', bottom: '아래' }, HN = { left: '왼쪽', center: '가운데', right: '오른쪽' };
       const def = colorOf(palOf(colorAt(s.sel).pal), colorAt(s.sel).idx).accent;
@@ -350,15 +365,15 @@ export function openDeckEditor(opts) {
             <button class="icob" ${A(() => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch))} aria-label="위치 ${VN[cv]}, 눌러서 바꾸기">${svgL(LIC[cv], '#1E1C1A')}</button>
             <button class="icob" ${A(() => setL(cv + '-' + nx(['left', 'center', 'right'], ch)))} aria-label="정렬 ${HN[ch]}, 눌러서 바꾸기">${svgL(LIC[ch === 'center' ? 'hc' : ch], '#1E1C1A')}</button>
           </div></div>
-        <div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { const on = id === em; return `<button class="etile" ${A(() => change({ emph: id }))} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">가</span></button>`; }).join('')}</div></div>
+        <div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { const on = id === em; return `<button class="etile" ${A(() => setEmph(id))} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">가</span></button>`; }).join('')}</div></div>
         ${em !== 'none' ? `<div class="trow"><div style="display:flex;flex:1;justify-content:space-between;align-items:center">${dot(def, !s.emc, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (s.emc || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = s.emc || '#F6D860'; p.click(); })}</div></div>` : ''}
         ${pickRow}
       </div>`;
     };
 
     const sheet = () => {
-      const NAMES = { theme: '테마 · 모든 카드', color: '색', photo: '사진', text: '글' };
-      const scoped = s.tab === 'photo' || s.tab === 'text', on = all();
+      const NAMES = { theme: '테마', color: '색', photo: '사진', text: '글' };
+      const scoped = s.tab === 'photo' || s.tab === 'text' || s.tab === 'theme', on = all();
       const body = s.tab === 'theme' ? sheetTheme() : s.tab === 'color' ? sheetColor() : s.tab === 'photo' ? sheetPhoto() : sheetText();
       return `<div class="sheet"><div aria-hidden="true" style="width:36px;height:4px;border-radius:2px;background:#E2DCD3;margin:0 auto 2px"></div>
         <div style="display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 20px"><div style="display:flex;align-items:center;gap:10px"><div style="font-size:13px;font-weight:700;color:#6E675E">${NAMES[s.tab]}</div>
@@ -370,14 +385,14 @@ export function openDeckEditor(opts) {
       <span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>
       <button class="pop" ${A(() => set({ guide: !s.guide }))} aria-pressed="${s.guide}" style="background:${s.guide ? '#FFFFFF' : 'transparent'};color:${s.guide ? '#2A2723' : '#E8E1D7'}">안전 영역</button></div></div>`;
     const emphPop = () => {
-      const fsv = s.cs[s.sel] || 1, em = emphOf(), on = all();
+      const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), on = all();
       return `<div class="floatbar" role="dialog" aria-label="글"><div style="gap:2px;color:#FFFFFF">
         <button class="pop" ${A(() => setFs(Math.max(0.6, Math.round((fsv - 0.1) * 10) / 10)))} aria-label="글자 작게" style="color:#E8E1D7;font-size:12px">가−</button>
         <span style="min-width:44px;text-align:center;font-size:12px;font-weight:700">${Math.round(fsv * 100)}%</span>
         <button class="pop" ${A(() => setFs(Math.min(2, Math.round((fsv + 0.1) * 10) / 10)))} aria-label="글자 크게" style="color:#E8E1D7;font-size:15px">가+</button>
         <span aria-hidden="true" style="width:1px;height:18px;background:rgba(255,255,255,.2);margin:0 4px"></span>
         <button class="pop" ${A(() => set({ scope: on ? 'one' : 'all' }))} aria-pressed="${on}" style="color:${on ? '#FFFFFF' : '#A59B92'};font-size:11px">${on ? '✓ 전체' : '전체'}</button></div>
-        <div>${EMPHS.map(([id, name]) => { const o = id === em; return `<button class="pop" ${A(() => change({ emph: id }))} aria-pressed="${o}" style="background:${o ? '#FFFFFF' : 'transparent'};color:${o ? '#2A2723' : '#E8E1D7'}">${name}</button>`; }).join('')}</div></div>`;
+        <div>${EMPHS.map(([id, name]) => { const o = id === em; return `<button class="pop" ${A(() => setEmph(id))} aria-pressed="${o}" style="background:${o ? '#FFFFFF' : 'transparent'};color:${o ? '#2A2723' : '#E8E1D7'}">${name}</button>`; }).join('')}</div></div>`;
     };
     const grid = () => `<div class="grid"><div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 12px"><span style="font-size:13px;font-weight:700;color:#6E675E">전체 ${N}장</span><span style="font-size:11px;color:#A59B92">눌러서 크게 보기</span></div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px">${CARDS.map((_, i) => { const on = i === s.sel; return `<button class="thumb" ${A(() => set({ view: 'big', big: i }))} aria-label="${i + 1}번째 카드 크게 보기"><span style="display:block;width:100%;aspect-ratio:300/${RATIO_H[s.ratio]};position:relative;overflow:hidden;border-radius:8px;box-shadow:0 0 0 1px rgba(60,40,25,.08),0 2px 6px rgba(60,40,25,.12),0 8px 18px rgba(60,40,25,.12);outline:2px solid ${on ? '#D9533F' : 'transparent'};outline-offset:3px"><canvas data-th="${i}" style="width:100%;height:100%;display:block"></canvas></span><span style="font-family:'Gowun Batang',serif;font-size:12px;font-weight:700;color:${on ? '#2A2723' : '#A39B90'}">${String(i + 1).padStart(2, '0')}</span></button>`; }).join('')}</div></div>`;
@@ -454,7 +469,7 @@ export function openDeckEditor(opts) {
     root.querySelector('[data-k="close"]').addEventListener('click', () => { if (s.view !== 'edit') return set({ view: 'edit' }); if (dirty && !confirm('저장하지 않고 나갈까요? 고친 내용은 사라져요.')) return; finish(null); });
     root.querySelector('[data-k="save"]').addEventListener('click', () => {
       const deck = { v: 1, th: s.th, ratio: s.ratio, emph: s.emph, emc: s.emc,
-        cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, fs: s.cs[i] || null, em: s.ems[i] || null, itemId: s.itemIds[i] || null }; }) };
+        cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, ct: s.ct[i] || null, ce: s.ce[i] || null, fs: s.cs[i] || null, em: s.ems[i] || null, itemId: s.itemIds[i] || null }; }) };
       const cards = CARDS.map((c, i) => { const cc = colorAt(i), sp = specOf(i); return { key: c.key, kind: c.kind, itemId: s.itemIds[i] || null, text: c.text || '', source: c.source || '', spec: sp, bgBlob: cc.bgk === 'photo' && cc.img ? cc.img : null }; });
       finish({ deck, cards, render: (i, size) => draw(i, size, false) });
     });
