@@ -452,7 +452,7 @@ export function openDeckEditor(opts) {
     };
 
     // 테마·색도 효과·사진과 같은 떠 있는 어두운 툴바
-    const themeBar = () => `<div class="floatbar" role="dialog" aria-label="테마"><div data-keep="themes" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:10px;padding:8px 12px 6px;scrollbar-width:none">${THEMES.map((t) => { const on = t.id === thAt(s.sel).id; return `<button ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}" style="flex-shrink:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px"><span aria-hidden="true" style="width:40px;height:50px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-tt="${t.id}" style="display:block;width:40px;height:50px"></canvas></span><span style="font-size:9px;font-weight:700;white-space:nowrap;color:${on ? '#FFFFFF' : '#A89F94'};font-family:${DFONTS[t.font].replace(/"/g, "'")}">${t.name}</span></button>`; }).join('')}</div>${tabAct('theme')}</div>`;
+    const themeBar = () => `<div class="floatbar" role="dialog" aria-label="테마"><div data-keep="themes" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:10px;padding:8px 12px 6px;scrollbar-width:none">${THEMES.map((t) => { const on = t.id === thAt(s.sel).id; return `<button ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}" style="flex-shrink:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px"><span aria-hidden="true" style="width:40px;height:50px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-tt="${t.id}" style="display:block;width:40px;height:50px"></canvas></span><span style="font-size:9px;font-weight:700;white-space:nowrap;color:${on ? '#FFFFFF' : '#A89F94'};font-family:${DFONTS[t.font].replace(/"/g, "'")}">${t.name}</span></button>`; }).join('')}</div></div>`;
     const colorBar = () => {
       const cur = colorAt(s.sel), curPal = palOf(cur.pal), grad = cur.bgk === 'grad', LT = '#E8E1D7', DK = '#2A2723';
       const SEP = '<span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>';
@@ -466,7 +466,7 @@ export function openDeckEditor(opts) {
       const palBtn = `<button class="tb" ${A(() => set({ palOpen: !s.palOpen }))} aria-label="팔레트 고르기" aria-expanded="${!!s.palOpen}" style="width:50px;background:${s.palOpen ? '#FFFFFF' : 'transparent'}">${strip(curPal, 34, 14)}</button>`;
       const gradBtn = `<button class="tb" ${A(() => setOne({ bgk: grad ? 'flat' : 'grad' }))} aria-pressed="${grad}" aria-label="그라데이션" style="width:38px;background:${grad ? '#FFFFFF' : 'transparent'}"><span aria-hidden="true" style="width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,${curPal.c[0]},${curPal.c[2] || curPal.c[1]});box-shadow:0 0 0 1.5px ${grad ? DK : LT}"></span></button>`;
       const mix = WHOLE ? `<button class="tb" ${A(() => shuffleAll(curPal))} aria-label="카드 색 다시 섞기" style="width:38px;background:transparent;color:${LT}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c4 0 6 10 10 10h4"/><path d="M3 17h4c1.5 0 2.7-1.4 3.7-3.2M13.3 10.2C14.3 8.4 15.5 7 17 7h4"/><path d="M18 4l3 3-3 3" stroke="#F0655B"/><path d="M18 14l3 3-3 3" stroke="#F0655B"/></svg></button>` : '';
-      return `<div class="floatbar" role="dialog" aria-label="색">${up}<div>${palBtn}${SEP}${dots}${custom}${SEP}${gradBtn}${mix}</div>${tabAct('color')}</div>`;
+      return `<div class="floatbar" role="dialog" aria-label="색">${up}<div>${palBtn}${SEP}${dots}${custom}${SEP}${gradBtn}${mix}</div></div>`;
     };
 
     // 사진 도구: 글 도구와 같은 떠 있는 어두운 툴바
@@ -546,7 +546,7 @@ export function openDeckEditor(opts) {
       const pill = (t, aria, fn, on) => `<button class="pop" ${A(fn)} aria-label="${aria}" style="background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};padding:0 16px">${t}</button>`;
       if (adj) up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${adj}</div>`;
       const main = act ? `<div style="gap:2px;padding:4px 6px">${act[2]}${SEP}${pill('취소', '취소, 켜기 전으로 되돌리기', fxCancel, false)}${pill('완료', '완료', fxDone, true)}</div>` : `<div>${tools}</div>`;
-      return `<div class="floatbar" role="dialog" aria-label="${fxm ? '효과' : '사진'}">${up}${fxm ? main : tabAct('photo')}</div>`;
+      return `<div class="floatbar" role="dialog" aria-label="${fxm ? '효과' : '사진'}">${up}${fxm ? main : ''}</div>`;
     };
 
     // 글 고치기: 카드 위 글 자리에 그대로 입력칸을 겹쳐 바로 고친다 (저장하면 발췌한 문장에도 반영)
