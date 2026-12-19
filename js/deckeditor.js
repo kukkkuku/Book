@@ -245,8 +245,9 @@ export function openDeckEditor(opts) {
       if (inl || Date.now() - finAt < 500 || (s.tab === 'text' && s.tsub && s.tsub !== 'font')) return;
       const r = slots[i].el.getBoundingClientRect(), fx = e ? (e.clientX - r.left) / r.width : 0.5, fy = e ? (e.clientY - r.top) / r.height : 0.5;
       const hb = (s.tb[i] || []).findIndex((b) => fx >= b.x && fx <= b.x + b.w && fy >= b.y && fy <= b.y + b.h);
-      if (hb >= 0) { set({ tab: 'text', fab: null, emphOpen: false }); editBox(i, hb, false); return; }
-      set({ tab: 'text', emphOpen: false, fab: s.fab && s.tab === 'text' ? null : { i, x: fx, y: fy } });
+      if (s.tab === 'photo' || s.tgrp) return; // 사진 탭은 카드를 끌어 사진을 옮기는 곳
+      if (hb >= 0) { set({ fab: null, emphOpen: false }); editBox(i, hb, false); return; }
+      set({ emphOpen: false, fab: s.fab ? null : { i, x: fx, y: fy } });
     }
 
     // ── 강조할 부분: 글 메뉴가 열려 있을 때 카드의 글을 손가락으로 끌어 고른다 ──
@@ -544,17 +545,15 @@ export function openDeckEditor(opts) {
     const tip = (t) => { s.tip = t; clearTimeout(tipT); tipT = setTimeout(() => { s.tip = null; const e = layer.querySelector('[data-k="tip"]'); if (e) e.remove(); }, 1800); };
     const fabDraw = () => {
       slots.forEach((sl) => sl.el.querySelectorAll('.fab').forEach((e) => e.remove()));
-      const f = s.fab; if (!f || f.i !== s.sel || s.tab !== 'text' || (s.tsub && s.tsub !== 'font') || inl || s.view !== 'edit') return;
+      const f = s.fab; if (!f || f.i !== s.sel || s.tab === 'photo' || s.tgrp || (s.tsub && s.tsub !== 'font') || inl || s.view !== 'edit') return;
       const w = document.createElement('div'); w.className = 'fab';
       w.style.cssText = `position:absolute;z-index:4;left:${cl01(f.x, 0.26, 0.74) * 100}%;top:${cl01(f.y, 0.12, 0.95) * 100}%;transform:translate(-50%,-115%);display:flex;gap:2px;padding:4px;border-radius:22px;background:rgba(42,39,35,.94);box-shadow:0 6px 16px rgba(0,0,0,.25)`;
       const ic = (d) => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
       const mk = (label, svg, fn) => { const b = document.createElement('button'); b.setAttribute('aria-label', label); b.innerHTML = svg + `<span>${label}</span>`; b.style.cssText = 'display:flex;align-items:center;gap:5px;height:36px;padding:0 12px;border-radius:18px;color:#E8E1D7;font-size:13px;font-weight:700;background:transparent;white-space:nowrap'; b.addEventListener('pointerdown', (e) => e.stopPropagation()); b.addEventListener('click', (e) => { e.stopPropagation(); s.fab = null; w.remove(); fn(); }); return b; };
-      if (CARDS[f.i].kind === 'quote') w.append(mk('글 고치기', ic('<path d="M8.5 8.5h7M12 8.5v8"/><rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3 2.6"/>'), () => { tip('글 고치기 · 다 고치면 완료를 눌러요'); editText(f.i); }));
+      if (CARDS[f.i].kind === 'quote') w.append(mk('글 고치기', ic('<path d="M8.5 8.5h7M12 8.5v8"/><rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3 2.6"/>'), () => editText(f.i)));
       w.append(mk('글 상자', ic('<path d="M12 9.5v5M9.5 12h5"/><rect x="3" y="5" width="18" height="14" rx="2" stroke-dasharray="3 2.6"/>'), () => {
-        takeSnap(); s.tsub = 'box'; s.tgrp = false;
         const ww = 0.76, hh = 0.12, x = cl01(f.x - ww / 2, 0.03, 0.97 - ww), y = cl01(f.y - hh / 2, 0.03, 0.97 - hh);
         const list = [...(s.tb[f.i] || []), { x, y, w: ww, h: hh, t: '' }]; s.tb = { ...s.tb, [f.i]: list }; dirty = true;
-        tip('글 상자 · 끌어서 옮기거나 새로 그려요');
         editBox(f.i, list.length - 1, true);
       }));
       slots[f.i].el.append(w);
@@ -636,7 +635,7 @@ export function openDeckEditor(opts) {
     const editText = (i) => {
       const c = CARDS[i]; if (!c || c.kind !== 'quote' || inl || Date.now() - finAt < 500) return; // 끝내려고 누른 손가락이 다시 열지 않게
       const sl = slots[i], hs = sl.hits || [];
-      set({ tab: 'text', tsub: 'edit', emphOpen: false, ghost: i }); // 카드의 글은 감추고 그 자리에 입력칸을 겹친다. 글 툴바는 그대로 두고 글 고치기 단추가 켜진다
+      set({ tsub: 'edit', emphOpen: false, ghost: i, fab: null }); // 카드의 글은 감추고 그 자리에 입력칸을 겹친다. 글 툴바는 그대로 두고 글 고치기 단추가 켜진다
       const R = root.getBoundingClientRect(), r = sl.el.getBoundingClientRect();
       let x0 = 0.1, x1 = 0.9, y0 = 0.35, y1 = 0.65, lhN = 0.05;
       if (hs.length) {
@@ -668,7 +667,7 @@ export function openDeckEditor(opts) {
         const t = keep ? ta.value.trim() : ''; ta.remove(); done.remove(); cancel.remove();
         if (t && t !== c.text) { c.text = t; c.edited = true; const ems = { ...s.ems }; delete ems[i]; s.ems = ems; const cr = { ...s.cr }; delete cr[i]; s.cr = cr; dirty = true; }
         slots[i].sig = '';
-        set({ tab: 'text', tsub: null, ghost: null });
+        set({ tsub: null, ghost: null });
       };
       inl = { finish };
       root.append(ta, cancel, done);
