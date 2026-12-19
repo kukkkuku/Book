@@ -28,6 +28,11 @@ const CSS = `
 #deckEd{position:fixed;inset:0;z-index:60;background:linear-gradient(180deg,#F6F2EF 0%,#F3EEEA 100%);color:#2A2723;font-family:"Apple SD Gothic Neo","Noto Sans KR",sans-serif;display:flex;flex-direction:column;overflow:hidden;padding:var(--sat,0) 0 0;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
 #deckEd *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 #deckEd button{all:unset;box-sizing:border-box;cursor:pointer}
+#deckEd .pg-bar{font-family:var(--font)}
+#deckEd .pg-bar .pg-act{display:flex;align-items:center;gap:5px;height:44px;padding:0 10px;border-radius:22px;color:#FFFFFF;font-size:14px;font-weight:700;white-space:nowrap}
+#deckEd .pg-bar .pg-act:active{background:rgba(255,255,255,.12)}
+#deckEd .pg-bar .pg-act.danger{color:#FF8A7A}
+#deckEd .pg-bar .pg-act:disabled{opacity:.35}
 #deckEd .rail{display:flex;gap:6px;overflow-x:auto;padding:3px 18px 3px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #deckEd .rail::-webkit-scrollbar,#deckEd .track::-webkit-scrollbar,#deckEd .dots::-webkit-scrollbar{display:none}
 #deckEd .ttile{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 0}
