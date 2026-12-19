@@ -559,42 +559,78 @@ export function openDeckEditor(opts) {
       }));
       slots[f.i].el.append(w);
     };
+    // 글 상자 고치기: 카드 위 그 자리에 투명한 칸. 테두리를 끌면 옮기기, 오른쪽 아래 동그라미를 끌면 크기 바꾸기
     const editBox = (i, k, isNew) => {
       const b0 = (s.tb[i] || [])[k]; if (!b0 || inl) return;
       set({ gbox: { i, k } }); // 고치는 동안 카드의 그 상자 글은 감춘다
       const R = root.getBoundingClientRect(), r = slots[i].el.getBoundingClientRect();
-      const bw = b0.w * r.width, width = Math.max(bw, r.width * 0.64);
-      const left = cl01(r.left - R.left + b0.x * r.width - (width - bw) / 2, r.left - R.left + 6, r.right - R.left - 6 - width);
-      const top = r.top - R.top + b0.y * r.height, h0 = Math.max(58, b0.h * r.height);
+      const ox = r.left - R.left, oy = r.top - R.top, kk = r.width / 300;
+      const col = colorAt(i), ink = col.bgk === 'photo' && col.img ? '#FFFFFF' : (b0.c || tOf(i).ink);
+      let bx = { x: b0.x, y: b0.y, w: b0.w, h: b0.h };
+      const P = 12; // 테두리 바깥 잡는 자리
+      const wrap = document.createElement('div');
+      Object.assign(wrap.style, { position: 'absolute', zIndex: 6, padding: P + 'px', boxSizing: 'border-box', touchAction: 'none', cursor: 'move' });
+      const frame = document.createElement('div');
+      Object.assign(frame.style, { position: 'absolute', inset: P + 'px', border: '1.5px dashed #D9533F', borderRadius: '6px', pointerEvents: 'none' });
       const ta = document.createElement('textarea');
-      ta.setAttribute('aria-label', '글 상자에 쓸 글'); ta.placeholder = '여기에 글을 써요'; ta.value = b0.t || '';
-      Object.assign(ta.style, { position: 'absolute', zIndex: 6, left: left + 'px', top: top + 'px', width: width + 'px', height: h0 + 'px', background: 'rgba(255,255,255,.97)', color: '#1E1C1A', caretColor: '#D9533F',
-        border: '0', boxShadow: '0 0 0 1.5px rgba(217,83,63,.55),0 10px 28px rgba(0,0,0,.22)', borderRadius: '12px', padding: '10px 12px', boxSizing: 'border-box',
-        font: `700 17px/1.45 ${DFONTS[fontAt(i)] || DFONTS.batang}`, textAlign: 'center', outline: 'none', resize: 'none', overflow: 'hidden', webkitUserSelect: 'text', userSelect: 'text' });
+      ta.setAttribute('aria-label', '글 상자에 쓸 글'); ta.value = b0.t || '';
+      Object.assign(ta.style, { position: 'relative', display: 'block', width: '100%', height: '100%', background: 'transparent', color: ink, caretColor: '#D9533F', border: '0', padding: '4px', boxSizing: 'border-box',
+        fontFamily: DFONTS[fontAt(i)] || DFONTS.batang, fontWeight: String(b0.wt || 700), lineHeight: '1.32', textAlign: b0.al || 'center', outline: 'none', resize: 'none', overflow: 'hidden',
+        textShadow: ink === '#FFFFFF' ? '0 1px 6px rgba(0,0,0,.45)' : 'none', webkitUserSelect: 'text', userSelect: 'text', cursor: 'text', touchAction: 'manipulation' });
+      const grip = document.createElement('div'); grip.setAttribute('aria-label', '끌어서 크기 바꾸기');
+      Object.assign(grip.style, { position: 'absolute', right: (P - 11) + 'px', bottom: (P - 11) + 'px', width: '22px', height: '22px', borderRadius: '11px', background: '#FFFFFF', border: '2px solid #D9533F', boxSizing: 'border-box', boxShadow: '0 2px 6px rgba(0,0,0,.25)', cursor: 'nwse-resize' });
+      const mv = document.createElement('div'); mv.setAttribute('aria-label', '끌어서 옮기기');
+      mv.innerHTML = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
+      Object.assign(mv.style, { position: 'absolute', left: (P - 12) + 'px', top: (P - 12) + 'px', width: '24px', height: '24px', borderRadius: '12px', background: '#D9533F', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(0,0,0,.25)' });
+      wrap.append(frame, ta, grip, mv);
       const bar = document.createElement('div');
       Object.assign(bar.style, { position: 'absolute', zIndex: 7, display: 'flex', gap: '8px', right: (R.right - r.right + 14) + 'px' });
       const mk = (t, aria, bg, fg) => { const x = document.createElement('button'); x.textContent = t; x.setAttribute('aria-label', aria); Object.assign(x.style, { height: '34px', padding: '0 16px', borderRadius: '17px', background: bg, color: fg, fontSize: '14px', fontWeight: '800', boxShadow: '0 4px 12px rgba(0,0,0,.18)' }); return x; };
       const del = mk('빼기', '이 글 상자 빼기', '#FFFFFF', '#D9533F'), cancel = mk('취소', '글 상자 고치기 취소', '#FFFFFF', '#2A2723'), ok = mk('완료', '글 상자 완료', '#D9533F', '#FFFFFF');
       bar.append(...(isNew ? [] : [del]), cancel, ok);
-      const fit = () => { ta.style.height = 'auto'; const h = Math.max(h0, ta.scrollHeight + 2); ta.style.height = h + 'px'; bar.style.top = (top + h + 10) + 'px'; };
-      const outside = (e) => {
+      // 카드에 그릴 때와 같은 방식으로 글자 크기를 맞춘다: 상자 높이에 맞춰 시작해서 넘치면 줄인다
+      const fitFont = () => { const hh = bx.h * r.height; let fs = Math.min(44 * kk, hh * 0.85); ta.style.fontSize = fs + 'px'; let n = 0; while (n++ < 40 && fs > 8 && (ta.scrollHeight > ta.clientHeight + 1 || ta.scrollWidth > ta.clientWidth + 1)) { fs *= 0.93; ta.style.fontSize = fs + 'px'; } };
+      const place = () => {
+        Object.assign(wrap.style, { left: (ox + bx.x * r.width - P) + 'px', top: (oy + bx.y * r.height - P) + 'px', width: (bx.w * r.width + 2 * P) + 'px', height: (bx.h * r.height + 2 * P) + 'px' });
+        const below = oy + (bx.y + bx.h) * r.height + 12; bar.style.top = (below + 44 > oy + r.height ? Math.max(oy + 6, oy + bx.y * r.height - 46) : below) + 'px';
+        fitFont();
+      };
+      // 끌기: 테두리 둘레·옮기기 단추 = 옮기기, 동그라미 = 크기
+      let drag = null;
+      wrap.addEventListener('pointerdown', (e) => {
         if (e.target === ta) return;
+        e.preventDefault(); e.stopPropagation();
+        drag = { id: e.pointerId, mode: e.target === grip || grip.contains(e.target) ? 'size' : 'move', sx: e.clientX, sy: e.clientY, b: { ...bx } };
+        try { wrap.setPointerCapture(e.pointerId); } catch (er) { /* 그대로 */ }
+      });
+      wrap.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.preventDefault();
+        const dx = (e.clientX - drag.sx) / r.width, dy = (e.clientY - drag.sy) / r.height, o = drag.b;
+        if (drag.mode === 'move') bx = { ...bx, x: cl01(o.x + dx, 0, 1 - o.w), y: cl01(o.y + dy, 0, 1 - o.h) };
+        else bx = { ...bx, w: cl01(o.w + dx, 0.12, 1 - o.x), h: cl01(o.h + dy, 0.05, 1 - o.y) };
+        place();
+      });
+      const up = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+      wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', up);
+      const outside = (e) => {
+        if (wrap.contains(e.target)) return;
         e.preventDefault();
         finish(del.contains(e.target) ? 'del' : cancel.contains(e.target) ? 'cancel' : 'done');
       };
       const finish = (mode) => {
         if (!inl) return; inl = null; finAt = Date.now();
         root.removeEventListener('pointerdown', outside, true);
-        const t = ta.value.trim(); ta.remove(); bar.remove();
+        const t = ta.value.trim(); wrap.remove(); bar.remove();
         const list = [...(s.tb[i] || [])];
         if (mode === 'del' || (mode === 'cancel' && isNew) || (mode === 'done' && !t)) list.splice(k, 1);
-        else if (mode === 'done') list[k] = { ...list[k], t };
+        else if (mode === 'done') list[k] = { ...list[k], ...bx, t };
         s.tb = { ...s.tb, [i]: list.length ? list : null }; dirty = true;
         set({ gbox: null });
       };
       inl = { finish: () => finish('done') };
-      root.append(ta, bar); fit();
-      ta.addEventListener('input', fit);
+      root.append(wrap, bar); place();
+      ta.addEventListener('input', fitFont);
       setTimeout(() => { root.addEventListener('pointerdown', outside, true); ta.focus({ preventScroll: true }); }, 60);
     };
     const editText = (i) => {
