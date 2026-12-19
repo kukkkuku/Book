@@ -189,7 +189,7 @@ export async function openEditor(item, ctx) {
     let markSnap = null; // 형광펜을 켤 때의 상태: 취소하면 여기로 돌아간다
     const undoBtn = el('button', { class: 'ed-ic ed-undo', 'aria-label': '되돌리기', title: '되돌리기', onclick: () => undo() }); undoBtn.innerHTML = icon('undo');
     const root = el('div', { id: 'editor', role: 'dialog', 'aria-label': '사진 편집' },
-      el('div', { class: 'ed-top' }, backBtn, el('b', { text: '사진 편집' }), saveBtn), // 카드 편집기와 같은 배치: 왼쪽 뒤로 · 가운데 제목 · 오른쪽 저장
+      el('div', { class: 'ed-top' }, backBtn, el('b', { text: ctx.step ? `사진 편집 ${ctx.step[0]}/${ctx.step[1]}` : '사진 편집' }), saveBtn), // 카드 편집기와 같은 배치: 왼쪽 뒤로 · 가운데 제목 · 오른쪽 저장
       stage, panel, bar);
     document.body.append(root); document.body.classList.add('editing');
 

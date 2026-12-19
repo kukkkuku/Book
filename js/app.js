@@ -322,7 +322,7 @@ function toggleGrid(force) {
     }),
     sel ? null : el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))),
     sel ? el('div', { class: 'pg-bar' },
-      el('button', { class: 'pg-act', 'aria-label': '편집', disabled: !sel.size, onclick: () => { const id = pickedIds(sel)[0], i = S.items.findIndex((x) => x.id === id); if (i < 0) return; S.idx = i; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => { scrollTrackTo(i, false); editCurrent(); }); } }, ico('write'), el('span', { text: '편집' })),
+      el('button', { class: 'pg-act', 'aria-label': '편집', disabled: !sel.size, onclick: () => { const ids = pickedIds(sel); if (ids.length > 1) { toggleGrid(false); hideStatus(); return editMany(ids); } const id = ids[0], i = S.items.findIndex((x) => x.id === id); if (i < 0) return; S.idx = i; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => { scrollTrackTo(i, false); editCurrent(); }); } }, ico('write'), el('span', { text: '편집' })),
       el('button', { class: 'pg-act', 'aria-label': '공유', disabled: !sel.size, onclick: () => shareMany(pickedIds(sel)) }, ico('share'), el('span', { text: '공유' })),
       el('button', { class: 'pg-act', 'aria-label': '인스타로 보내기', disabled: !sel.size, onclick: () => { const ids = pickedIds(sel); toggleGrid(false); instaSheet(S.book.id, { only: ids }); } }, ico('insta'), el('span', { text: '인스타' })),
       el('button', { class: 'pg-act', 'aria-label': '카드뉴스 만들기', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스' })),
@@ -1554,7 +1554,22 @@ async function editCurrent() {
   return editPhoto();
 }
 // 사진 편집: 자르기 · 형광펜 · 문장 추출
-async function editPhoto() {
+// 여러 장 편집: 표지·분석·카드처럼 사진 편집기로 열 수 없는 건 빼고, 사진을 한 장씩 차례로 연다
+async function editMany(ids) {
+  const list = ids.map((id) => S.items.find((x) => x.id === id)).filter((it) => it && it.kind !== 'cover' && EDITABLE.includes(it.kind) && it.blob instanceof Blob && it.blob.size);
+  const skip = ids.length - list.length;
+  if (!list.length) return toast('고른 것 중에 편집할 수 있는 사진이 없어요 · 표지와 분석 · 카드는 한 장씩 골라 편집해요');
+  toast(`사진 ${list.length}장을 차례로 편집해요` + (skip ? ` · 표지·분석·카드 ${skip}장은 빼요` : ''));
+  for (let n = 0; n < list.length; n++) {
+    const i = S.items.findIndex((x) => x.id === list[n].id);
+    if (i < 0) continue;
+    S.idx = i; renderStage(); scrollTrackTo(i, false);
+    await editPhoto([n + 1, list.length]);
+    if (n < list.length - 1) await new Promise((r) => setTimeout(r, 120)); // 편집 화면이 먼저 닫히고 나서 묻는다
+    if (n < list.length - 1 && !confirm(`다음 사진(${n + 2}/${list.length})을 편집할까요?`)) break;
+  }
+}
+async function editPhoto(step) {
   const it = currentItem();
   if (!it || S.busy || S.preview) return;
   if (!EDITABLE.includes(it.kind)) return toast('분석 이미지는 고칠 수 없어요');
@@ -1563,7 +1578,7 @@ async function editPhoto() {
   setBusy(true);
   try {
     await openEditor(it, {
-      toast,
+      toast, step: Array.isArray(step) ? step : null,
       onExcerpt: (text, source) => addExcerpt(bookId, text, it.id, source),
       onCard: async (text, source) => { // 읽은 문장을 고친 뒤 발췌에 담는다. 바로 카드로 만들 수도 있다
         const r = await askExcerpt(String(text || '').replace(/\s*\n\s*/g, ' ').trim(), source);
