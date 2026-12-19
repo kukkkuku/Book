@@ -21,37 +21,42 @@ export const PALS = [
   { id: 'peach', name: '피치', c: ['#F5CEC7', '#E79796', '#FFC98B', '#FFB284', '#C6C09C'] },
   { id: 'forest', name: '숲', c: ['#54C0CC', '#1F4F59', '#7EA00E', '#DCD964', '#213502'] },
   { id: 'mocha', name: '모카', c: ['#2B2420', '#5E4E44', '#87715F', '#D8CBBE', '#F4EEE7'] },
-  { id: 'cocoa', name: '코코아 낙서', c: ['#F0EEE8', '#DBE5EE', '#F4E2DC', '#E3EBDA', '#6A4428'], ink: '#6A4428', accent: '#5E8DBA' },
+  { id: 'cocoa', name: '코코아 낙서', c: ['#F0EEE8', '#DBE5EE', '#F4E2DC', '#E3EBDA', '#EFE6D4'], ink: '#6A4428', accent: '#5E8DBA' },
+  { id: 'blush', name: '블러시', c: ['#FFFFFF', '#FDF1F4', '#F7C9D5', '#E46A8A', '#2A2326'], accent: '#E05C80' },
 ];
 export const DFONTS = { batang: `"Gowun Batang",${FONT_UI}`, sans: FONT_UI, dodum: `"Gowun Dodum",${FONT_UI}`, yeon: `"Yeon Sung",${FONT_UI}`, hand: `"Gamja Flower",${FONT_UI}` };
 export const THEMES = [
-  { id: 'mini', name: '미니멀', pal: 'neutral', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang', deco: ['', 'bignum', 'vsplit'] },
-  { id: 'paper', name: '종이 노트', pal: 'mustard', idx: 4, flow: 'pal', layout: 'left', emph: 'marker', font: 'batang', texture: true, deco: ['', 'corner', 'band'] },
-  { id: 'night', name: '밤바다', pal: 'ocean', idx: 0, flow: 'alt', layout: 'quote', emph: 'gold', font: 'batang', deco: ['', 'number', 'vsplit'] },
+  // ── 세트 테마: 한 묶음 안에서 어울리는 레이아웃을 카드 순서대로 번갈아 쓴다 (색 · 글꼴 · 포인트는 같고 배치만 바뀜) ──
+  { id: 'pinkdiary', name: '핑크 다이어리', set: true, soft: true, pal: 'blush', idx: 0, flow: 'one', layout: 'top-left', emph: 'marker', font: 'sans',
+    deco: ['vsplit+pill', 'frost+number', 'vsplit2+bignum', 'band+pill'] },
+  { id: 'winegrid', name: '와인 격자', set: true, pal: 'berry', idx: 0, flow: 'one', layout: 'center', emph: 'gold', font: 'sans',
+    deco: ['grid', 'grid+frost+number', 'grid+bignum'] },
+  { id: 'desk', name: '책상 위 노트', set: true, pal: 'mocha', idx: 2, flow: 'one', layout: 'top-left', emph: 'marker', font: 'hand',
+    deco: ['notebook', 'paper', 'notebook'] },
+  { id: 'navy', name: '네이비 매거진', set: true, pal: 'blue', idx: 4, flow: 'one', layout: 'top-left', emph: 'gold', font: 'sans',
+    deco: ['number', 'split', 'vsplit+number'] },
+  { id: 'classic', name: '클래식 액자', set: true, pal: 'neutral', idx: 4, flow: 'one', layout: 'center', emph: 'underline', font: 'batang', texture: true,
+    deco: ['frame', 'corner', 'frame+number'] },
+  { id: 'pastel', name: '파스텔 낙서', set: true, pal: 'cocoa', idx: 0, flow: 'pal', layout: 'center', emph: 'underline', font: 'hand',
+    deco: ['', 'bubbles', 'frost'] },
+  // ── 한 가지 모양 테마 ──
+  { id: 'mini', name: '미니멀', pal: 'neutral', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang' },
+  { id: 'paper', name: '종이 노트', pal: 'mustard', idx: 4, flow: 'pal', layout: 'left', emph: 'marker', font: 'batang', texture: true },
+  { id: 'night', name: '밤바다', pal: 'ocean', idx: 0, flow: 'alt', layout: 'quote', emph: 'gold', font: 'batang' },
   { id: 'berry', name: '베리 포스터', pal: 'berry', idx: 1, flow: 'pal', layout: 'bottom', emph: 'box', font: 'sans' },
-  { id: 'garden', name: '정원 손글씨', pal: 'sage', idx: 3, flow: 'alt', layout: 'center', emph: 'wavy', font: 'hand', deco: ['', 'arch', 'bubbles'] },
+  { id: 'garden', name: '정원 손글씨', pal: 'sage', idx: 3, flow: 'alt', layout: 'center', emph: 'wavy', font: 'hand' },
   { id: 'dusk', name: '해질녘', pal: 'dusk', idx: 4, flow: 'pal', layout: 'left', emph: 'underline', font: 'batang' },
-  // 모양(deco)이 다른 테마: 액자 · 메모지 · 매거진 번호 · 투톤 · 아치
-  { id: 'frame', name: '클래식 액자', pal: 'lavender', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang', deco: ['frame', 'corner', 'stamp'] },
-  { id: 'memo', name: '메모지', pal: 'peach', idx: 1, flow: 'pal', layout: 'top-left', emph: 'marker', font: 'dodum', deco: ['paper', 'lined', 'ticket'] },
-  { id: 'mag', name: '매거진', pal: 'blue', idx: 4, flow: 'alt', layout: 'top-left', emph: 'gold', font: 'sans', deco: ['number', 'split', 'vsplit'] },
-  { id: 'split', name: '투톤', pal: 'forest', idx: 3, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'batang', deco: ['split', 'vsplit', 'band'] },
-  { id: 'arch', name: '아치', pal: 'berry', idx: 4, flow: 'alt', layout: 'center', emph: 'box', font: 'yeon', deco: ['arch', 'frost', 'bignum'] },
-  { id: 'grid', name: '원고지', pal: 'arctic', idx: 4, flow: 'alt', layout: 'center-left', emph: 'marker', font: 'batang', deco: ['grid', 'lined', 'paper'] },
-  { id: 'lined', name: '줄노트', pal: 'sunset', idx: 4, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'hand', deco: ['lined', 'paper', 'notebook'] },
-  { id: 'ticket', name: '영수증', pal: 'teal', idx: 1, flow: 'alt', layout: 'top-left', emph: 'box', font: 'sans', deco: ['ticket', 'stamp', 'paper'] },
-  { id: 'corner', name: '코너', pal: 'dusk', idx: 0, flow: 'alt', layout: 'center', emph: 'gold', font: 'batang', deco: ['corner', 'frame', 'number'] },
-  { id: 'sun', name: '동그라미', pal: 'vivid', idx: 2, flow: 'alt', layout: 'bottom-left', emph: 'box', font: 'sans', deco: ['sun', 'bubbles', 'bignum'] },
-  { id: 'stamp', name: '우표', pal: 'lagoon', idx: 3, flow: 'alt', layout: 'center', emph: 'underline', font: 'dodum', deco: ['stamp', 'ticket', 'frame'] },
-  // 인스타 카드뉴스에서 자주 보는 모양: 격자 바탕 · 옅은 큰 동그라미 · 세로 반반 · 위 띠 + 흰 카드 · 큰 번호 · 펼친 노트
-  { id: 'wine', name: '와인 그리드', pal: 'berry', idx: 0, flow: 'one', layout: 'center', emph: 'gold', font: 'sans', deco: ['grid', 'frost', 'bignum'] },
-  { id: 'crowd', name: '크림 서클', pal: 'mustard', idx: 4, flow: 'one', layout: 'center', emph: 'box', font: 'sans', deco: ['bubbles', 'band', 'bignum'] },
-  { id: 'half', name: '세로 반반', pal: 'berry', idx: 4, flow: 'one', layout: 'top-left', emph: 'marker', font: 'sans', deco: ['vsplit', 'bignum', 'band', 'frost'] },
-  { id: 'band', name: '밴드 카드', pal: 'lavender', idx: 3, flow: 'one', layout: 'top-left', emph: 'marker', font: 'sans', deco: ['band', 'frost', 'vsplit'] },
-  { id: 'bignum', name: '큰 번호', pal: 'sunset', idx: 4, flow: 'one', layout: 'top-left', emph: 'marker', font: 'sans', deco: ['bignum', 'vsplit', 'band'] },
-  { id: 'doodle', name: '코코아 낙서', pal: 'cocoa', idx: 0, flow: 'one', layout: 'center', emph: 'underline', font: 'hand', deco: ['', 'bubbles', 'frost'] },
-  { id: 'sky', name: '하늘 낙서', pal: 'cocoa', idx: 1, flow: 'one', layout: 'top-left', emph: 'marker', font: 'hand', deco: ['', 'frost', 'bubbles'] },
-  { id: 'notebook', name: '노트 펼침', pal: 'mocha', idx: 2, flow: 'one', layout: 'top-left', emph: 'marker', font: 'hand', deco: 'notebook' },
+  { id: 'frame', name: '액자', pal: 'lavender', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang', deco: 'frame' },
+  { id: 'memo', name: '메모지', pal: 'peach', idx: 1, flow: 'pal', layout: 'top-left', emph: 'marker', font: 'dodum', deco: 'paper' },
+  { id: 'mag', name: '매거진', pal: 'blue', idx: 4, flow: 'alt', layout: 'top-left', emph: 'gold', font: 'sans', deco: 'number' },
+  { id: 'split', name: '투톤', pal: 'forest', idx: 3, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'batang', deco: 'split' },
+  { id: 'arch', name: '아치', pal: 'berry', idx: 4, flow: 'alt', layout: 'center', emph: 'box', font: 'yeon', deco: 'arch' },
+  { id: 'grid', name: '원고지', pal: 'arctic', idx: 4, flow: 'alt', layout: 'center-left', emph: 'marker', font: 'batang', deco: 'grid' },
+  { id: 'lined', name: '줄노트', pal: 'sunset', idx: 4, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'hand', deco: 'lined' },
+  { id: 'ticket', name: '영수증', pal: 'teal', idx: 1, flow: 'alt', layout: 'top-left', emph: 'box', font: 'sans', deco: 'ticket' },
+  { id: 'corner', name: '코너', pal: 'dusk', idx: 0, flow: 'alt', layout: 'center', emph: 'gold', font: 'batang', deco: 'corner' },
+  { id: 'sun', name: '동그라미', pal: 'vivid', idx: 2, flow: 'alt', layout: 'bottom-left', emph: 'box', font: 'sans', deco: 'sun' },
+  { id: 'stamp', name: '우표', pal: 'lagoon', idx: 3, flow: 'alt', layout: 'center', emph: 'underline', font: 'dodum', deco: 'stamp' },
 ];
 export const RATIO_H = { '4:5': 375, '1:1': 300, '9:16': 533.33 };
 export const RATIO_PX = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] };
@@ -64,7 +69,7 @@ const satOf = (h) => { const v = rgbA(h); return Math.max(...v) - Math.min(...v)
 export const rgba = (h, a) => 'rgba(' + rgbA(h).join(',') + ',' + a + ')';
 const mixHex = (a, b, t) => '#' + rgbA(a).map((v, i) => Math.round(v + (rgbA(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 export const palOf = (id) => PALS.find((p) => p.id === id) || PALS[0];
-export const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
+export const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES.find((t) => t.id === 'mini'); // 없는 테마(예전에 지운 것)는 미니멀로
 
 // 팔레트의 i번째 색을 바탕으로 쓸 때의 글자색·강조색·짝 색
 export function colorOf(pal, i) {
@@ -287,9 +292,14 @@ export function renderDeckCard(d, size) {
   const dd = d.deco !== undefined ? d.deco : T0.deco, ddI = kind === 'quote' ? Math.max(0, (d.pg || 1) - 1) : 0;
   const deco0 = kind === 'intro' ? '' : String((Array.isArray(dd) ? dd[ddI % dd.length] : dd) || '');
   // 바탕에만 그리는 모양은 글 상자와 함께 써도 되고, 표지에는 테두리·바탕 무늬만
-  const deco = kind === 'cover' ? (['frame', 'corner', 'grid', 'sun', 'bubbles'].includes(deco0) ? deco0 : '') : G && !['frame', 'number', 'bignum', 'corner', 'grid', 'lined', 'sun', 'bubbles', 'frost'].includes(deco0) ? '' : kind === 'end' && (deco0 === 'number' || deco0 === 'bignum') ? '' : deco0;
+  // 'grid+frost'처럼 + 로 이으면 바탕 무늬 위에 배치를 겹친다 (세트 테마)
+  const okD = (x) => kind === 'cover' ? ['frame', 'corner', 'grid', 'sun', 'bubbles'].includes(x) : G && !['frame', 'number', 'bignum', 'pill', 'corner', 'grid', 'lined', 'sun', 'bubbles', 'frost'].includes(x) ? false : !(kind === 'end' && ['number', 'bignum', 'pill'].includes(x));
+  const decos = deco0.split('+').filter((x) => x && okD(x)), hasD = (x) => decos.includes(x);
+  // 색면: 세트 테마(soft)는 바탕과 포인트 색을 섞은 옅은 색, 아니면 팔레트의 짝 색
+  const tint = (a) => (/^#/.test(T0.bg) && /^#/.test(T0.accent) ? mixHex(T0.bg, T0.accent, a) : T0.pairBg);
+  const blk = T0.soft ? { bg: tint(0.2), ink: T0.ink, sub: T0.sub } : { bg: T0.pairBg, ink: T0.pairInk, sub: T0.pairSub };
   let R = null, PT = null, splitY = 0, headInk = null, hyK = st + 16, hxK = Math.max(22, sx + 6); // hyK·hxK: 맨 위 작은 글씨 자리(폭 300 기준)
-  {
+  for (const deco of decos) {
     const mxs = Math.max(14, sx + 4) * k;
     const inkA = (a) => rgba(/^#/.test(T.ink) ? T.ink : '#1E1C1A', a);
     const paperPT = () => ({ ...T0, bg: '#FFFDF8', ink: '#1E1C1A', sub: 'rgba(30,28,26,.6)', accent: cr(T0.accent, '#FFFDF8') >= 2.5 ? T0.accent : '#E0573F', mark: /^rgba/.test(T0.mark) && !/255,255,255/.test(T0.mark) ? T0.mark : 'rgba(246,216,96,.6)' });
@@ -314,7 +324,12 @@ export function renderDeckCard(d, size) {
         g.save(); g.strokeStyle = inkA(0.5); g.lineWidth = 1 * k; g.strokeRect(P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0);
         g.lineWidth = 0.6 * k; g.globalAlpha = 0.7; g.strokeRect(P.x0 + 4 * k, P.y0 + 4 * k, P.x1 - P.x0 - 8 * k, P.y1 - P.y0 - 8 * k); g.restore();
       } else if (deco === 'frost') {
-        if (!G) { g.fillStyle = T.ink === '#FFFFFF' ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.62)'; g.fillRect(P.x0, P.y0 + 30 * k, P.x1 - P.x0, P.y1 - P.y0 - 30 * k); R.y0 = P.y0 + 30 * k; R.pad = [20, 18, 10, 18]; }
+        if (!G) {
+          const lite = photo || T.ink !== '#FFFFFF';
+          g.fillStyle = photo ? 'rgba(255,255,255,.8)' : !lite ? 'rgba(255,255,255,.14)' : T0.soft ? tint(0.1) : 'rgba(255,255,255,.62)';
+          const fy = Math.max(P.y0 + 30 * k, (hyK + 12) * k); g.fillRect(P.x0, fy, P.x1 - P.x0, P.y1 - fy); R.y0 = fy; R.pad = [20, 18, 10, 18]; // 위 작은 글씨 아래에서 판 시작
+          if (photo) PT = { ...paperPT(), bg: '#FFFFFF' };
+        }
       } else if (deco === 'paper') {
         g.save(); g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 18 * k; g.shadowOffsetY = 6 * k;
         rrect(g, P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0, 6 * k); g.fillStyle = '#FFFDF8'; g.fill(); g.restore();
@@ -356,16 +371,20 @@ export function renderDeckCard(d, size) {
       const r1 = W * 0.19, r2 = W * 0.34, hy = H - r1 - r2 * 0.95;
       [0.17, 0.5, 0.83].forEach((fx) => { const cx = W * fx; g.moveTo(cx + r1, hy); g.arc(cx, hy, r1, 0, Math.PI * 2); const cy = hy + r1 + 8 * k + r2; g.moveTo(cx + r2, cy); g.arc(cx, cy, r2, 0, Math.PI * 2); });
       g.fill(); g.restore();
-    } else if (deco === 'vsplit') { // 세로 반반: 오른쪽은 색면, 글은 왼쪽
-      const xs = Math.round(W * 0.6); g.fillStyle = T0.pairBg; g.fillRect(xs, 0, W - xs, H);
-      const lm = Math.max(22, sx + 6);
-      R = { x0: 0, x1: xs, y0: (hyK + 10) * k, y1: H - sb * k, px: lm, pad: [14, 16, 10, lm] };
+    } else if (deco === 'vsplit' || deco === 'vsplit2') { // 세로 반반: 한쪽은 색면(사진이면 사진), 글은 다른 쪽
+      const left = deco === 'vsplit', tw = Math.round(W * 0.6), lm = Math.max(22, sx + 6);
+      const tx0 = left ? 0 : W - tw, tx1 = left ? tw : W;
+      if (photo) { g.fillStyle = /^#/.test(T0.bg) && lumW(T0.bg) > 0.6 ? T0.bg : '#FFFFFF'; g.fillRect(tx0, 0, tw, H); PT = { ...paperPT(), bg: '#FFFFFF' }; headInk = PT.sub; }
+      else { g.fillStyle = blk.bg; g.fillRect(left ? tw : 0, 0, W - tw, H); }
+      if (!left) hxK = Math.round((W - tw) / k) + 20;
+      R = { x0: tx0, x1: tx1, y0: (hyK + 10) * k, y1: H - sb * k, px: left ? lm : 20, pad: [14, left ? 16 : lm, 10, left ? lm : 20] };
     } else if (deco === 'band') { // 위 색 띠 + 그 위에 걸친 흰 카드
-      const by = (st + (HP - st - sb) * 0.3) * k; g.fillStyle = T0.pairBg; g.fillRect(0, 0, W, by);
+      const by = (st + (HP - st - sb) * 0.3) * k;
+      if (photo) { g.fillStyle = T0.soft ? tint(0.06) : '#F7F4F1'; g.fillRect(0, by, W, H - by); } else { g.fillStyle = blk.bg; g.fillRect(0, 0, W, by); if (T0.soft) { g.fillStyle = tint(0.05); g.fillRect(0, by, W, H - by); } }
       const P = { x0: 14 * k, y0: by - 34 * k, x1: W - 14 * k, y1: H - 12 * k };
       g.save(); g.shadowColor = 'rgba(0,0,0,.14)'; g.shadowBlur = 16 * k; g.shadowOffsetY = 4 * k; rrect(g, P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0, 4 * k); g.fillStyle = '#FFFFFF'; g.fill(); g.restore();
       R = { x0: Math.max(P.x0 + 4 * k, sx * k), x1: Math.min(P.x1 - 4 * k, W - sx * k), y0: P.y0, y1: Math.min(P.y1 - 8 * k, H - sb * k), px: 16, pad: [22, 18, 10, 18] };
-      PT = { ...paperPT(), bg: '#FFFFFF' }; headInk = T0.pairSub;
+      PT = { ...paperPT(), bg: '#FFFFFF' }; headInk = photo ? 'rgba(255,255,255,.9)' : blk.sub;
     } else if (deco === 'notebook') { // 펼친 노트: 검은 표지 위 흰 줄 종이, 카드마다 왼쪽 · 오른쪽으로 번갈아 넘친다
       const right = (d.pg || 0) % 2 === 1, py0 = (hyK + 16) * k, py1 = H - Math.max(16, sb * 0.4) * k;
       const P = right ? { x0: 26 * k, x1: W + 30 * k } : { x0: -30 * k, x1: W - 26 * k };
@@ -376,8 +395,8 @@ export function renderDeckCard(d, size) {
       PT = paperPT();
     } else if (deco === 'split') {
       splitY = st * k + (H - (st + sb) * k) * 0.3;
-      g.fillStyle = T0.pairBg; g.fillRect(0, 0, W, splitY);
-      headInk = T0.pairSub;
+      g.fillStyle = blk.bg; g.fillRect(0, 0, W, splitY);
+      headInk = blk.sub;
     }
   }
 
@@ -471,8 +490,9 @@ export function renderDeckCard(d, size) {
         items.push({ kind: 'small', t: 'READ. COLLECT. CONNECT.', font: font(10 * k, 400, FONT_UI), ink: T.sub, ls: 2 * k, h: 14 * k });
         return { items, gap: 10 * k };
       }
-      if ((deco === 'number' || deco === 'bignum') && kind === 'quote') items.push({ kind: 'num', t: String(d.pg || 1).padStart(2, '0'), h: (deco === 'bignum' ? 88 : 50) * k, big: deco === 'bignum' });
-      if (lay === 'quote' || (deco === 'split' && kind === 'quote')) items.push({ kind: 'mark', h: 34 * k });
+      if ((hasD('number') || hasD('bignum')) && kind === 'quote') items.push({ kind: 'num', t: String(d.pg || 1).padStart(2, '0'), h: (hasD('bignum') ? 88 : 50) * k, big: hasD('bignum') });
+      if (hasD('pill') && kind === 'quote') items.push({ kind: 'pill', t: String(d.pg || 1).padStart(2, '0'), h: 22 * k });
+      if (lay === 'quote' || (hasD('split') && kind === 'quote')) items.push({ kind: 'mark', h: 34 * k });
       if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
       const txt = String(d.text || ''), spans = on ? emSpans(d.em, txt.length) : [];
       const base = 19 * f * k, em = on ? base * 1.12 * Math.max(0.5, Math.min(3, (emOne ? 1 : (+d.emSize || 1)) * emK)) : base;
@@ -542,6 +562,7 @@ export function renderDeckCard(d, size) {
       if (it.kind === 'rule') { g.fillStyle = T.accent; g.fillRect(ix(32 * k), y, 32 * k, 3 * k); }
       if (it.kind === 'num' && it.big) { g.fillStyle = rgba(/^#/.test(T.accent) ? T.accent : '#F08A8A', 0.3); g.font = font(104 * k, 800, FONT_UI); g.textAlign = 'left'; const nw = g.measureText(it.t).width; g.fillText(it.t, ix(nw), y + 80 * k); }
       else if (it.kind === 'num') { g.fillStyle = T.accent; g.font = font(54 * k, 800, FONT_UI); g.textAlign = 'left'; const nw = g.measureText(it.t).width; g.fillText(it.t, ix(nw), y + 44 * k); g.fillRect(ix(nw) + (align === 'right' ? -40 * k : nw + 10 * k) * (align === 'center' ? 0 : 1), y + 30 * k, align === 'center' ? 0 : 28 * k, 2 * k); }
+      if (it.kind === 'pill') { g.font = font(10 * k, 700, FONT_UI); const pw = g.measureText(it.t).width + 20 * k, px0 = ix(pw); rrect(g, px0, y, pw, 20 * k, 10 * k); g.fillStyle = /^#/.test(T.accent) ? T.accent : '#E05C80'; g.fill(); g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.fillText(it.t, px0 + pw / 2, y + 14 * k); g.textAlign = 'left'; }
       if (it.kind === 'mark') { g.fillStyle = T.accent; g.font = font(72 * k, 700, DFONTS.batang); g.textAlign = 'left'; g.fillText('“', ix(30 * k), y + 52 * k); }
       if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, it.lhK || 1.75, E, it.ink || T.ink, shadow, hits, !!d.ghost);
       if (it.kind === 'lines' && !d.ghost) {

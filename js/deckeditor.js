@@ -175,8 +175,10 @@ export function openDeckEditor(opts) {
     // 강조 모양: 전체 적용이면 모든 카드, 아니면 지금 카드만
     const setEmph = (id) => { if (all()) return change({ emph: id, ce: {} }); const ce = { ...s.ce }; for (const i of tgs()) ce[i] = id; change({ ce }); };
     // 테마: 전체 적용이면 모든 카드, 아니면 지금 카드만 바꾼다
+    let setTold = false;
     const pickTheme = (t) => {
-      if (all()) {
+      if (t.set && !all() && !GRP && !setTold) { setTold = true; toast('세트 테마는 모든 카드에 함께 적용돼요'); } // 세트는 카드마다 레이아웃이 바뀌는 묶음이라 한 장만 바꾸면 어울리지 않는다
+      if (all() || (t.set && !GRP)) {
         const cc = {}; for (let i = 0; i < N; i++) { const c = s.cc[i]; if (c && c.bgk === 'photo' && c.img) cc[i] = { ...c, pal: t.pal, idx: flowIdx(t, N)[i] }; }
         return change({ th: t.id, emph: null, cc, cl: {}, ct: {}, ce: {}, cf: {} });
       }
@@ -236,7 +238,7 @@ export function openDeckEditor(opts) {
     const tOf = (i) => { const c = colorAt(i), pal = palOf(c.pal); return c.hex ? colorOf({ ...pal, c: [c.hex, ...pal.c] }, 0) : colorOf(pal, c.idx); }; // 직접 고른 바탕색이 있으면 그 색으로
     const specOf = (i) => {
       const c = colorAt(i), card = CARDS[i];
-      return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture, deco: thAt(i).deco || '' }, layout: layoutAt(i), pg: i,
+      return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture, deco: thAt(i).deco || '', soft: !!thAt(i).soft }, layout: layoutAt(i), pg: i,
         bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' || c.ph ? phOf(c) : null, fs: s.cs[i] || 1, emSize: s.ces[i] || 1, lineH: s.clh[i] || 0, roles: card.kind === 'quote' ? s.cr[i] || null : null, emc: s.emc || '', ratio: s.ratio,
         text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i, boxes: s.tb[i] || null, ghostBox: s.gbox && s.gbox.i === i ? s.gbox.k : -1 };
     };
@@ -468,7 +470,7 @@ export function openDeckEditor(opts) {
     const slider = (name, min, max, step, val, fn, fmt) => `<label class="srow"><span style="width:34px;font-weight:700">${name}</span><input class="rng" type="range" min="${min}" max="${max}" step="${step}" value="${val}" ${I((v) => fn(v))} aria-label="${name}" style="--p:${pct(val, min, max)}"><span style="width:34px;text-align:right;color:#8A837A">${fmt ? fmt(val) : pct(val, min, max)}</span></label>`;
     const popt = (list, curId, fn) => list.map(([id, name]) => { const on = id === curId; return `<button class="fchip" ${A(() => fn(id))} aria-pressed="${on}" style="background:${on ? '#1E1C1A' : '#F4F0EA'};color:${on ? '#FFFFFF' : '#6E675E'}">${name}</button>`; }).join('');
 
-    const sheetTheme = () => `<div style="display:flex;flex-direction:column;gap:8px"><div class="rail" style="gap:8px;justify-content:space-between;overflow:visible;padding-top:6px">${THEMES.map((t) => { const on = t.id === thAt(s.sel).id; return `<button class="ttile" ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}"><span style="display:block;width:50px;height:63px;position:relative;overflow:hidden;border-radius:10px;box-shadow:0 0 0 2px ${on ? '#2A2723' : 'transparent'},0 6px 14px rgba(60,40,20,.14)"><canvas data-tt="${t.id}" style="width:50px;height:63px;display:block"></canvas></span><span style="font-size:10px;font-weight:700;color:#2A2723;white-space:nowrap;font-family:${DFONTS[t.font]}">${t.name}</span></button>`; }).join('')}</div></div>`;
+    const sheetTheme = () => `<div style="display:flex;flex-direction:column;gap:8px"><div class="rail" style="gap:8px;justify-content:space-between;overflow:visible;padding-top:6px">${THEMES.map((t) => { const on = t.id === thAt(s.sel).id, tw = t.set ? 90 : 50; return `<button class="ttile" ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}${t.set ? ` 세트, 레이아웃 ${t.deco.length}가지` : ''}"><span style="display:block;width:${tw}px;height:63px;position:relative;overflow:hidden;border-radius:10px;box-shadow:0 0 0 2px ${on ? '#2A2723' : 'transparent'},0 6px 14px rgba(60,40,20,.14)"><canvas data-tt="${t.id}" style="width:${tw}px;height:63px;display:block"></canvas></span><span style="font-size:10px;font-weight:700;color:#2A2723;white-space:nowrap;font-family:${DFONTS[t.font]}">${t.name}</span></button>`; }).join('')}</div></div>`;
 
     const sheetColor = () => {
       const cur = colorAt(s.sel), curPal = palOf(cur.pal), grad = cur.bgk === 'grad';
@@ -482,7 +484,7 @@ export function openDeckEditor(opts) {
     };
 
     // 테마·색도 효과·사진과 같은 떠 있는 어두운 툴바
-    const themeBar = () => `<div class="floatbar" role="dialog" aria-label="테마"><div data-keep="themes" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:10px;padding:8px 12px 6px;scrollbar-width:none">${THEMES.map((t) => { const on = t.id === thAt(s.sel).id; return `<button ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}" style="flex-shrink:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px"><span aria-hidden="true" style="width:40px;height:50px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-tt="${t.id}" style="display:block;width:40px;height:50px"></canvas></span><span style="font-size:9px;font-weight:700;white-space:nowrap;color:${on ? '#FFFFFF' : '#A89F94'};font-family:${DFONTS[t.font].replace(/"/g, "'")}">${t.name}</span></button>`; }).join('')}</div></div>`;
+    const themeBar = () => `<div class="floatbar" role="dialog" aria-label="테마"><div data-keep="themes" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:10px;padding:8px 12px 6px;scrollbar-width:none">${THEMES.map((t, j) => { const on = t.id === thAt(s.sel).id, tw = t.set ? 72 : 40; return `${j && !t.set && THEMES[j - 1].set ? '<span aria-hidden="true" style="flex-shrink:0;width:1px;align-self:stretch;margin:6px 2px 20px;background:rgba(255,255,255,.22)"></span>' : ''}<button ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}${t.set ? ` 세트, 레이아웃 ${t.deco.length}가지` : ''}" style="flex-shrink:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px"><span aria-hidden="true" style="width:${tw}px;height:50px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-tt="${t.id}" style="display:block;width:${tw}px;height:50px"></canvas></span><span style="font-size:9px;font-weight:700;white-space:nowrap;color:${on ? '#FFFFFF' : '#A89F94'};font-family:${DFONTS[t.font].replace(/"/g, "'")}">${t.name}</span></button>`; }).join('')}</div></div>`;
     const colorBar = () => {
       const cur = colorAt(s.sel), curPal = palOf(cur.pal), grad = cur.bgk === 'grad', LT = '#E8E1D7', DK = '#2A2723';
       const SEP = '<span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>';
@@ -845,7 +847,16 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     const fillMinis = async () => {
       for (const cv of layer.querySelectorAll('canvas[data-tt]')) {
         const t = themeOf(cv.dataset.tt), key = t.id + s.ratio;
-        if (!themeCache.has(key)) themeCache.set(key, renderDeckCard({ kind: 'quote', series: false, T: { ...colorOf(palOf(t.pal), t.idx), font: t.font, emph: t.emph, layout: t.layout, texture: !!t.texture, deco: t.deco || '' }, layout: t.layout, pg: 1, bgk: 'flat', fs: 1, ratio: '4:5', text: SAMPLE, em: pickEm(SAMPLE), title: '', author: '' }, [150, 188]));
+        if (!themeCache.has(key)) {
+          const pal = palOf(t.pal), idxs = flowIdx(t, 3);
+          const one = (pg) => renderDeckCard({ kind: 'quote', series: false, T: { ...colorOf(pal, idxs[pg - 1]), font: t.font, emph: t.emph, layout: t.layout, texture: !!t.texture, deco: t.deco || '', soft: !!t.soft }, layout: t.layout, pg, bgk: 'flat', fs: 1, ratio: '4:5', text: SAMPLE, em: pickEm(SAMPLE), title: '', author: '' }, [150, 188]);
+          if (!t.set) themeCache.set(key, one(1));
+          else { // 세트: 세 장을 겹쳐 놓아 레이아웃이 바뀌는 걸 보여 준다
+            const cv2 = document.createElement('canvas'); cv2.width = 270; cv2.height = 188; const cg = cv2.getContext('2d');
+            [3, 2, 1].forEach((pg) => { const x = (pg - 1) * 60; cg.save(); cg.shadowColor = 'rgba(0,0,0,.35)'; cg.shadowBlur = 10; cg.drawImage(one(pg), x, 0); cg.restore(); });
+            themeCache.set(key, cv2);
+          }
+        }
         const src = themeCache.get(key); cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0);
       }
       const flts = layer.querySelectorAll('canvas[data-flt]');
