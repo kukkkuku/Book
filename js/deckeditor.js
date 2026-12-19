@@ -215,7 +215,7 @@ export function openDeckEditor(opts) {
     const tOf = (i) => { const c = colorAt(i), pal = palOf(c.pal); return c.hex ? colorOf({ ...pal, c: [c.hex, ...pal.c] }, 0) : colorOf(pal, c.idx); }; // 직접 고른 바탕색이 있으면 그 색으로
     const specOf = (i) => {
       const c = colorAt(i), card = CARDS[i];
-      return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture }, layout: layoutAt(i),
+      return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture, deco: thAt(i).deco || '' }, layout: layoutAt(i), pg: i,
         bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' || c.ph ? phOf(c) : null, fs: s.cs[i] || 1, emSize: s.ces[i] || 1, lineH: s.clh[i] || 0, roles: card.kind === 'quote' ? s.cr[i] || null : null, emc: s.emc || '', ratio: s.ratio,
         text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i, boxes: s.tb[i] || null, ghostBox: s.gbox && s.gbox.i === i ? s.gbox.k : -1 };
     };
@@ -824,7 +824,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     const fillMinis = async () => {
       for (const cv of layer.querySelectorAll('canvas[data-tt]')) {
         const t = themeOf(cv.dataset.tt), key = t.id + s.ratio;
-        if (!themeCache.has(key)) themeCache.set(key, renderDeckCard({ kind: 'quote', series: false, T: { ...colorOf(palOf(t.pal), t.idx), font: t.font, emph: t.emph, layout: t.layout, texture: !!t.texture }, layout: t.layout, bgk: 'flat', fs: 1, ratio: '4:5', text: SAMPLE, em: pickEm(SAMPLE), title: '', author: '' }, [150, 188]));
+        if (!themeCache.has(key)) themeCache.set(key, renderDeckCard({ kind: 'quote', series: false, T: { ...colorOf(palOf(t.pal), t.idx), font: t.font, emph: t.emph, layout: t.layout, texture: !!t.texture, deco: t.deco || '' }, layout: t.layout, pg: 1, bgk: 'flat', fs: 1, ratio: '4:5', text: SAMPLE, em: pickEm(SAMPLE), title: '', author: '' }, [150, 188]));
         const src = themeCache.get(key); cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0);
       }
       const flts = layer.querySelectorAll('canvas[data-flt]');

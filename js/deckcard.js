@@ -29,6 +29,12 @@ export const THEMES = [
   { id: 'berry', name: '베리 포스터', pal: 'berry', idx: 1, flow: 'pal', layout: 'bottom', emph: 'box', font: 'sans' },
   { id: 'garden', name: '정원 손글씨', pal: 'sage', idx: 3, flow: 'alt', layout: 'center', emph: 'wavy', font: 'hand' },
   { id: 'dusk', name: '해질녘', pal: 'dusk', idx: 4, flow: 'pal', layout: 'left', emph: 'underline', font: 'batang' },
+  // 모양(deco)이 다른 테마: 액자 · 메모지 · 매거진 번호 · 투톤 · 아치
+  { id: 'frame', name: '클래식 액자', pal: 'lavender', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang', deco: 'frame' },
+  { id: 'memo', name: '메모지', pal: 'peach', idx: 1, flow: 'pal', layout: 'top-left', emph: 'marker', font: 'dodum', deco: 'paper' },
+  { id: 'mag', name: '매거진', pal: 'blue', idx: 4, flow: 'alt', layout: 'top-left', emph: 'gold', font: 'sans', deco: 'number' },
+  { id: 'split', name: '투톤', pal: 'forest', idx: 3, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'batang', deco: 'split' },
+  { id: 'arch', name: '아치', pal: 'berry', idx: 4, flow: 'alt', layout: 'center', emph: 'box', font: 'yeon', deco: 'arch' },
 ];
 export const RATIO_H = { '4:5': 375, '1:1': 300, '9:16': 533.33 };
 export const RATIO_PX = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] };
@@ -210,7 +216,7 @@ export function renderDeckCard(d, size) {
   // 번짐·글 상자는 사진이 없는 카드에도 쓴다 (사진 효과만 사진이 있을 때)
   const ph = { zoom: 1, filter: '', dark: 0.18, soft: 0, contrast: 0, ...(d.ph || {}), fade: { kind: '', dir: 'bottom', str: 0.7, range: 0.75, color: '#000000', ...((d.ph && d.ph.fade) || {}) }, glass: { tone: '', pos: 'center', blur: 14, op: 0.28, shape: 'box', ...((d.ph && d.ph.glass) || {}) } };
   const G = ph.glass.tone ? ph.glass : null, F = ph.fade.kind && (photo || ph.fade.kind !== 'blur') ? ph.fade : null;
-  const T = photo || (G && G.tone === 'dark') ? { ...T0, ink: '#FFFFFF', sub: 'rgba(255,255,255,.86)', accent: '#F2CF5B', mark: 'rgba(242,207,91,.55)' } : T0;
+  let T = photo || (G && G.tone === 'dark') ? { ...T0, ink: '#FFFFFF', sub: 'rgba(255,255,255,.86)', accent: '#F2CF5B', mark: 'rgba(242,207,91,.55)' } : T0;
   const fam = DFONTS[T.font] || DFONTS.batang;
   const kind = d.kind || 'quote';
   const layout = d.layout || T.layout;
@@ -260,15 +266,47 @@ export function renderDeckCard(d, size) {
     drawFade(false);
   }
 
+  // ── 테마 모양(deco): 액자 · 메모지 · 투톤 · 아치 · 매거진 번호 ──
+  const deco0 = kind === 'intro' ? '' : String((d.deco !== undefined ? d.deco : T0.deco) || '');
+  const deco = kind === 'cover' ? (deco0 === 'frame' ? 'frame' : '') : G && !['frame', 'number'].includes(deco0) ? '' : kind === 'end' && deco0 === 'number' ? '' : deco0;
+  let R = null, PT = null, splitY = 0, headInk = null;
+  {
+    const mxs = Math.max(14, sx + 4) * k;
+    if (deco === 'frame') {
+      R = { x0: mxs, y0: (st + 26) * k, x1: W - mxs, y1: H - (sb + 6) * k, px: 16, pad: [26, 20, 12, 20] };
+      g.save(); g.strokeStyle = rgba(/^#/.test(T.ink) ? T.ink : '#1E1C1A', 0.5); g.lineWidth = 1 * k; g.strokeRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0);
+      g.lineWidth = 0.6 * k; g.globalAlpha = 0.7; g.strokeRect(R.x0 + 4 * k, R.y0 + 4 * k, R.x1 - R.x0 - 8 * k, R.y1 - R.y0 - 8 * k); g.restore();
+    } else if (deco === 'paper') {
+      R = { x0: mxs, y0: (st + 28) * k, x1: W - mxs, y1: H - (sb + 10) * k, px: 18, pad: [26, 20, 12, 20] };
+      g.save(); g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 18 * k; g.shadowOffsetY = 6 * k;
+      rrect(g, R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0, 6 * k); g.fillStyle = '#FFFDF8'; g.fill(); g.restore();
+      g.save(); g.translate((R.x0 + R.x1) / 2, R.y0); g.rotate(-0.06); g.fillStyle = 'rgba(243,227,181,.88)'; g.shadowColor = 'rgba(0,0,0,.12)'; g.shadowBlur = 3 * k; g.fillRect(-30 * k, -8 * k, 60 * k, 16 * k); g.restore(); // 마스킹 테이프
+      const acc = cr(T0.accent, '#FFFDF8') >= 2.5 ? T0.accent : '#E0573F';
+      PT = { ...T0, bg: '#FFFDF8', ink: '#1E1C1A', sub: 'rgba(30,28,26,.6)', accent: acc, mark: /^rgba/.test(T0.mark) && !/255,255,255/.test(T0.mark) ? T0.mark : 'rgba(246,216,96,.6)' };
+    } else if (deco === 'arch') {
+      const ax0 = Math.max(20, sx + 8) * k;
+      R = { x0: ax0, y0: (st + 30) * k, x1: W - ax0, y1: H - (sb + 10) * k, px: 22, pad: [14, 22, 12, 22] };
+      const r = (R.x1 - R.x0) / 2; R.top = r * 0.6;
+      g.save(); g.beginPath(); g.moveTo(R.x0, R.y1); g.lineTo(R.x0, R.y0 + r); g.arc((R.x0 + R.x1) / 2, R.y0 + r, r, Math.PI, 0); g.lineTo(R.x1, R.y1); g.closePath();
+      g.fillStyle = T0.pairBg; g.shadowColor = 'rgba(0,0,0,.12)'; g.shadowBlur = 14 * k; g.shadowOffsetY = 4 * k; g.fill(); g.restore();
+      const acc = cr(T0.bg, T0.pairBg) >= 2.2 ? T0.bg : T0.pairInk;
+      PT = { ...T0, bg: T0.pairBg, ink: T0.pairInk, sub: T0.pairSub, accent: acc, mark: rgba(acc, 0.45) };
+    } else if (deco === 'split') {
+      splitY = st * k + (H - (st + sb) * k) * 0.3;
+      g.fillStyle = T0.pairBg; g.fillRect(0, 0, W, splitY);
+      headInk = T0.pairSub;
+    }
+  }
+
   // ── 위 · 아래 작은 글씨 ──
   g.textBaseline = 'alphabetic';
   if (d.series !== false) {
-  g.fillStyle = (photo ? T : T0).sub; g.font = font(9 * k, 700, FONT_UI); // 상자 밖 글씨는 바탕 색에 맞춘다
+  g.fillStyle = headInk || (photo ? T : T0).sub; g.font = font(9 * k, 700, FONT_UI); // 상자 밖 글씨는 바탕 색에 맞춘다
   spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), Math.max(22, sx + 6) * k, (st + 16) * k, 1.6 * k, 'left'); // 맨 위에 조금 더 붙인다
   if (d.handle) { g.font = font(9 * k, 400, FONT_UI); if (foot) spaced(g, '@' + d.handle, W - Math.max(22, sx + 6) * k, (st + 16) * k, 1 * k, 'right'); else spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
   }
   if (foot) {
-    const P = photo ? T : T0, mx = Math.max(22, sx + 6) * k, fw = W - 2 * mx, yb = H - (sb + 12) * k; // 안전 영역 안쪽 맨 아래
+    const P = PT || (photo ? T : T0), mx = R ? R.x0 + R.px * k : Math.max(22, sx + 6) * k, fw = (R ? R.x1 + R.x0 : W) - 2 * mx, yb = R ? R.y1 - 14 * k : H - (sb + 12) * k; // 안전 영역 안쪽 맨 아래 (액자·메모지·아치면 그 안쪽)
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.font = font(8.5 * k, 500, FONT_UI); g.fillStyle = P.sub; g.textAlign = 'right'; g.fillText('독서 아틀라스', W - mx, yb); const bw = g.measureText('독서 아틀라스').width + 12 * k; g.textAlign = 'left';
     const au = String(d.author || '');
@@ -283,6 +321,7 @@ export function renderDeckCard(d, size) {
     g.save(); g.globalAlpha = 0.35; g.fillStyle = P.sub; g.fillRect(mx, ty - (tz + 10) * k, fw, Math.max(1, 0.6 * k)); g.restore();
   }
 
+  if (PT) T = PT; // 메모지·아치 안의 글은 그 판 색에 맞춘다
   // ── 강조 모양 ──
   const on = kind === 'quote' && T.emph !== 'none';
   const E = {};
@@ -292,7 +331,7 @@ export function renderDeckCard(d, size) {
     if (T.emph === 'underline') E.line = acc;
     if (T.emph === 'marker') E.marker = mk;
     if (T.emph === 'gold') E.ink = acc;
-    if (T.emph === 'box') { E.bgBox = ec || T.ink; E.ink = ec ? (lumE(ec) > 0.6 ? '#151515' : '#FFFFFF') : (photo ? '#151515' : T.bg); }
+    if (T.emph === 'box') { E.bgBox = ec || T.ink; E.ink = ec ? (lumE(ec) > 0.6 ? '#151515' : '#FFFFFF') : (photo && !PT ? '#151515' : T.bg); }
     if (T.emph === 'wavy') E.wavy = acc;
   }
 
@@ -303,7 +342,7 @@ export function renderDeckCard(d, size) {
   if (VH) L = [VH[1], VH[2], { top: [52, 30, 44, 30], center: [34, 30, 44, 30], bottom: [34, 30, 54, 30] }[VH[1]]];
   const [vj, ha] = L;
   const glass = !!G;
-  const shadow = photo && !glass ? 10 * k : 0;
+  const shadow = photo && !glass && !PT ? 10 * k : 0;
 
   if (kind === 'cover') {
     const coverH = VH ? VH[2] : (lay !== 'center' && lay !== 'quote' ? 'left' : 'center');
@@ -333,8 +372,10 @@ export function renderDeckCard(d, size) {
     g.shadowColor = 'transparent';
   } else if (kind !== 'intro') { // 첫 화면 카드는 바탕만 두고 직접 만든 글 상자만 그린다
     // 글 상자 자리
-    const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : foot ? [L[2][0], L[2][1], Math.min(L[2][2], 14), L[2][3]] : L[2]; // 아래 책 정보 줄이 있으면 그 줄이 간격이 되니 아래 여백은 줄인다
-    const boxX = (glass ? gx : ex) * k, boxW = W - 2 * boxX, innerW = boxW - (pad[1] + pad[3]) * k;
+    const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : R ? R.pad : splitY ? [24, L[2][1], foot ? 14 : L[2][2], L[2][3]] : foot ? [L[2][0], L[2][1], Math.min(L[2][2], 14), L[2][3]] : L[2]; // 아래 책 정보 줄이 있으면 그 줄이 간격이 되니 아래 여백은 줄인다
+    const boxX = R && !glass ? R.x0 : (glass ? gx : ex) * k, boxW = R && !glass ? R.x1 - R.x0 : W - 2 * boxX, innerW = boxW - (pad[1] + pad[3]) * k;
+    // 유리 상자가 아닐 때 글 자리: 보통은 안전 영역 전체, 액자·메모지·아치면 그 안, 투톤이면 아래 칸
+    const nbY = R ? R.y0 + (R.top || 0) : splitY || st * k, nbH = (R ? R.y1 : H - sb * k) - fh * k - nbY;
     const align = ha;
     let fsK = fs, emK = 1, emOne = false; // emK: 카드가 넘칠 때 강조 글을 먼저 줄이는 몫
     const build = (f) => {
@@ -347,7 +388,8 @@ export function renderDeckCard(d, size) {
         items.push({ kind: 'small', t: 'READ. COLLECT. CONNECT.', font: font(10 * k, 400, FONT_UI), ink: T.sub, ls: 2 * k, h: 14 * k });
         return { items, gap: 10 * k };
       }
-      if (lay === 'quote') items.push({ kind: 'mark', h: 34 * k });
+      if (deco === 'number' && kind === 'quote') items.push({ kind: 'num', t: String(d.pg || 1).padStart(2, '0'), h: 50 * k });
+      if (lay === 'quote' || (deco === 'split' && kind === 'quote')) items.push({ kind: 'mark', h: 34 * k });
       if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
       const txt = String(d.text || ''), spans = on ? emSpans(d.em, txt.length) : [];
       const base = 19 * f * k, em = on ? base * 1.12 * Math.max(0.5, Math.min(3, (emOne ? 1 : (+d.emSize || 1)) * emK)) : base;
@@ -388,7 +430,7 @@ export function renderDeckCard(d, size) {
     };
     let B = build(fsK);
     const contentH = (b) => b.items.reduce((a, it) => a + it.h, 0) + b.gap * Math.max(0, b.items.length - 1);
-    const availH = glass ? H - (30 + st + 44 + sb + fh) * k - (pad[0] + pad[2]) * k : H - (st + sb + fh) * k - (pad[0] + pad[2]) * k;
+    const availH = glass ? H - (30 + st + 44 + sb + fh) * k - (pad[0] + pad[2]) * k : nbH - (pad[0] + pad[2]) * k;
     while (contentH(B) > availH && fsK > 0.4) { fsK *= 0.93; B = build(fsK); } // 자리가 모자라면 강조는 고른 크기 그대로 두고 본문을 조금씩 줄인다 (행간 비율은 그대로)
     usedFs = fsK; usedEm = (+d.emSize || 1) * emK;
     // 강조를 키우기 전(강조 1배)이라면 본문이 얼마였을지: 편집기가 '본문이 너무 작아지는지'를 이것과 견준다
@@ -409,12 +451,13 @@ export function renderDeckCard(d, size) {
       const sh = g.createLinearGradient(0, boxY, 0, boxY + boxH); sh.addColorStop(0, 'rgba(255,255,255,.22)'); sh.addColorStop(0.45, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(boxX, boxY, boxW, boxH); // 위쪽 반짝임
       g.restore();
       if (!gBand) { g.save(); rrect(g, boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1, r); g.strokeStyle = G.tone === 'dark' ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.5)'; g.lineWidth = (G.tone === 'dark' ? 1 : 1.5) * k; g.stroke(); g.restore(); }
-    } else { boxY = st * k; boxH = H - (st + sb + fh) * k; }
+    } else { boxY = nbY; boxH = nbH; }
     const inX = boxX + pad[3] * k, inTop = boxY + pad[0] * k, inH = boxH - (pad[0] + pad[2]) * k;
     let y = glass ? inTop : vj === 'top' ? inTop : vj === 'bottom' ? inTop + inH - ch : inTop + (inH - ch) / 2;
     const ix = (w) => (align === 'center' ? inX + (innerW - w) / 2 : align === 'right' ? inX + innerW - w : inX);
     for (const it of B.items) {
       if (it.kind === 'rule') { g.fillStyle = T.accent; g.fillRect(ix(32 * k), y, 32 * k, 3 * k); }
+      if (it.kind === 'num') { g.fillStyle = T.accent; g.font = font(54 * k, 800, FONT_UI); g.textAlign = 'left'; const nw = g.measureText(it.t).width; g.fillText(it.t, ix(nw), y + 44 * k); g.fillRect(ix(nw) + (align === 'right' ? -40 * k : nw + 10 * k) * (align === 'center' ? 0 : 1), y + 30 * k, align === 'center' ? 0 : 28 * k, 2 * k); }
       if (it.kind === 'mark') { g.fillStyle = T.accent; g.font = font(72 * k, 700, DFONTS.batang); g.textAlign = 'left'; g.fillText('“', ix(30 * k), y + 52 * k); }
       if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, it.lhK || 1.75, E, it.ink || T.ink, shadow, hits, !!d.ghost);
       if (it.kind === 'lines' && !d.ghost) {
