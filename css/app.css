@@ -872,3 +872,41 @@ html, body { background: var(--bg); }
 .pg-tile small { font-size: 10.5px; font-weight: 700; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pg-tile.add .pg-img { display: grid; place-items: center; font-size: 28px; color: var(--ink2); background: rgba(255,255,255,.6); border: 1.5px dashed var(--dash); box-shadow: none; }
 @media (min-width: 700px) { .pg-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } .tslot { flex-basis: min(84%, 560px); } }
+
+/* ═════════ 책 화면: 아래 버튼 줄 대신 오른쪽 아래 플로팅 버튼 ═════════ */
+#bookView.hasbook #bar { display: none; }
+#bookView.hasbook #track { padding-bottom: calc(14px + var(--sab)); }
+#bookView.hasbook #trackRow { padding: 4px 0 10px; }
+#bookView.hasbook .tslot { flex-basis: 86%; }
+#bookView.hasbook #trackRow::before, #bookView.hasbook #trackRow::after { flex-basis: calc(7% - 12px); }
+#bookView.hasbook #trackInfo { text-align: left; padding-left: 7%; min-height: 30px; line-height: 30px; }
+#bookView.hasbook #dock { bottom: calc(24px + var(--sab)); right: 96px; align-items: flex-start; }
+#rowBook { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+#rowBook > * { pointer-events: auto; }
+#fabBack { position: absolute; inset: 0; background: rgba(30,28,26,.28); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+#fabBtn { position: absolute; right: 18px; bottom: calc(16px + var(--sab)); width: 60px; height: 60px; border-radius: 30px; display: grid; place-items: center; background: #2a2723; color: #fff; box-shadow: 0 8px 22px rgba(42,39,35,.32); transition: transform .2s, background .2s; }
+#fabBtn svg { transition: transform .2s; }
+#fabBtn.on { background: #fff; color: var(--ink); } #fabBtn.on svg { transform: rotate(45deg); }
+#fabBtn:active { transform: scale(.94); }
+#fabList { position: absolute; right: 18px; bottom: calc(90px + var(--sab)); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; animation: fabUp .18s ease-out; }
+#fabList #pgGroup { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+#fabList hr { width: 40px; border: 0; border-top: 1.5px solid rgba(255,255,255,.7); margin: 0 10px 0 0; align-self: flex-end; }
+@keyframes fabUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.fi { display: flex; align-items: center; gap: 10px; padding: 0; }
+.fi span { background: #fff; color: var(--ink); font-size: 14.5px; font-weight: 800; padding: 9px 14px; border-radius: 12px; box-shadow: var(--shadow); white-space: nowrap; }
+.fi i { width: 50px; height: 50px; border-radius: 25px; background: #fff; display: grid; place-items: center; box-shadow: var(--shadow); margin-right: 5px; }
+.fi i svg { width: 23px; height: 23px; fill: none; stroke: #1e1c1a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fi.danger span { color: var(--danger); }
+.fi.shoot i { background: var(--coral); } .fi.shoot i svg { stroke: #fff; }
+.fi.on i { background: var(--coral); } .fi.on i svg { stroke: #fff; }
+.fi:active i { transform: scale(.94); }
+
+/* 드롭 목록 (서재 책 카드 ⋯) */
+#dropBack { position: fixed; inset: 0; z-index: 60; }
+#dropMenu { position: fixed; z-index: 61; min-width: 200px; background: #fff; border-radius: 14px; padding: 5px; box-shadow: 0 0 0 1px rgba(42,39,35,.06), 0 12px 32px rgba(42,39,35,.18); animation: dropIn .14s ease-out; }
+@keyframes dropIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+#dropMenu button { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: 42px; padding: 0 12px; border-radius: 9px; font-size: 15px; font-weight: 600; color: var(--ink); text-align: left; }
+#dropMenu button:active { background: var(--soft); }
+#dropMenu button.danger { color: var(--danger); }
+#dropMenu em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ink2); }
+#dropMenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 8px; }

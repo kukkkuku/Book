@@ -220,8 +220,10 @@ function renderStage0() {
 function updateFab() {
   const it = S.preview ? null : currentItem();
   $('#actAnalyze').classList.toggle('on', !!it && it.kind === 'analysis');
-  $('#rowBook').hidden = !S.book;
+  $('#rowBook').hidden = !S.book || !!S.preview;
   $('#rowNew').hidden = !!S.book;
+  $('#bookView').classList.toggle('hasbook', !!S.book);
+  if (!S.book || S.preview) fabOpen(false);
 }
 
 // ───── 카드 편집기처럼: 페이지를 옆으로 넘기는 카드 줄 · 모아보기 · 크게 보기 ─────
@@ -298,6 +300,19 @@ function toggleGrid(force) {
     }),
     el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))));
   g.hidden = false; g.scrollTop = 0; $('#btnGrid').classList.add('on');
+}
+
+// 오른쪽 아래 플로팅 버튼: 누르면 기능이 위로 펼쳐진다
+function fabOpen(on) {
+  const list = $('#fabList'); if (!list) return;
+  list.hidden = !on; $('#fabBack').hidden = !on;
+  $('#fabBtn').classList.toggle('on', on); $('#fabBtn').setAttribute('aria-expanded', String(on));
+  $('#fabBtn').setAttribute('aria-label', on ? '기능 닫기' : '기능 열기');
+}
+function bindFab() {
+  $('#fabBtn').onclick = () => fabOpen($('#fabList').hidden);
+  $('#fabBack').onclick = () => fabOpen(false);
+  $('#fabList').addEventListener('click', (e) => { if (e.target.closest('button')) setTimeout(() => fabOpen(false), 0); }); // 고른 뒤에는 접는다
 }
 
 function go(delta) {
@@ -856,7 +871,7 @@ function toggleAnalyzeMenu() {
     el('hr'),
     el('button', { role: 'menuitem', 'data-cmd': 'materials', onclick: () => { closeAnalyzeMenu(); openMaterials(); } }, el('span', {}, el('b', { text: '자료 입력' }), el('small', { text: '목차 · 소개 · 메모를 넣어 분석 재료 늘리기' }))),
   );
-  const r = $('#actAnalyze').getBoundingClientRect();
+  const r = $('#fabBtn').getBoundingClientRect();
   menu.style.bottom = `${window.innerHeight - r.top + 8}px`;
   menu.hidden = false; $('#menuBack').hidden = false;
   // 버튼 오른쪽 끝에 맞추되, 메뉴가 화면 왼쪽·오른쪽 밖으로 나가지 않게 한다 (버튼이 왼쪽에 있어도 잘리지 않음)
@@ -871,37 +886,48 @@ function menuItem(label, onclick, { danger = false, sub = '' } = {}) {
   return el('button', { class: 'menu-item' + (danger ? ' danger' : ''), onclick: () => { closeSheet(true); onclick(); } }, el('span', {}, label, sub ? el('small', { text: sub }) : null));
 }
 // 책 전체에 대한 메뉴 (이미지 한 장에 대한 일은 이미지 위 ⋯ 버튼에 있다)
-async function openMenu({ lib = false } = {}) {
+// 책 메뉴: 서재의 책 카드 ⋯ 를 누르면 그 자리에서 아래로 펼쳐지는 간단한 목록
+async function openMenu({ lib = false, anchor = null } = {}) {
   if (!S.book) return;
   const b = S.book;
   const trashN = await DB.countTrash(b.id).catch(() => 0);
   const exN = (b.excerpts || []).length;
-  const tile = (icon, label, fn, { danger = false, badge = 0, wide = false } = {}) => el('button', { class: 'tile' + (danger ? ' danger' : ''), style: wide ? 'grid-column:1/-1' : null, onclick: () => { closeSheet(true); fn(); } },
-    el('span', { class: 'ic', text: icon }), el('span', { class: 'lb', text: label }), badge ? el('em', { text: String(badge) }) : null);
   const inBook = (fn) => async () => { if (lib) await openBookFromLibrary(b.id); fn(); }; // 책 화면에 결과가 보이는 일은 책을 연 뒤에
   const then = (fn) => async () => { await fn(); if (lib) renderLibrary(); }; // 서재에서 고쳤으면 서재 목록도 다시 그린다
   const items = await DB.listItems(b.id).catch(() => []);
   const have = new Set(items.map((x) => x.id));
   const deckIds = ((b.deck && b.deck.cards) || []).map((c) => c.itemId).filter((id) => id && have.has(id));
   // 쓰는 순서대로: 모으기 → 만들기 → 책 정보. 책 화면이나 카드 편집기에 이미 있는 일은 여기 두지 않는다
-  openSheet([
-    el('h2', { text: lib ? b.title : '메뉴' }),
-    el('h3', { class: 'menu-h', text: '모으기' }),
-    el('div', { class: 'tiles' },
-      tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
-      tile('📝', ANALYSIS ? '분석 자료 입력' : '목차 · 메모', inBook(() => openMaterials())),
-      tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
-    el('h3', { class: 'menu-h', text: '만들기' }),
-    el('div', { class: 'tiles c2' },
-      tile('🗂️', exN ? '카드뉴스 만들기' : '카드뉴스', () => (exN ? deckSheet(b.id) : excerptsSheet(b.id)), { badge: deckIds.length }),
-      tile('📄', 'PDF로 저장', () => exportSheet(b.id))),
-    el('h3', { class: 'menu-h', text: '책 정보' }),
-    el('div', { class: 'tiles c2' },
-      tile('✏️', '정보 수정', then(editBookInfo)),
-      tile('📁', '폴더 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(b.id); toast('폴더를 옮겼어요'); })),
-      tile('🗑️', '책 삭제', () => deleteBook(), { danger: true, wide: true })),
+  dropMenu(anchor, [
+    { label: '발췌한 문장', n: exN, run: () => excerptsSheet(b.id) },
+    { label: ANALYSIS ? '분석 자료 입력' : '목차 · 메모', run: inBook(() => openMaterials()) },
+    { label: '삭제한 사진', n: trashN, run: () => trashSheet(b.id) },
+    null,
+    { label: '카드뉴스 만들기', n: deckIds.length, run: () => (exN ? deckSheet(b.id) : excerptsSheet(b.id)) },
+    { label: 'PDF로 저장', run: () => exportSheet(b.id) },
+    null,
+    { label: '정보 수정', run: then(editBookInfo) },
+    { label: '폴더 이동', run: () => moveSheet(S.book, async () => { S.book = await DB.getBook(b.id); toast('폴더를 옮겼어요'); }) },
+    null,
+    { label: '책 삭제', danger: true, run: () => deleteBook() },
   ]);
 }
+
+// 누른 자리에서 펼쳐지는 드롭 목록. rows 의 null 은 구분선
+function dropMenu(anchor, rows) {
+  closeDrop();
+  const back = el('div', { id: 'dropBack', onclick: () => closeDrop() });
+  const menu = el('div', { id: 'dropMenu', role: 'menu' }, ...rows.map((r) => r ? el('button', { role: 'menuitem', class: r.danger ? 'danger' : '', onclick: () => { closeDrop(); r.run(); } },
+    el('span', { text: r.label }), r.n ? el('em', { text: String(r.n) }) : null) : el('hr')));
+  document.body.append(back, menu);
+  const ar = anchor ? anchor.getBoundingClientRect() : { top: 80, bottom: 80, right: window.innerWidth - 12 };
+  const mh = menu.offsetHeight, mw = menu.offsetWidth, vh = window.innerHeight;
+  const below = ar.bottom + 6 + mh <= vh - 12;
+  menu.style.top = (below ? ar.bottom + 6 : Math.max(12, ar.top - 6 - mh)) + 'px';
+  menu.style.left = Math.max(12, Math.min(ar.right - mw, window.innerWidth - mw - 12)) + 'px';
+  menu.style.transformOrigin = below ? 'top right' : 'bottom right';
+}
+function closeDrop() { document.getElementById('dropMenu')?.remove(); document.getElementById('dropBack')?.remove(); }
 
 // 지금 보는 이미지 한 장에 대한 메뉴 (이미지 위 ⋯ 버튼)
 async function toggleImageMenu() {
@@ -917,7 +943,7 @@ async function toggleImageMenu() {
     item('📤', '사진 앱에 저장 · 공유', 'iPhone에서는 ‘이미지 저장’을 고르세요', () => shareItem(it)),
     item('📸', '인스타로 보내기', '이 이미지를 스토리·피드로', () => instaSheet(S.book.id, { only: [it.id] })),
     );
-  const r = $('#dlBtn').getBoundingClientRect();
+  const r = $('#fabBtn').getBoundingClientRect();
   menu.style.top = 'auto';
   menu.style.bottom = `${window.innerHeight - r.top + 8}px`;
   menu.hidden = false; $('#menuBack').hidden = false;
@@ -1863,7 +1889,7 @@ async function bookCard(b) {
     el('button', { class: 'hit', 'aria-label': b.title, onclick: () => openBookFromLibrary(b.id) }),
     th,
     el('div', {}, el('small', { text: `${fmtDate(b.createdAt)} 추가${(b.authors || [])[0] ? ' · ' + b.authors[0] : ''}` }), el('h3', { text: b.title }), el('span', { class: 'cnt', text: `이미지 ${cnt}장` })),
-    el('button', { class: 'more', 'aria-label': `${b.title} 더 보기`, onclick: (e) => { e.stopPropagation(); bookCardMenu(b); }, text: '⋯' }));
+    el('button', { class: 'more', 'aria-label': `${b.title} 더 보기`, onclick: (e) => { e.stopPropagation(); bookCardMenu(b, e.currentTarget); }, text: '⋯' }));
   if (bcol) { li.style.setProperty('--bc', bcol.accent); li.style.setProperty('--bc1', bcol.c1); li.style.setProperty('--bc2', bcol.c2 || bcol.c1); }
   return li;
 }
@@ -1904,9 +1930,9 @@ async function moveSheet(book, done) {
       el('button', { class: 'menu-item', id: 'moveNew', onclick: async () => { closeSheet(true); const f = await newFolder(book.id); if (f && done) await done(); } }, el('span', {}, '＋ 새 폴더 만들어 옮기기'))),
   ]);
 }
-async function bookCardMenu(b) {
+async function bookCardMenu(b, anchor) {
   if (!(await loadBook(b.id, 0))) return; // 책 화면은 열지 않고 책만 불러 둔다
-  openMenu({ lib: true });
+  openMenu({ lib: true, anchor });
 }
 
 async function openBookFromLibrary(id) {
@@ -2065,7 +2091,7 @@ async function cacheOcrAssets() {
 }
 
 async function init() {
-  bindInputs(); bindStage(); bindTrack();
+  bindInputs(); bindStage(); bindTrack(); bindFab();
   // 되돌리기 알림은 다른 곳을 만지면 바로 사라진다
   document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);
   S.openFolder = hashFolder();
