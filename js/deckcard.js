@@ -215,15 +215,17 @@ export function renderDeckCard(d, size) {
     g.drawImage(base, 0, 0);
     if (ph.soft) { g.fillStyle = `rgba(255,255,255,${ph.soft * 0.45})`; g.fillRect(0, 0, W, H); }
     if (F) {
-      const fx0 = (1 - F.range), fe = fx0 + (1 - fx0) * (F.kind === 'blur' ? 0.45 : 0.6);
-      if (F.kind === 'blur') {
+      const fB = F.kind === 'blur' || F.kind === 'both', fC = F.kind === 'color' || F.kind === 'both'; // 흐릿하게·색 둘 다 켤 수 있다
+      const fx0 = (1 - F.range), fe = fx0 + (1 - fx0) * (fB ? 0.45 : 0.6);
+      if (fB) {
         const bl = softBlurCanvas(photoLayer(d.img, W, H, { ...ph, blurAll: 0 }, k), (6 + F.str * 30) * k);
         const m = newCanvas(W, H), mg = m.getContext('2d');
         mg.drawImage(bl, 0, 0); mg.globalCompositeOperation = 'destination-in';
         const gr = dirGrad(mg, F.dir, W, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(Math.max(0, fx0), 'rgba(0,0,0,0)'); gr.addColorStop(Math.min(1, fe), '#000'); gr.addColorStop(1, '#000');
         mg.fillStyle = gr; mg.fillRect(0, 0, W, H);
         g.drawImage(m, 0, 0);
-      } else {
+      }
+      if (fC) {
         const gr = dirGrad(g, F.dir, W, H), col = F.color || '#000000';
         gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(Math.max(0, fx0), rgba(col, 0)); gr.addColorStop(Math.min(1, fe), rgba(col, F.str)); gr.addColorStop(1, rgba(col, Math.min(1, F.str + 0.1)));
         g.fillStyle = gr; g.fillRect(0, 0, W, H);
