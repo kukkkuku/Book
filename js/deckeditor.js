@@ -257,27 +257,31 @@ export function openDeckEditor(opts) {
       // 아이폰은 touch-action만으로는 옆 넘김이 멈추지 않아서, 글 메뉴가 열린 지금 카드에서는 손가락 넘김을 직접 막는다
       sl.el.addEventListener('touchstart', (e) => { if (i === s.sel && canPickEm()) e.preventDefault(); }, { passive: false });
       sl.el.addEventListener('touchmove', (e) => { if (i === s.sel && canPickEm()) e.preventDefault(); }, { passive: false });
-      // 사진 탭에서는 카드 사진을 두 손가락으로 벌리면 확대, 오므리면 축소, 같이 움직이면 자리 옮기기 (이 카드만)
-      sl.el.addEventListener('touchstart', (e) => {
-        if (i !== s.sel || s.tab !== 'photo' || e.touches.length !== 2) return;
-        const c = colorAt(i); if (c.bgk !== 'photo' || !c.img) return;
-        const [p, q] = e.touches, ph = phOf(c), r = sl.el.getBoundingClientRect();
-        pinch = { i, d: Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY) || 1, mx: (p.clientX + q.clientX) / 2, my: (p.clientY + q.clientY) / 2, z: ph.zoom || 1, ox: ph.ox || 0, oy: ph.oy || 0, w: r.width, h: r.height };
-        e.preventDefault();
-      }, { passive: false });
+      // 사진 탭에서는 카드 사진을 한 손가락으로 끌면 자리 옮기기, 두 손가락으로 벌리면 확대·오므리면 축소 (이 카드만)
+      const phOn = () => { const c = colorAt(i); return i === s.sel && s.tab === 'photo' && c.bgk === 'photo' && c.img ? c : null; };
+      const pinchStart = (e) => {
+        const c = phOn(); if (!c) return false;
+        const t = [...e.touches].slice(0, 2), ph = phOf(c), r = sl.el.getBoundingClientRect(), bm = bmps.get(c.img);
+        const mx = t.reduce((a, p) => a + p.clientX, 0) / t.length, my = t.reduce((a, p) => a + p.clientY, 0) / t.length;
+        pinch = { i, n: t.length, d: t.length === 2 ? Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1 : 1, mx, my, z: ph.zoom || 1, ox: ph.ox || 0, oy: ph.oy || 0, w: r.width, h: r.height, iw: (bm && bm.width) || r.width, ih: (bm && bm.height) || r.height };
+        return true;
+      };
+      sl.el.addEventListener('touchstart', (e) => { if (pinchStart(e)) e.preventDefault(); }, { passive: false });
       sl.el.addEventListener('touchmove', (e) => {
-        if (!pinch || pinch.i !== i || e.touches.length !== 2) return;
+        if (!pinch || pinch.i !== i) return;
         e.preventDefault();
-        const [p, q] = e.touches, P = pinch;
-        const z = Math.max(1, Math.min(4, P.z * Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY) / P.d));
-        const mx = (p.clientX + q.clientX) / 2 - P.mx, my = (p.clientY + q.clientY) / 2 - P.my;
-        // 남는 폭(확대로 넘친 만큼)의 절반을 1로 보고 손가락 움직임만큼 옮긴다
-        const cl = (v) => Math.max(-1, Math.min(1, v)), ex = Math.max(0.0001, (z - 1) * P.w / 2), ey = Math.max(0.0001, (z - 1) * P.h / 2);
+        const P = pinch, t = [...e.touches].slice(0, 2);
+        if (t.length !== P.n) { pinchStart(e); return; } // 손가락 수가 바뀌면 거기서 다시 시작
+        const z = t.length === 2 ? Math.max(1, Math.min(4, P.z * Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) / P.d)) : P.z;
+        const mx = t.reduce((a, p) => a + p.clientX, 0) / t.length - P.mx, my = t.reduce((a, p) => a + p.clientY, 0) / t.length - P.my;
+        // 사진이 카드보다 넘치는 만큼(반쪽)을 1로 보고 손가락이 간 만큼 옮긴다
+        const sc = Math.max(P.w / P.iw, P.h / P.ih) * z, ex = (P.iw * sc - P.w) / 2, ey = (P.ih * sc - P.h) / 2;
+        const cl = (v) => Math.max(-1, Math.min(1, v));
         const c = colorAt(i);
-        s.cc = { ...s.cc, [i]: { ...c, bgk: 'photo', ph: { ...phOf(c), zoom: z, ox: z > 1.001 ? cl(P.ox + mx / ex) : 0, oy: z > 1.001 ? cl(P.oy + my / ey) : 0 } } };
+        s.cc = { ...s.cc, [i]: { ...c, bgk: 'photo', ph: { ...phOf(c), zoom: z, ox: ex > 0.5 ? cl(P.ox + mx / ex) : 0, oy: ey > 0.5 ? cl(P.oy + my / ey) : 0 } } };
         dirty = true; pump();
       }, { passive: false });
-      const pinchEnd = (e) => { if (pinch && pinch.i === i && e.touches.length < 2) { pinch = null; refresh(); } };
+      const pinchEnd = (e) => { if (!pinch || pinch.i !== i) return; if (e.touches.length) { pinchStart(e); return; } pinch = null; refresh(); };
       sl.el.addEventListener('touchend', pinchEnd); sl.el.addEventListener('touchcancel', pinchEnd);
       sl.el.addEventListener('pointerdown', (e) => {
         if (i !== s.sel || !canPickEm()) return;
@@ -404,10 +408,11 @@ export function openDeckEditor(opts) {
       if (step === 'dark') up += dsl('세기', 0, 0.8, 0.02, ph.dark, (v) => setPh({ dark: v }));
       if (step === 'blurall') up += dsl('세기', 1, 24, 1, ph.blurAll || 8, (v) => setPh({ blurAll: v }));
       if (step === 'fade') {
-        const up1 = ph.fade.dir === 'top';
-        up += `<div>${pills([['blur', '흐릿하게'], ['color', '색으로']], ph.fade.kind, (id) => setFade({ kind: id }))}${SEP}${tbI(`번지는 쪽 ${up1 ? '위' : '아래'}, 눌러서 바꾸기`, () => setFade({ dir: up1 ? 'bottom' : 'top' }), up1 ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6')}</div>`;
-        if (ph.fade.kind === 'color') up += `<div style="gap:0;padding:2px 6px">${['#000000', '#FFFFFF', ...curPal.c].filter((c, k, a) => a.indexOf(c) === k).map((c) => { const on = c.toLowerCase() === (ph.fade.color || '').toLowerCase(); return `<button ${A(() => setFade({ color: c }))} aria-pressed="${on}" aria-label="번지는 색 ${c}" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:20px;height:20px;border-radius:10px;background:${c};box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'},inset 0 0 0 1px rgba(255,255,255,.15)"></span></button>`; }).join('')}</div>`;
-        up += dsl('세기', 0.1, 1, 0.02, ph.fade.str, (v) => setFade({ str: v, range: Math.min(1, 0.35 + v * 0.6) }));
+        const up1 = ph.fade.dir === 'top', isC = ph.fade.kind === 'color', fc = ph.fade.color || '#000000';
+        // 색 고르기는 색 점을 눌렀을 때만 위에 열린다
+        if (isC && s.fcOpen) up += `<div style="gap:0;padding:2px 6px">${['#000000', '#FFFFFF', ...curPal.c].filter((c, k, a) => a.indexOf(c) === k).map((c) => { const on = c.toLowerCase() === fc.toLowerCase(); return `<button ${A(() => { setFade({ color: c }); set({ fcOpen: false }); })} aria-pressed="${on}" aria-label="번지는 색 ${c}" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:20px;height:20px;border-radius:10px;background:${c};box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'},inset 0 0 0 1px rgba(255,255,255,.15)"></span></button>`; }).join('')}</div>`;
+        const dot = isC ? `<button class="tb" ${A(() => set({ fcOpen: !s.fcOpen }))} aria-label="번지는 색 고르기" aria-expanded="${!!s.fcOpen}" style="width:38px;background:transparent"><span aria-hidden="true" style="width:20px;height:20px;border-radius:10px;background:${fc};box-shadow:0 0 0 1.5px #E8E1D7"></span></button>` : '';
+        up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${tbI(isC ? '색으로 번짐, 눌러서 흐릿하게' : '흐릿하게 번짐, 눌러서 색으로', () => { setFade({ kind: isC ? 'blur' : 'color' }); set({ fcOpen: false }); }, isC ? 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z' : 'M3 8c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0M3 12c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0M3 16c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0')}${dot}${tbI(`번지는 쪽 ${up1 ? '위' : '아래'}, 눌러서 바꾸기`, () => setFade({ dir: up1 ? 'bottom' : 'top' }), up1 ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6')}${SEP}<input class="rng" type="range" min="0.1" max="1" step="0.02" value="${ph.fade.str}" ${I((v) => setFade({ str: v, range: Math.min(1, 0.35 + v * 0.6) }))} aria-label="세기" style="--p:${pct(ph.fade.str, 0.1, 1)};flex:1;min-width:0;margin:0 6px"></div>`;
       }
       if (step === 'box') {
         const lite = ph.glass.tone !== 'dark', pos = ph.glass.pos || 'center', PN = { top: '위', center: '가운데', bottom: '아래' };
