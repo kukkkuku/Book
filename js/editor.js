@@ -1,5 +1,6 @@
 // 사진 편집: 자르기 · 형광펜 · 문장 추출 (모두 기기 안에서 처리)
 import { el, fileToCanvas, scaleCanvas, rotateCanvas } from './util.js';
+import { pageBar } from './pbar.js';
 import { icon } from './icons.js';
 import { readTextBlockQ } from './ocr.js';
 import { highlightRegions, whitenHighlights, isolateHighlighted } from './imgproc.js';
@@ -191,8 +192,10 @@ export async function openEditor(item, ctx) {
       if (!ctx.step) return null;
       const [i, n] = ctx.step;
       const go = (d) => { if (busy) return; if (dirty() && !confirm('저장하지 않은 편집이 있어요. 다른 사진으로 넘어갈까요?')) return; done(false, d); };
-      const arrow = (d, on) => { const b = el('button', { class: 'ed-step-b', type: 'button', 'aria-label': d < 0 ? '앞 사진' : '다음 사진', disabled: !on, onclick: () => go(d) }); b.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`; return b; };
-      return el('div', { class: 'ed-step', role: 'group', 'aria-label': `여러 장 편집 ${n}장 중 ${i}번째` }, arrow(-1, i > 1), el('span', {}, el('b', { text: String(i) }), ` / ${n}`), arrow(1, i < n));
+      // 「2 ━━━━──── 6」 한 줄: 막대를 누르거나 끌어 다른 사진으로 (손을 뗄 때 넘어간다)
+      const pb = pageBar({ n, i: i - 1, label: '장', live: false, onPick: (j, fin) => { if (!fin || j === i - 1) return; go(j - (i - 1)); pb.set(i - 1); /* 넘어가지 않았으면(저장 안 한 편집이 있어 취소) 제자리로 */ } });
+      pb.el.classList.add('ed-step');
+      return pb.el;
     }
     let markSnap = null; // 형광펜을 켤 때의 상태: 취소하면 여기로 돌아간다
     const undoBtn = el('button', { class: 'ed-ic ed-undo', 'aria-label': '되돌리기', title: '되돌리기', onclick: () => undo() }); undoBtn.innerHTML = icon('undo');

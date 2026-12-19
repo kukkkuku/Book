@@ -6,6 +6,7 @@ import { newCanvas } from './draw.js';
 import { icon } from './icons.js';
 import { imagesToPdf } from './pdf.js';
 import { pickFormat } from './fmtpick.js';
+import { pageBar } from './pbar.js';
 
 const ICONS = { src: [['M3 5h13v14H3z', 'none', '#1E1C1A'], ['M3 15l4-4 3 3 2-2 4 4', 'none', '#1E1C1A'], ['M17 3v6M14 6h6', 'none', '#F0655B']], filter: [['M12 4a8 8 0 0 1 0 16z', '#F0655B', 'none'], ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z', 'none', '#1E1C1A']], orig: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 16l5-5 4 4 2.5-2.5L21 19', 'none', '#1E1C1A'], ['M16 6.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], dark: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 4h18v16H3z', 'rgba(30,28,26,.55)', 'none'], ['M15 7.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], blurall: [['M4 8c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A'], ['M4 12c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#F0655B'], ['M4 16c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A']], fade: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M6 14h2M11 14h2M16 14h2M6 17h12', 'none', '#F0655B']], box: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M7 9h10v6H7z', '#F0655B', 'none'], ['M9 12h6', 'none', '#FFFFFF']] };
 const toolSvg = (id) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[id].map(([d, f, s]) => `<path d="${d}" fill="${f}" stroke="${s}"/>`).join('')}</svg>`;
@@ -62,6 +63,7 @@ const CSS = `
 #deckEd .slot{flex:0 0 auto;scroll-snap-align:center;position:relative;overflow:hidden;border-radius:18px;box-shadow:0 0 0 1px rgba(60,40,25,.08),0 2px 6px rgba(60,40,25,.12),0 12px 26px rgba(60,40,25,.16);transition:opacity .25s;background:#E8E1D9}
 #deckEd .slot canvas{display:block;width:100%;height:100%}
 #deckEd .dots{display:flex;justify-content:center}
+#deckEd .dots .pbar{width:150px;gap:8px}
 #deckEd .dots[hidden]{display:none}
 #deckEd .dots .step{display:flex;align-items:center;gap:0;height:34px;padding:0 2px;border-radius:17px;background:rgba(30,28,26,.07);font-size:15px;color:#6E675E;font-family:var(--font)}
 #deckEd .dots .step b{color:#1E1C1A;font-weight:800}
@@ -98,8 +100,8 @@ export function openDeckEditor(opts) {
     const VIS = FOC && FOC.length ? FOC : CARDS.map((_, i) => i);
     const posOf = (i) => Math.max(0, VIS.indexOf(i));
     const GRP = !!(FOC && FOC.length > 1); // 여러 장 골라 편집: 테마 · 색 · 글꼴 · 크기는 고른 카드 모두에
-    const MULTI = WHOLE || GRP;
     const WHOLE = opts.mode === 'all' && opts.only !== 'cover'; // 전체 편집: 비율·테마·색·사진·글을 모든 카드에 한꺼번에
+    const MULTI = WHOLE || GRP;
     const SCOPE0 = WHOLE ? 'all' : 'one';
     const NAVS = NAV;
     const CAN_RATIO = true; // 비율은 어느 편집에서나 바꿀 수 있다 (비율은 묶음 전체에 함께 적용)
@@ -153,6 +155,8 @@ export function openDeckEditor(opts) {
       <input type="color" data-f="picker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
       <div class="layer"></div>`;
     const track = root.querySelector('.track'), dotsEl = root.querySelector('.dots'), layer = root.querySelector('.layer');
+    const pbar = pageBar({ label: '장', onPick: (k) => { const i = VIS[k]; if (i == null || i === s.sel) return; s.sel = i; to(i, false); set({ emphOpen: false }); } });
+    dotsEl.append(pbar.el);
     const slots = CARDS.map((c, i) => {
       const d = document.createElement('div'); d.className = 'slot'; d.dataset.i = i;
       const cv = document.createElement('canvas'); d.append(cv); if (VIS.includes(i)) track.append(d);
@@ -451,10 +455,8 @@ export function openDeckEditor(opts) {
       const lift = (s.tab && s.tab !== 'ratio') || s.ghost != null ? Math.round((SAFE[s.ratio] || [0, 0])[1] * geo.sc) : 0;
       track.style.transition = 'transform .25s ease'; track.style.transform = lift ? `translateY(-${lift}px)` : '';
       slots.forEach((sl, i) => { sl.el.style.opacity = i === s.sel ? 1 : 0.92; sl.el.style.touchAction = i === s.sel && (canPickEm() || canBox()) ? 'none' : ''; });
-      // 몇 장 중 몇 번째: 사진 편집기와 같은 ‹ 3 / 13 › (화살표로도 넘긴다)
-      dotsEl.hidden = VIS.length < 2;
-      { const p = posOf(s.sel), n = VIS.length, ar = (d) => { const j = VIS[p + d], ok = j != null; return `<button class="stp" ${ok ? `data-go="${j}"` : 'disabled'} aria-label="${d < 0 ? '앞 카드' : '다음 카드'}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg></button>`; };
-        dotsEl.innerHTML = `<div class="step" role="group" aria-label="${n}장 중 ${p + 1}번째 카드">${ar(-1)}<span><b>${p + 1}</b> / ${n}</span>${ar(1)}</div>`; }
+      // 몇 장 중 몇 번째: 「2 ━━━━──── 12」 한 줄 막대 (책 화면 · 사진 편집과 같은 모양)
+      dotsEl.hidden = VIS.length < 2; pbar.set(posOf(s.sel), VIS.length);
     };
     dotsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (!b) return; const i = +b.dataset.go; s.sel = i; to(i, true); set({ emphOpen: false }); });
 
@@ -931,7 +933,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       if (inl) inl.finish();
       const deck = deckOf(true);
       finish(null, true);
-      openDeckEditor({ ...opts, cards, saved: deck, startKey: extra.startKey || null, startTool: extra.startTool || null, startView: extra.startView || null, dirty0: true, removed: [...(opts.removed || []), ...(extra.removed || [])] }).then(resolve);
+      openDeckEditor({ ...opts, cards, saved: deck, startKey: extra.startKey || null, startTool: extra.startTool || null, startView: extra.startView || null, dirty0: true, ...(extra.focus ? { focus: extra.focus, mode: 'one' } : {}), removed: [...(opts.removed || []), ...(extra.removed || [])] }).then(resolve);
     };
     const cardsNow = () => CARDS.map((c, i) => ({ ...c, itemId: s.itemIds[i] || c.itemId || null }));
     const introAt = () => CARDS.findIndex((c) => c.kind === 'intro');
@@ -947,7 +949,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     });
     // 모아 보기에서 고른 카드: 편집 · 공유 · 인스타 · 빼기
     let saveAfter = null;
-    const pickEdit = () => { const i = [...(s.pick || [])].sort((a, b) => a - b)[0]; if (i == null) return; s.sel = i; set({ view: 'edit', pick: null }); requestAnimationFrame(() => to(i, false)); };
+    const pickEdit = () => { const list = [...(s.pick || [])].sort((a, b) => a - b); if (!list.length) return; const keys = list.map((i) => CARDS[i].key); restart(cardsNow(), { focus: keys, startKey: keys[0] }); }; // 고른 카드만 열어 1/N 으로 넘기며, 테마·색·글은 고른 카드 모두에
     const pickShare = async () => {
       const list = [...(s.pick || [])].sort((a, b) => a - b); if (!list.length) return;
       const fmt = await pickFormat({ n: list.length, title: `카드 ${list.length}장 공유` }); if (!fmt) return;

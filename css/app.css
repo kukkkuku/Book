@@ -942,13 +942,9 @@ svg.ln .ac { stroke: #F0655B; }
 #trackBar { position: relative; justify-content: center; padding: 0 18px; min-height: 44px; }
 #trackBar .grid-btn { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--ink); }
 #trackBar .grid-btn:active, #trackBar .grid-btn.on { background: rgba(234,226,220,.85); }
-#trackDots { display: flex; align-items: center; height: 34px; padding: 0 2px; border-radius: 17px; background: rgba(30,28,26,.07); font-size: 15px; color: #6E675E; }
+#trackDots { display: flex; justify-content: center; }
+#trackDots .pbar { width: min(220px, 52vw); } /* 오른쪽 ＋ 단추와 겹치지 않게 */
 #trackDots[hidden] { display: none; }
-#trackDots span { min-width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
-#trackDots b { color: var(--ink); font-weight: 800; }
-#trackDots .td-b { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 16px; color: var(--ink); }
-#trackDots .td-b:active { background: rgba(30,28,26,.08); }
-#trackDots .td-b:disabled { opacity: .25; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #bookView #pageMore[hidden] { display: block !important; visibility: hidden; }
 #bookView.hasbook #dock { right: 20px; }
@@ -1059,14 +1055,19 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 .pg-bar .pg-act.off { opacity: .4; }
 
 /* 사진 편집기 · 여러 장 편집: ‹ 2 / 6 › */
-#editor .ed-step { align-self: center; display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 4px; margin: 0 0 6px; border-radius: 19px; background: rgba(30, 28, 26, .07); font-size: 15px; color: var(--ink-2, #6E675E); }
-#editor .ed-step b { color: var(--ink); font-weight: 800; }
-#editor .ed-step span { min-width: 56px; text-align: center; }
-#editor .ed-step-b { width: 36px; height: 34px; display: grid; place-items: center; border-radius: 17px; color: var(--ink); }
-#editor .ed-step-b:active { background: rgba(30, 28, 26, .08); }
-#editor .ed-step-b:disabled { opacity: .25; }
+#editor .ed-step { align-self: center; margin: 0 0 6px; }
 
 /* 발췌한 문장 제목줄: 오른쪽 「선택」 (모아보기와 같은 흰 알약) */
 #sheet .ex-head { display: flex; align-items: center; gap: 10px; }
 #sheet .ex-head h2 { margin-right: auto; }
 #sheet .ex-head .pg-sel { margin-left: 0; flex: none; }
+
+/* 쪽 위치 막대 「2 ━━━━──── 22」: 책 화면 · 사진 여러 장 편집 · 카드 편집 공통 */
+.pbar { display: flex; align-items: center; gap: 10px; width: min(260px, 62vw); height: 34px; padding: 0 4px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; font-size: 14px; font-variant-numeric: tabular-nums; outline: none; }
+.pbar-n { min-width: 18px; text-align: right; color: #1E1C1A; font-weight: 800; }
+.pbar-t { min-width: 18px; color: #8A837A; font-weight: 600; }
+.pbar-track { flex: 1; height: 6px; border-radius: 3px; background: rgba(30, 28, 26, .10); position: relative; overflow: hidden; transition: height .15s; }
+.pbar-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #4A4540; transition: width .2s; }
+.pbar.on .pbar-track { height: 10px; border-radius: 5px; }
+.pbar.on .pbar-track i { transition: none; }
+.pbar:focus-visible { box-shadow: 0 0 0 2px var(--coral); border-radius: 8px; }
