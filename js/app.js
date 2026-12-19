@@ -1043,7 +1043,7 @@ async function openMenu({ lib = false, anchor = null } = {}) {
   const inBook = (fn) => async () => { if (lib) await openBookFromLibrary(b.id); fn(); }; // 책 화면에 결과가 보이는 일은 책을 연 뒤에
   // 다른 곳에 있는 일은 두지 않는다: 정보 수정은 책 화면 제목 옆 ✎, 폴더 이동은 책 카드를 꾹 눌러 끌기, 카드뉴스는 발췌한 문장에서
   dropMenu(anchor, [
-    { label: '카드 전체 편집', run: () => deckSheet(b.id, null, 'all') },
+    { label: '전체 편집', run: inBook(() => { gridKind = 'all'; gridSel = new Set(); toggleGrid(true); }) }, // 이 책의 사진 · 카드 전부를 모아 보고 골라서 편집 (종류는 위 탭에서)
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(b.id) },
     ...(ANALYSIS ? [{ label: '분석 자료 입력', run: inBook(() => openMaterials()) }] : []), // 분석이 꺼져 있으면 목차·메모는 쓸 곳이 없어 숨긴다
     { label: '삭제한 사진', n: trashN, run: () => trashSheet(b.id) },
@@ -1669,12 +1669,12 @@ async function excerptsSheet(bookId, { pick = false } = {}) {
       } })))) : [el('p', { class: 'hint', text: '아직 없어요. 책장을 찍고 ‘편집 → 문장 추출’을 누르면 읽은 문장이 여기에 모여요.' }),
     !$('#bookView').hidden && canExtract(currentItem()) ? el('button', { class: 'btn accent', style: 'width:100%', icon: 'scissors', text: '지금 보는 사진에서 문장 뽑기', onclick: () => { closeSheet(true); editPhoto(); } }) : null];
   openSheet([
-    el('h2', { text: `발췌한 문장 (${list.length})` }),
+    el('div', { class: 'ex-head' }, el('h2', { text: `발췌한 문장 (${list.length})` }), // 모아보기처럼 오른쪽 「선택」 → 여러 문장을 골라 카드 한 장으로
+      list.length > 1 ? el('button', { class: 'pg-sel', 'aria-label': '여러 문장 골라 카드 한 장으로 만들기', text: '선택', onclick: () => excerptsSheet(bookId, { pick: true }) }) : null),
     el('p', { class: 'hint', text: ANALYSIS ? '분석을 만들 때 내가 넣은 자료로 쓰이고, PDF에도 담겨요.' : '카드로 만들 수 있고, PDF에도 담겨요.' }),
     list.length ? el('div', { class: 'row', style: 'margin:4px 0 10px' },
       el('button', { class: 'btn accent', style: 'flex:1.4', icon: 'cards', text: `카드뉴스 만들기 (${list.length + 2}장)`, onclick: () => deckSheet(bookId) }),
       deckIds.length ? el('button', { class: 'btn sub', style: 'flex:1', icon: 'insta', text: '인스타로', onclick: () => { closeSheet(true); instaSheet(bookId, { only: deckIds }); } }) : null) : null,
-    list.length > 1 ? el('button', { class: 'btn sub', style: 'width:100%;margin:0 0 10px', icon: 'check', text: '여러 문장을 골라 카드 한 장으로', onclick: () => excerptsSheet(bookId, { pick: true }) }) : null,
     ...rows,
     el('div', { class: 'row', style: 'margin-top:12px' },
       el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } })),
@@ -1696,7 +1696,7 @@ function excerptsPickSheet(bookId, list) {
   const head = el('b', { text: '두 개 이상 골라 주세요' });
   const sync = () => { go.disabled = sel.size < 2; go.lastChild.textContent = sel.size >= 2 ? `${sel.size}개를 카드 한 장으로` : '카드 한 장으로'; head.textContent = sel.size ? `${sel.size}개 골랐어요` : '두 개 이상 골라 주세요'; };
   openSheet([
-    el('h2', { text: '카드 한 장에 넣을 문장' }),
+    el('div', { class: 'ex-head' }, el('h2', { text: '카드 한 장에 넣을 문장' }), el('button', { class: 'pg-sel', text: '취소', onclick: () => excerptsSheet(bookId) })),
     el('p', { class: 'hint' }, head, ' · 고른 문장은 목록 순서대로 이어져요'),
     ...list.map((x) => {
       const row = el('button', { class: 'ex-item ex-pick', 'aria-pressed': 'false', onclick: () => {
@@ -1705,7 +1705,7 @@ function excerptsPickSheet(bookId, list) {
       } }, el('i', { class: 'pg-check', 'aria-hidden': 'true' }), el('p', { class: 'ex-text', text: x.text, style: 'white-space:pre-line' }), x.source ? el('p', { class: 'ex-source', text: `— ${x.source}` }) : null);
       return row;
     }),
-    el('div', { class: 'row ex-pickbar' }, el('button', { class: 'btn sub', style: 'flex:1', text: '취소', onclick: () => excerptsSheet(bookId) }), go),
+    el('div', { class: 'row ex-pickbar' }, go),
   ]);
 }
 

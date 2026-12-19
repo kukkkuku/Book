@@ -1065,3 +1065,8 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 #editor .ed-step-b { width: 36px; height: 34px; display: grid; place-items: center; border-radius: 17px; color: var(--ink); }
 #editor .ed-step-b:active { background: rgba(30, 28, 26, .08); }
 #editor .ed-step-b:disabled { opacity: .25; }
+
+/* 발췌한 문장 제목줄: 오른쪽 「선택」 (모아보기와 같은 흰 알약) */
+#sheet .ex-head { display: flex; align-items: center; gap: 10px; }
+#sheet .ex-head h2 { margin-right: auto; }
+#sheet .ex-head .pg-sel { margin-left: 0; flex: none; }
