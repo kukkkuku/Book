@@ -1084,3 +1084,9 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 #bookView #pageGrid { top: 38px; }
 /* 오른쪽 위: 카드 · 사진 · 전체 거르기 */
 #bookView .top-r .kind-btn { width: auto; min-width: 44px; padding: 0 8px 0 11px; height: 32px; margin-right: 2px; border-radius: 17px; display: inline-flex; align-items: center; gap: 3px; background: rgba(234,226,220,.85); color: #1E1C1A; font-size: 13px; font-weight: 800; white-space: nowrap; }
+
+/* 책 화면 제목: 한 줄 + 바로 옆 ✎ (길면 … 로 줄임) */
+#bookView.hasbook #bookTitle { display: flex; justify-content: center; align-items: center; gap: 2px; -webkit-line-clamp: unset; }
+#bookView.hasbook #bookTitle .tt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bookView.hasbook #bookTitle .title-ed { flex: none; }
+#bookView.hasbook #bookSub { display: none; }
