@@ -470,6 +470,9 @@ export function openDeckEditor(opts) {
     };
 
     // 사진 도구: 글 도구와 같은 떠 있는 어두운 툴바
+    let fxSnap = null;
+    const fxDone = () => { fxSnap = null; set({ pstep: null, fcOpen: false, gcOpen: false }); };
+    const fxCancel = () => { const p = fxSnap; fxSnap = null; if (p) dirty = p.dirty; set({ ...(p ? { cc: p.cc } : {}), pstep: null, fcOpen: false, gcOpen: false }); };
     const photoBar = (mode) => {
       const fxm = mode === 'fx';
       const cur = colorAt(s.sel), hasP = cur.bgk === 'photo' && !!cur.img, ph = curPh(), curPal = palOf(cur.pal);
@@ -487,13 +490,14 @@ export function openDeckEditor(opts) {
       // 맨 아래 줄: 도구들
       const MINE = ['filter', 'dark', 'blurall', 'fade', 'box']; // 사진을 꾸미는 것은 모두 효과 탭에
       const SHOW = MINE.filter((id) => hasP || ['fade', 'box'].includes(id)); // 지금 못 쓰는 도구는 아예 띄우지 않는다
-      const tools = TOOLS.filter(([id]) => SHOW.includes(id)).map(([id, name, p], k) => {
+      const tArr = TOOLS.filter(([id]) => SHOW.includes(id)).map(([id, name, p], k) => {
         const on = id === step || (!!p && id === pLook);
         const off = !hasP && !['fade', 'box'].includes(id);
         // 효과는 한 번 누르면 켜고 조절 줄을 열고, 켜진 효과를 한 번 더 누르면 끈다(원본으로)
-        const fn = () => { if (off) return toast(fxm ? '사진이 있을 때만 써요' : '먼저 사진을 넣어 주세요'); if (!p) return set({ pstep: step === id ? null : id, showBook: false }); if (id === pLook && step === id) { setPh({ ...NOFX }); return set({ pstep: null }); } if (id !== pLook) setPh(p); set({ pstep: id, showBook: false }); };
-        return (id === 'fade' && k > 0 ? SEP : '') + `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`;
-      }).join('');
+        const fn = () => { if (off) return toast(fxm ? '사진이 있을 때만 써요' : '먼저 사진을 넣어 주세요'); if (fxm && !s.pstep) fxSnap = { cc: s.cc, dirty }; if (!p) return set({ pstep: step === id ? null : id, showBook: false }); if (id === pLook && step === id) { setPh({ ...NOFX }); return set({ pstep: null }); } if (id !== pLook) setPh(p); set({ pstep: id, showBook: false }); };
+        return [id, (id === 'fade' && k > 0 ? SEP : ''), `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`];
+      });
+      const tools = tArr.map((t) => t[1] + t[2]).join('');
       // 위로 펼쳐지는 줄
       let up = '', adj = '';
       if (step === 'src') {
@@ -529,9 +533,11 @@ export function openDeckEditor(opts) {
         adj = `${tbI(band ? '가로 띠, 눌러서 박스로' : '박스, 눌러서 가로 띠로', () => setGlass({ shape: band ? 'box' : 'band' }), band ? 'M2 9h20v6H2z' : 'M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z')}${gdot}${tbI(`자리 ${PN[pos]}, 눌러서 바꾸기`, () => setGlass({ pos: pos === 'top' ? 'center' : pos === 'center' ? 'bottom' : 'top' }), LIC[pos])}${SEP}<input class="rng" type="range" min="0.05" max="0.7" step="0.02" value="${ph.glass.op}" ${I((v) => setGlass({ op: v }))} aria-label="진하기" style="--p:${pct(ph.glass.op, 0.05, 0.7)};flex:1;min-width:0;margin:0 6px">`;
       }
       // 도구가 둘뿐이면(사진 없음) 왼쪽에 도구, 오른쪽에 조절을 한 줄로
-      const one = fxm && !hasP;
-      if (adj && !one) up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${adj}</div>`;
-      const main = one && adj ? `<div style="width:min(400px,calc(100vw - 16px));padding:4px 8px">${tools}${SEP}${adj}</div>` : `<div>${tools}</div>`;
+      // 효과를 켜면(하이라이트처럼) 아래 줄에는 그 도구와 취소 · 완료만, 조절은 위 줄에
+      const act = fxm && step && step !== 'src' ? tArr.find((t) => t[0] === step) : null;
+      const pill = (t, aria, fn, on) => `<button class="pop" ${A(fn)} aria-label="${aria}" style="background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};padding:0 16px">${t}</button>`;
+      if (adj) up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${adj}</div>`;
+      const main = act ? `<div style="gap:2px;padding:4px 6px">${act[2]}${SEP}${pill('취소', '취소, 켜기 전으로 되돌리기', fxCancel, false)}${pill('완료', '완료', fxDone, true)}</div>` : `<div>${tools}</div>`;
       return `<div class="floatbar" role="dialog" aria-label="${fxm ? '효과' : '사진'}">${up}${fxm ? main : ''}</div>`;
     };
 
