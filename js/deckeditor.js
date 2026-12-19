@@ -381,7 +381,7 @@ export function openDeckEditor(opts) {
     const photoBar = (mode) => {
       const fxm = mode === 'fx';
       const cur = colorAt(s.sel), hasP = cur.bgk === 'photo' && !!cur.img, ph = curPh(), curPal = palOf(cur.pal);
-      const step = s.pstep || (hasP || fxm ? null : 'src');
+      const step = fxm ? s.pstep : 'src'; // 사진 탭은 불러오기 줄만
       const NOFX = { dark: 0, blurAll: 0, fade: { ...ph.fade, kind: '' }, glass: { ...ph.glass, tone: '' } };
       const TOOLS = [['src', '사진 바꾸기', null], ['filter', '필터', null], ['dark', '어둡게', { ...NOFX, dark: 0.4 }], ['blurall', '흐리게', { ...NOFX, blurAll: 8 }],
         ['fade', '번짐', { ...NOFX, fade: { ...ph.fade, kind: ph.fade.kind || (hasP ? 'blur' : 'color'), str: 0.85, range: 0.7 } }], ['box', '글 상자', { ...NOFX, glass: { ...ph.glass, tone: ph.glass.tone || 'light' } }]];
@@ -393,13 +393,13 @@ export function openDeckEditor(opts) {
       const pills = (list, curId, fn) => list.map(([id, name]) => { const on = id === curId; return `<button class="pop" ${A(() => fn(id))} aria-pressed="${on}" style="background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${name}</button>`; }).join('');
       const dsl = (name, min, max, st, val, fn) => `<div style="width:min(300px,calc(100vw - 48px));gap:10px;padding:0 16px"><span style="flex-shrink:0;font-size:12px;font-weight:700;color:${LT}">${name}</span><input class="rng" type="range" min="${min}" max="${max}" step="${st}" value="${val}" ${I((v) => fn(v))} aria-label="${name}" style="--p:${pct(val, min, max)}"></div>`;
       // 맨 아래 줄: 도구들
-      const MINE = fxm ? ['blurall', 'fade', 'box'] : ['src', 'filter', 'dark'];
+      const MINE = ['filter', 'dark', 'blurall', 'fade', 'box']; // 사진을 꾸미는 것은 모두 효과 탭에
       const main = `<div>${TOOLS.filter(([id]) => MINE.includes(id)).map(([id, name, p], k) => {
         const on = id === step || (!!p && id === pLook);
-        const off = !hasP && (fxm ? id === 'blurall' : id !== 'src');
+        const off = !hasP && !['fade', 'box'].includes(id);
         // 효과는 한 번 누르면 켜고 조절 줄을 열고, 켜진 효과를 한 번 더 누르면 끈다(원본으로)
         const fn = () => { if (off) return toast(fxm ? '사진이 있을 때만 써요' : '먼저 사진을 넣어 주세요'); if (!p) return set({ pstep: step === id ? null : id, showBook: false }); if (id === pLook && step === id) { setPh({ ...NOFX }); return set({ pstep: null }); } if (id !== pLook) setPh(p); set({ pstep: id, showBook: false }); };
-        return (!fxm && k === 2 ? SEP : '') + `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`;
+        return (k === 3 ? SEP : '') + `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`;
       }).join('')}</div>`;
       // 위로 펼쳐지는 줄
       let up = '';
@@ -407,7 +407,7 @@ export function openDeckEditor(opts) {
         const ic = (d) => `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
         const pb = (on, fn, inner, aria) => `<button class="pop" ${A(fn)} aria-pressed="${on}" ${aria ? `aria-label="${aria}"` : ''} style="display:inline-flex;align-items:center;gap:5px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${inner}</button>`;
         up += `<div>${pb(false, () => pick('cam'), ic('<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/>') + '찍기')}${pb(false, () => pick('album'), ic('<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 17l5-5 4 4 2.5-2.5L21 19"/>') + '앨범')}${pb(s.showBook, () => (bookPhotos.length ? set({ showBook: !s.showBook }) : toast('이 책에 담긴 사진이 아직 없어요')), ic('<path d="M3 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3z"/><path d="M21 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z"/>') + '이 책')}${hasP ? SEP + pb(false, () => setOne({ bgk: 'flat', img: null }), '빼기', '사진 빼기') : ''}</div>`;
-        if (s.showBook) up = `<div style="max-width:calc(100vw - 32px);overflow-x:auto;gap:6px;padding:6px;scrollbar-width:none">${bookPhotos.map((p, j) => `<button ${A(() => { setOne({ bgk: 'photo', img: p.blob }); set({ pstep: null, showBook: false }); })} aria-label="이 책 사진 ${j + 1}" style="flex-shrink:0;width:44px;height:44px;border-radius:10px;overflow:hidden;background:#555;padding:0"><img data-bp="${j}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></button>`).join('')}</div>` + up;
+        if (s.showBook) up = `<div style="max-width:calc(100vw - 32px);overflow-x:auto;gap:6px;padding:6px;scrollbar-width:none">${bookPhotos.map((p, j) => `<button ${A(() => { setOne({ bgk: 'photo', img: p.blob }); set({ pstep: null, showBook: false, tab: null }); })} aria-label="이 책 사진 ${j + 1}" style="flex-shrink:0;width:44px;height:44px;border-radius:10px;overflow:hidden;background:#555;padding:0"><img data-bp="${j}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></button>`).join('')}</div>` + up;
       }
       if (step === 'filter') up += `<div style="gap:10px;padding:8px 12px 6px">${FILTERS.map(([id, name]) => { const on = id === (ph.filter || ''); return `<button ${A(() => setPh({ filter: id }))} aria-pressed="${on}" aria-label="${name}" style="padding:0;display:flex;flex-direction:column;align-items:center;gap:3px"><span aria-hidden="true" style="width:38px;height:38px;border-radius:9px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-flt="${id}" style="display:block;width:38px;height:38px"></canvas></span><span style="font-size:9px;font-weight:700;color:${on ? '#FFFFFF' : '#A89F94'}">${name}</span></button>`; }).join('')}</div>`;
       if (step === 'dark') up += dsl('세기', 0, 0.8, 0.02, ph.dark, (v) => setPh({ dark: v }));
@@ -427,7 +427,7 @@ export function openDeckEditor(opts) {
         const band = ph.glass.shape === 'band';
         up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${tbI(band ? '가로 띠, 눌러서 박스로' : '박스, 눌러서 가로 띠로', () => setGlass({ shape: band ? 'box' : 'band' }), band ? 'M2 9h20v6H2z' : 'M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z')}${tbI(lite ? '밝은 상자, 눌러서 어둡게' : '어두운 상자, 눌러서 밝게', () => setGlass({ tone: lite ? 'dark' : 'light' }), lite ? 'M12 8a4 4 0 1 0 0.01 0zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4' : 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z')}${tbI(`자리 ${PN[pos]}, 눌러서 바꾸기`, () => setGlass({ pos: pos === 'top' ? 'center' : pos === 'center' ? 'bottom' : 'top' }), LIC[pos])}${SEP}<input class="rng" type="range" min="0.05" max="0.7" step="0.02" value="${ph.glass.op}" ${I((v) => setGlass({ op: v }))} aria-label="진하기" style="--p:${pct(ph.glass.op, 0.05, 0.7)};flex:1;min-width:0;margin:0 6px"></div>`;
       }
-      return `<div class="floatbar" role="dialog" aria-label="${fxm ? '효과' : '사진'}">${up}${main}</div>`;
+      return `<div class="floatbar" role="dialog" aria-label="${fxm ? '효과' : '사진'}">${up}${fxm ? main : ''}</div>`;
     };
 
     // 글 고치기: 카드 위 글 자리에 그대로 입력칸을 겹쳐 바로 고친다 (저장하면 발췌한 문장에도 반영)
@@ -598,8 +598,8 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     // 사진 고르기
     const fileIn = { album: root.querySelector('[data-f="album"]'), cam: root.querySelector('[data-f="cam"]') };
     // 앨범은 아이폰 앱에서 바로 열고 한 장 고르면 끝 (웹 파일 선택이 띄우는 '1장 선택됨' 확인 화면을 거치지 않게)
-    const pick = (k) => (k === 'album' ? openAlbum(fileIn.album, (f) => { if (f[0]) { setOne({ bgk: 'photo', img: f[0] }); set({ pstep: null, showBook: false }); } }) : fileIn[k].click());
-    Object.values(fileIn).forEach((el) => el.addEventListener('change', () => { const f = el.files && el.files[0]; if (f) { setOne({ bgk: 'photo', img: f }); set({ pstep: null, showBook: false }); } el.value = ''; }));
+    const pick = (k) => (k === 'album' ? openAlbum(fileIn.album, (f) => { if (f[0]) { setOne({ bgk: 'photo', img: f[0] }); set({ pstep: null, showBook: false, tab: null }); } }) : fileIn[k].click());
+    Object.values(fileIn).forEach((el) => el.addEventListener('change', () => { const f = el.files && el.files[0]; if (f) { setOne({ bgk: 'photo', img: f }); set({ pstep: null, showBook: false, tab: null }); } el.value = ''; }));
     root.querySelector('[data-f="bgpicker"]').addEventListener('input', (e) => { const c = colorAt(s.sel); setOne({ hex: e.target.value.toUpperCase(), bgk: c.bgk === 'grad' ? 'grad' : 'flat' }); });
     root.querySelector('[data-f="picker"]').addEventListener('input', (e) => change({ emc: e.target.value.toUpperCase() }));
 
