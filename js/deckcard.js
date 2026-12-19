@@ -338,7 +338,7 @@ export function renderDeckCard(d, size) {
       const pieces = (kind) => {
         const out = []; let a = -1;
         for (let p = 0; p <= txt.length; p++) { const hit = p < txt.length && roleAt(p) === kind; if (hit && a < 0) a = p; if (!hit && a >= 0) { out.push([a, p]); a = -1; } }
-        return out.map(([x, y]) => { while (x < y && /[\s—–~·.,]/.test(txt[x])) x++; while (y > x && (kind === 'title' ? /[\s—–~·,.。]/ : /[\s—–~·,]/).test(txt[y - 1])) y--; return [x, y]; }).filter(([x, y]) => y > x);
+        return out.map(([x, y]) => { while (x < y && /[\s—–~·.,]/.test(txt[x])) x++; while (y > x && (kind !== 'body' ? /[\s—–~·,.。]/ : /[\s—–~·,]/).test(txt[y - 1])) y--; return [x, y]; }).filter(([x, y]) => y > x);
       };
       const segsOf = (ps, nf, ef, sz, esz, useEm) => {
         const out = [];
