@@ -317,7 +317,8 @@ export function openDeckEditor(opts) {
 
     // ── 그리기 줄 세우기: 바뀐 카드만, 지금 카드부터 ──
     let drawing = false, again = false;
-    const sigOf = (i) => { const d = specOf(i), c = colorAt(i); return JSON.stringify(d) + '|' + (c.bgk === 'photo' && c.img ? (c.img.size + ':' + (c.img.lastModified || '') + ':' + (bmps.has(c.img) ? 1 : 0)) : '') + '|' + s.guide + '|' + geo.boxW; };
+    const gOn = () => !!s.tab; // 편집 메뉴가 열려 있으면 안전 영역을 늘 보여 준다
+    const sigOf = (i) => { const d = specOf(i), c = colorAt(i); return JSON.stringify(d) + '|' + (c.bgk === 'photo' && c.img ? (c.img.size + ':' + (c.img.lastModified || '') + ':' + (bmps.has(c.img) ? 1 : 0)) : '') + '|' + gOn() + '|' + geo.boxW; };
     const pump = async () => {
       if (drawing) { again = true; return; }
       drawing = true;
@@ -330,7 +331,7 @@ export function openDeckEditor(opts) {
           if (slots[i].sig === sig) continue;
           const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.min(720, Math.round(geo.boxW * dpr)), hgt = Math.round(w * RATIO_H[s.ratio] / 300);
           try {
-            const c = await draw(i, [w, hgt], s.guide);
+            const c = await draw(i, [w, hgt], gOn());
             const cv = slots[i].cv; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
             slots[i].sig = sigOf(i); slots[i].hits = c.__hits || []; slots[i].fs = c.__fs;
             copyThumbs(i);
@@ -516,9 +517,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
           <button class="icon" ${A(() => set({ tab: null }))} aria-label="닫기"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         ${body}</div>`;
     };
-    const ratioBar = () => `<div class="floatbar" role="dialog" aria-label="비율"><div>${[['4:5', 36, 45], ['1:1', 42, 42], ['9:16', 30, 53]].map(([id, w, hh]) => { const on = id === s.ratio; return `<button class="pop" ${A(() => change({ ratio: id }))} aria-pressed="${on}" style="display:flex;align-items:center;gap:6px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#2A2723' : '#E8E1D7'}"><span aria-hidden="true" style="width:${Math.round(w * 0.3)}px;height:${Math.round(hh * 0.3)}px;border-radius:2px;border:1.5px solid currentColor;box-sizing:border-box"></span>${id}</button>`; }).join('')}
-      <span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>
-      <button class="pop" ${A(() => set({ guide: !s.guide }))} aria-pressed="${s.guide}" style="background:${s.guide ? '#FFFFFF' : 'transparent'};color:${s.guide ? '#2A2723' : '#E8E1D7'}">안전 영역</button></div></div>`;
+    const ratioBar = () => `<div class="floatbar" role="dialog" aria-label="비율"><div>${[['4:5', 36, 45], ['1:1', 42, 42], ['9:16', 30, 53]].map(([id, w, hh]) => { const on = id === s.ratio; return `<button class="pop" ${A(() => change({ ratio: id }))} aria-pressed="${on}" style="display:flex;align-items:center;gap:6px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#2A2723' : '#E8E1D7'}"><span aria-hidden="true" style="width:${Math.round(w * 0.3)}px;height:${Math.round(hh * 0.3)}px;border-radius:2px;border:1.5px solid currentColor;box-sizing:border-box"></span>${id}</button>`; }).join('')}</div></div>`;
     const emphPop = () => {
       const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), on = all();
       return `<div class="floatbar" role="dialog" aria-label="글"><div style="gap:2px;color:#FFFFFF">
