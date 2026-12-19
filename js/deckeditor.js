@@ -3,6 +3,7 @@
 import { openAlbum } from './native.js';
 import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, pickEm, emSpans, SAFE, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
 import { newCanvas } from './draw.js';
+import { icon } from './icons.js';
 
 const ICONS = { src: [['M3 5h13v14H3z', 'none', '#1E1C1A'], ['M3 15l4-4 3 3 2-2 4 4', 'none', '#1E1C1A'], ['M17 3v6M14 6h6', 'none', '#F0655B']], filter: [['M12 4a8 8 0 0 1 0 16z', '#F0655B', 'none'], ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z', 'none', '#1E1C1A']], orig: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 16l5-5 4 4 2.5-2.5L21 19', 'none', '#1E1C1A'], ['M16 6.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], dark: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 4h18v16H3z', 'rgba(30,28,26,.55)', 'none'], ['M15 7.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], blurall: [['M4 8c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A'], ['M4 12c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#F0655B'], ['M4 16c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A']], fade: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M6 14h2M11 14h2M16 14h2M6 17h12', 'none', '#F0655B']], box: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M7 9h10v6H7z', '#F0655B', 'none'], ['M9 12h6', 'none', '#FFFFFF']] };
 const toolSvg = (id) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[id].map(([d, f, s]) => `<path d="${d}" fill="${f}" stroke="${s}"/>`).join('')}</svg>`;
@@ -782,10 +783,9 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       }).join('');
       // 첫 화면 카드가 없으면 맨 앞에 만들기 칸을 둔다
       const addCell = introAt() < 0 ? `<button class="thumb" ${A(() => addIntro())} aria-label="첫 화면 카드 만들기"><span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;aspect-ratio:300/${RATIO_H[s.ratio]};border-radius:8px;border:1.5px dashed #C9BFB2;color:#8A7F72;font-size:12px;font-weight:700;box-sizing:border-box"><span aria-hidden="true" style="font-size:24px;line-height:1">+</span>첫 화면</span><span style="display:block;margin-top:6px;font-size:12px;color:transparent">0</span></button>` : '';
-      const ic = (d) => `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
-      const ab = (t, d, fn, ok, red) => `<button ${A(fn)} ${ok ? '' : 'aria-disabled="true"'} aria-label="${t}" style="display:flex;align-items:center;gap:5px;height:44px;padding:0 10px;border-radius:22px;color:${red ? '#FF8A7A' : '#FFFFFF'};opacity:${ok ? 1 : 0.35};font-size:14px;font-weight:700;white-space:nowrap">${ic(d)}${t}</button>`;
-      const bar = pk ? `<div style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;gap:0;padding:6px;border-radius:28px;background:rgba(42,39,35,.96);box-shadow:0 10px 28px rgba(0,0,0,.25)">
-        ${ab('편집', 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', pickEdit, n > 0)}${ab('공유', 'M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v7h14v-7', pickShare, n > 0)}${ab('인스타', 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8.5a3.5 3.5 0 1 0 0.01 0zM17.3 6.7h.01', pickInsta, n > 0)}${ab('삭제', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pickDel, n > 0, true)}</div>` : '';
+      const pa = (t, k, fn, ok, red) => `<button class="pg-act${red ? ' danger' : ''}" ${A(fn)} ${ok ? '' : 'disabled'} aria-label="${t}">${icon(k)}<span>${t}</span></button>`;
+      // 책 화면 모아 보기와 똑같은 툴바 (같은 아이콘 · 같은 모양)
+      const bar = pk ? `<div class="pg-bar">${pa('편집', 'write', pickEdit, n > 0)}${pa('공유', 'share', pickShare, n > 0)}${pa('인스타', 'insta', pickInsta, n > 0)}${pa('삭제', 'trash', pickDel, n > 0, true)}</div>` : '';
       return `<div class="grid" style="padding-bottom:${pk ? 110 : 30}px">${head}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px">${addCell}${cells}</div>${bar}</div>`;
     };
     const big = () => {
