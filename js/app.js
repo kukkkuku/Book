@@ -292,19 +292,51 @@ function bindTrack() {
   }, { passive: true });
 }
 // 모아보기: 모든 페이지를 바둑판으로
+let gridSel = null; // 모아보기에서 고르는 중이면 고른 이미지 id 모음
 function toggleGrid(force) {
   const g = $('#pageGrid');
   const open = force != null ? force : g.hidden;
-  if (!open || !S.book) { g.hidden = true; $('#btnGrid').classList.remove('on'); return; }
+  if (!open || !S.book) { gridSel = null; $('#bookView').classList.remove('selecting'); g.hidden = true; $('#btnGrid').classList.remove('on'); return; }
+  const keep = g.hidden ? 0 : g.scrollTop;
+  const sel = gridSel;
+  $('#bookView').classList.toggle('selecting', !!sel);
   g.replaceChildren(
-    el('div', { class: 'pg-h' }, el('b', { text: `전체 ${S.items.length}장` }), el('span', { text: '눌러서 그 페이지로' })),
-    el('div', { class: 'pg-grid' }, ...S.items.map((it, i) => {
+    el('div', { class: 'pg-h' },
+      el('b', { text: sel ? `${sel.size}장 골랐어요` : `전체 ${S.items.length}장` }),
+      el('span', { text: sel ? '지울 이미지를 눌러 고르세요' : '눌러서 그 페이지로' }),
+      el('button', { class: 'pg-sel', onclick: () => { gridSel = sel ? null : new Set(); toggleGrid(true); }, text: sel ? '취소' : '선택' })),
+    el('div', { class: 'pg-grid' + (sel ? ' selecting' : '') }, ...S.items.map((it, i) => {
       const u = urlFor(it, 'thumb') || urlFor(it);
-      return el('button', { class: 'pg-tile' + (i === S.idx ? ' on' : ''), 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => { S.idx = i; S.big = false; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => scrollTrackTo(i, false)); } },
-        el('span', { class: 'pg-img' }, u ? el('img', { src: u, alt: '' }) : null), el('small', { text: `${i + 1} · ${itemLabel(it)}` }));
+      const on = sel && sel.has(it.id);
+      return el('button', { class: 'pg-tile' + (!sel && i === S.idx ? ' on' : '') + (on ? ' picked' : ''), 'aria-pressed': sel ? String(!!on) : null, 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => {
+        if (sel) { on ? sel.delete(it.id) : sel.add(it.id); toggleGrid(true); return; }
+        S.idx = i; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => scrollTrackTo(i, false));
+      } },
+        el('span', { class: 'pg-img' }, u ? el('img', { src: u, alt: '' }) : null, sel ? el('i', { class: 'pg-check', 'aria-hidden': 'true' }) : null),
+        el('small', { text: `${i + 1} · ${itemLabel(it)}` }));
     }),
-    el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))));
-  g.hidden = false; g.scrollTop = 0; $('#btnGrid').classList.add('on');
+    sel ? null : el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))),
+    sel ? el('div', { class: 'pg-bar' },
+      el('button', { class: 'btn sub', onclick: () => { gridSel = sel.size === S.items.length ? new Set() : new Set(S.items.map((x) => x.id)); toggleGrid(true); }, text: sel.size === S.items.length ? '모두 풀기' : '모두 고르기' }),
+      el('button', { class: 'btn danger-fill', disabled: !sel.size, onclick: () => deleteMany([...sel]), text: sel.size ? `${sel.size}장 삭제` : '삭제' })) : null);
+  g.hidden = false; g.scrollTop = keep; $('#btnGrid').classList.add('on');
+}
+// 여러 장을 한꺼번에 ‘삭제한 사진’으로 옮긴다(30일 동안 되돌릴 수 있음)
+async function deleteMany(ids) {
+  if (!ids.length || S.busy || !S.book) return;
+  const bookId = S.book.id;
+  setBusy(true);
+  try { for (const id of ids) { await DB.trashItem(id); dropUrls(id); } await reloadItems(); }
+  catch (e) { toast('삭제하지 못했어요: ' + (e.message || e)); }
+  finally { setBusy(false); }
+  gridSel = null; trackSig = '';
+  if (S.items.length) toggleGrid(true); else toggleGrid(false);
+  renderStage();
+  toast(`${ids.length}장을 삭제했어요`, 5200, { label: '되돌리기', run: async () => {
+    for (const id of ids) { try { await DB.restoreItem(id); } catch (e) { /* 이미 되돌림 */ } }
+    if (S.book && S.book.id === bookId) { await reloadItems(); trackSig = ''; renderStage(); if (!$('#pageGrid').hidden) toggleGrid(true); }
+    toast('원래 자리로 되돌렸어요');
+  } });
 }
 
 // 이 페이지 메뉴: 페이지 번호 옆(크게 보기에서는 오른쪽 위) ⋯ 를 누르면 펼쳐지는 목록
