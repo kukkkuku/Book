@@ -175,7 +175,7 @@ function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow, hits, ghost) {
       if (em && E.bgBox) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.bgBox; g.fillRect(cx - sz * 0.32, bl - sz * 0.98, r.wd + sz * 0.64, sz * 1.3); g.restore(); }
       if (em && E.marker) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.marker; const t0 = bl - sz * 0.98, hh = sz * 1.3; g.fillRect(cx, t0 + hh * 0.52, r.wd, hh * 0.48); g.restore(); }
       g.font = r.sg.font; g.fillStyle = em && E.ink ? E.ink : ink;
-      if (hits && Number.isFinite(r.i)) { let off = 0; for (const ch of r.w) { hits.push({ i: r.i + off, x: cx + g.measureText(r.w.slice(0, off)).width, y: top, w: g.measureText(ch).width, h: lh }); off += ch.length; } }
+      if (hits && !r.sg.nohit && Number.isFinite(r.i)) { let off = 0; for (const ch of r.w) { hits.push({ i: r.i + off, x: cx + g.measureText(r.w.slice(0, off)).width, y: top, w: g.measureText(ch).width, h: lh }); off += ch.length; } }
       if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; g.shadowOffsetY = shadow / 10; }
       if (!ghost) g.fillText(r.w, cx, bl);
       g.shadowColor = 'transparent';
@@ -332,15 +332,39 @@ export function renderDeckCard(d, size) {
       if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
       const txt = String(d.text || ''), spans = on ? emSpans(d.em, txt.length) : [];
       const base = 19 * f * k, em = on ? base * 1.12 * Math.max(0.5, Math.min(3, +d.emSize || 1)) : base;
+      // 제목·서브로 고른 곳은 본문에서 빼서 따로 그린다. 글자 번호는 원래 글 그대로라 편집 화면에서 끌어 고르기가 이어진다
+      const R = (Array.isArray(d.roles) ? d.roles : []).filter((r) => r && r[1] > r[0] && (r[2] === 'title' || r[2] === 'sub'));
+      const roleAt = (p) => { for (let j = R.length - 1; j >= 0; j--) if (p >= R[j][0] && p < R[j][1]) return R[j][2]; return 'body'; };
+      const pieces = (kind) => {
+        const out = []; let a = -1;
+        for (let p = 0; p <= txt.length; p++) { const hit = p < txt.length && roleAt(p) === kind; if (hit && a < 0) a = p; if (!hit && a >= 0) { out.push([a, p]); a = -1; } }
+        return out.map(([x, y]) => { while (x < y && /[\s—–~·.,]/.test(txt[x])) x++; while (y > x && (kind === 'title' ? /[\s—–~·,.。]/ : /[\s—–~·,]/).test(txt[y - 1])) y--; return [x, y]; }).filter(([x, y]) => y > x);
+      };
+      const segsOf = (ps, nf, ef, sz, esz, useEm) => {
+        const out = [];
+        ps.forEach(([a, b], n) => {
+          if (n) out.push({ t: ' ', font: nf, size: sz, nohit: true });
+          let at = a;
+          if (useEm) for (const [es, ee] of spans) { const x = Math.max(es, a), y2 = Math.min(ee, b); if (y2 <= x) continue; if (x > at) out.push({ t: txt.slice(at, x), font: nf, size: sz, o: at }); out.push({ t: txt.slice(x, y2), font: ef, size: esz, em: true, o: x }); at = y2; }
+          if (at < b) out.push({ t: txt.slice(at, b), font: nf, size: sz, o: at });
+        });
+        return out;
+      };
+      const tp = pieces('title'), sp = pieces('sub'), bp = R.length ? pieces('body') : [[0, txt.length]];
+      if (tp.length) { const ts = base * 1.38, tf = font(ts, 700, fam), lines = layoutRich(g, segsOf(tp, tf, tf, ts, ts * em / base, on), innerW); items.push({ kind: 'rich', lines, lhK: 1.45, h: lines.reduce((a, l) => a + l.size * 1.45, 0) }); }
       const nf = font(base, 400, fam), ef = font(em, on ? 700 : 400, fam);
-      const segs = [];
-      let at = 0;
-      for (const [es, ee] of spans) { if (es > at) segs.push({ t: txt.slice(at, es), font: nf, size: base, o: at }); segs.push({ t: txt.slice(es, ee), font: ef, size: em, em: true, o: es }); at = ee; }
-      if (at < txt.length || !segs.length) segs.push({ t: txt.slice(at), font: nf, size: base, o: at });
-      const lines = layoutRich(g, segs, innerW);
-      items.push({ kind: 'rich', lines, h: lines.reduce((a, l) => a + l.size * 1.75, 0) });
-      const src = '— ' + [d.source, d.title ? '《' + d.title + '》' : '', d.author].filter(Boolean).join(', ');
-      if (src.length > 2) { g.font = font(11 * f * k, 400, fam); const sl = wrapPlain(g, src, innerW); items.push({ kind: 'lines', lines: sl, font: font(11 * f * k, 400, fam), lh: 11 * f * 1.5 * k, ink: T.sub, h: sl.length * 11 * f * 1.5 * k }); }
+      const segs = segsOf(bp, nf, ef, base, em, true);
+      if (segs.length || !tp.length) {
+        const lines = layoutRich(g, segs.length ? segs : [{ t: '', font: nf, size: base, o: 0 }], innerW);
+        const blh = Math.max(1.2, Math.min(2.6, +d.lineH || 1.75)); // 본문 줄 사이
+        items.push({ kind: 'rich', lines, lhK: blh, h: lines.reduce((a, l) => a + l.size * blh, 0) });
+      }
+      // 맨 아래 작은 글: 서브로 고른 글 + 출처·책 제목·저자
+      const ssz = 11 * f * k, sf = font(ssz, 400, fam), tail = [d.source, d.title ? '《' + d.title + '》' : '', d.author].filter(Boolean).join(', ');
+      if (sp.length) {
+        const lines = layoutRich(g, [{ t: '— ', font: sf, size: ssz, nohit: true }, ...segsOf(sp, sf, sf, ssz, ssz, false), ...(tail ? [{ t: ', ' + tail, font: sf, size: ssz, nohit: true }] : [])], innerW);
+        items.push({ kind: 'rich', lines, lhK: 1.5, ink: T.sub, h: lines.reduce((a, l) => a + l.size * 1.5, 0) });
+      } else if (tail) { g.font = sf; const sl = wrapPlain(g, '— ' + tail, innerW); items.push({ kind: 'lines', lines: sl, font: sf, lh: ssz * 1.5, ink: T.sub, h: sl.length * ssz * 1.5 }); }
       return { items, gap: 18 * k };
     };
     let B = build(fsK);
@@ -371,7 +395,7 @@ export function renderDeckCard(d, size) {
     for (const it of B.items) {
       if (it.kind === 'rule') { g.fillStyle = T.accent; g.fillRect(ix(32 * k), y, 32 * k, 3 * k); }
       if (it.kind === 'mark') { g.fillStyle = T.accent; g.font = font(72 * k, 700, DFONTS.batang); g.textAlign = 'left'; g.fillText('“', ix(30 * k), y + 52 * k); }
-      if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, 1.75, E, T.ink, shadow, hits, !!d.ghost);
+      if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, it.lhK || 1.75, E, it.ink || T.ink, shadow, hits, !!d.ghost);
       if (it.kind === 'lines' && !d.ghost) {
         g.font = it.font; g.fillStyle = it.ink; g.textAlign = align;
         if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; }
