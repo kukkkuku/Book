@@ -492,8 +492,9 @@ export async function renderCardNews(book, text, opts = {}) {
   const inkLight = inkLum(effInk) > 0.6;
   const panelCol = inkLight ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.45)';
   const lineCol = inkLight ? 'rgba(255,255,255,.72)' : 'rgba(38,35,29,.66)';
-  const emAcc = inkLight ? '#f2d58f' : (lum(acc) < 0.6 ? acc : '#b4552b');
-  const hlColor = inkLight ? 'rgba(245,180,50,.72)' : 'rgba(255,205,90,.62)';
+  const emC = okc(o.emColor) ? o.emColor : ''; // 강조 색을 직접 골랐으면 밑줄·형광펜·굵게·글상자 모두 그 색으로
+  const emAcc = emC || (inkLight ? '#f2d58f' : (lum(acc) < 0.6 ? acc : '#b4552b'));
+  const hlColor = emC ? rgba(emC, 0.6) : inkLight ? 'rgba(245,180,50,.72)' : 'rgba(255,205,90,.62)';
   const footY0 = H - M - 110;
   const spec = { top: null, bottom: null, padL: L.padL || 0, padR: 0, src: 'below' };
   if (!o.cover && L.deco) {
@@ -631,7 +632,7 @@ export async function renderCardNews(book, text, opts = {}) {
     }
     if (stack) { stack.forEach((it, i) => { drawLines(g, it.lay, ax, yy, { align, color: ink, weight: fs.w, family }); yy += it.lay.h + (i < stack.length - 1 ? 34 : 0); }); }
     else {
-      if (rich) { drawRich(g, rich, ax, yy, { align, color: ink, emColor: emAcc, hlColor, boxBg: inkLight ? '#ffffff' : '#1d1d1f', boxInk: inkLight ? '#151515' : '#ffffff' }); yy += rich.h; }
+      if (rich) { drawRich(g, rich, ax, yy, { align, color: ink, emColor: emAcc, hlColor, boxBg: emC || (inkLight ? '#ffffff' : '#1d1d1f'), boxInk: emC ? (lum(emC) > 0.6 ? '#151515' : '#ffffff') : inkLight ? '#151515' : '#ffffff' }); yy += rich.h; }
       else { drawLines(g, lay, ax, yy, { align, color: ink, weight: fs.w, family }); yy += lay.h; }
     }
     if (srcLay && !tagH) {

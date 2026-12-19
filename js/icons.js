@@ -31,5 +31,8 @@ const P = {
   extract: '<path d="M4 8V5.500A1.5 1.5 0 0 1 5.5 4H8M16 4h2.500A1.5 1.5 0 0 1 20 5.500V8M20 16v2.500a1.5 1.5 0 0 1-1.5 1.500H16M8 20H5.500A1.5 1.5 0 0 1 4 18.500V16M8 9h8M12 9v7"/>',
   marker: '<path d="m9 15-2.5-2.500L15 4l5 5-8.5 8.500zM9 15l-2 3.500H4l2.5-6M4 21h16"/>',
   none: '<circle cx="12" cy="12" r="7.5"/><path d="m6.8 6.8 10.4 10.4"/>',
+  dark: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 20 20 4v16z" fill="currentColor" stroke="none" opacity=".55"/>',
+  soft: '<path d="M4 9c2-2 4-2 6 0s4 2 6 0 3-1.5 4-1M4 15c2-2 4-2 6 0s4 2 6 0 3-1.5 4-1"/>',
+  theme: '<rect x="3.5" y="3.5" width="12" height="16" rx="2"/><path d="M18.5 7v13.5h-12"/>',
 };
 export const icon = (k) => `<svg class="ln" viewBox="0 0 24 24" aria-hidden="true">${P[k] || ''}</svg>`;
