@@ -61,7 +61,14 @@ const CSS = `
 #deckEd .track{display:flex;gap:12px;overflow-x:auto;align-items:center;scrollbar-width:none;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
 #deckEd .slot{flex:0 0 auto;scroll-snap-align:center;position:relative;overflow:hidden;border-radius:18px;box-shadow:0 0 0 1px rgba(60,40,25,.08),0 2px 6px rgba(60,40,25,.12),0 12px 26px rgba(60,40,25,.16);transition:opacity .25s;background:#E8E1D9}
 #deckEd .slot canvas{display:block;width:100%;height:100%}
-#deckEd .dots{display:flex;justify-content:center;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 20px}
+#deckEd .dots{display:flex;justify-content:center}
+#deckEd .dots[hidden]{display:none}
+#deckEd .dots .step{display:flex;align-items:center;gap:0;height:34px;padding:0 2px;border-radius:17px;background:rgba(30,28,26,.07);font-size:15px;color:#6E675E;font-family:var(--font)}
+#deckEd .dots .step b{color:#1E1C1A;font-weight:800}
+#deckEd .dots .step span{min-width:50px;text-align:center}
+#deckEd .dots .stp{width:32px;height:32px;display:grid;place-items:center;border-radius:17px;color:#1E1C1A}
+#deckEd .dots .stp:active{background:rgba(30,28,26,.08)}
+#deckEd .dots .stp:disabled{opacity:.25}
 #deckEd .sheet{position:absolute;left:0;right:0;bottom:0;z-index:2;max-height:min(500px,66dvh);overflow-y:auto;background:rgba(255,255,255,.96);border-radius:22px 22px 0 0;box-shadow:0 -8px 28px rgba(70,45,25,.14);padding:6px 0 calc(74px + var(--sab,0px))}
 #deckEd .nav{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:8px 16px calc(18px + var(--sab,0px))}
 #deckEd .floatbar{position:absolute;left:0;right:0;bottom:calc(80px + var(--sab,0px));z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
@@ -93,7 +100,7 @@ export function openDeckEditor(opts) {
     const WHOLE = opts.mode === 'all' && opts.only !== 'cover'; // 전체 편집: 비율·테마·색·사진·글을 모든 카드에 한꺼번에
     const SCOPE0 = WHOLE ? 'all' : 'one';
     const NAVS = NAV;
-    const CAN_RATIO = WHOLE || opts.only === 'cover'; // 비율은 전체 편집에서만 (한 장 편집에서는 바꾸지 않는다)
+    const CAN_RATIO = true; // 비율은 어느 편집에서나 바꿀 수 있다 (비율은 묶음 전체에 함께 적용)
     const sv = saved && saved.v === 1 ? saved : null;
     const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '9:16', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, ces: {}, cr: {}, clh: {}, ct: {}, ce: {}, cf: {}, itemIds: {}, tb: {},
       sel: 0, tab: null, pstep: null, scope: SCOPE0, guide: false, view: opts.startView || 'edit', pick: opts.startView === 'grid' ? [] : null, hid: (sv && sv.hidden) || [], big: 0, emphOpen: false, showBook: false };
@@ -134,10 +141,9 @@ export function openDeckEditor(opts) {
           <button class="icon" data-k="grid" aria-label="모아보기"${opts.only || VIS.length < 2 ? ' hidden' : ''}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round"><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/></svg></button>
           <button class="icon" data-k="save" style="width:auto;padding:0 14px 0 6px;font-size:14px;font-weight:700;color:#D9533F">저장</button>
         </div></div>
-      ${CAN_RATIO ? '<div style="height:30px;flex-shrink:0;display:flex;justify-content:center;align-items:flex-end;gap:8px"><button data-k="ratio" aria-label="비율 바꾸기" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border-radius:14px;background:rgba(234,226,220,.8);color:#1E1C1A;font-size:12px;font-weight:700"></button>' + (WHOLE ? '<button data-k="intro" style="display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:14px;background:rgba(234,226,220,.8);color:#1E1C1A;font-size:12px;font-weight:700"></button>' : '') + '</div>' : ''}
+      ${CAN_RATIO ? '<div style="height:38px;flex-shrink:0;display:flex;justify-content:center;align-items:center;gap:8px"><div class="dots" aria-label="카드 위치"></div><button data-k="ratio" aria-label="비율 바꾸기" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border-radius:14px;background:rgba(234,226,220,.8);color:#1E1C1A;font-size:12px;font-weight:700"></button>' + (WHOLE ? '<button data-k="intro" style="display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:14px;background:rgba(234,226,220,.8);color:#1E1C1A;font-size:12px;font-weight:700"></button>' : '') + '</div>' : ''}
       <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden">
         <div class="track" aria-label="카드 넘겨 보기"></div>
-        <div class="dots" aria-label="카드 위치"></div>
       </div>
       <input type="file" accept="image/*" hidden data-f="album">
       <input type="file" accept="image/*" capture="environment" hidden data-f="cam">
@@ -439,9 +445,10 @@ export function openDeckEditor(opts) {
       const lift = (s.tab && s.tab !== 'ratio') || s.ghost != null ? Math.round((SAFE[s.ratio] || [0, 0])[1] * geo.sc) : 0;
       track.style.transition = 'transform .25s ease'; track.style.transform = lift ? `translateY(-${lift}px)` : '';
       slots.forEach((sl, i) => { sl.el.style.opacity = i === s.sel ? 1 : 0.92; sl.el.style.touchAction = i === s.sel && (canPickEm() || canBox()) ? 'none' : ''; });
-      dotsEl.hidden = VIS.length < 2; const ttl = root.querySelector('[data-k="ttl"]'); if (ttl && FOC && VIS.length > 1) ttl.textContent = `카드 편집 ${posOf(s.sel) + 1}/${VIS.length}`;
-      dotsEl.innerHTML = VIS.map((i) => { const on = i === s.sel; return `<button class="pg" data-go="${i}" aria-label="${i + 1}번째 카드" aria-current="${on}"><span aria-hidden="true" style="display:block;width:${on ? 18 : 6}px;height:6px;border-radius:3px;background:${on ? '#D9533F' : '#DDD3CB'};transition:width .2s"></span></button>`; }).join('');
-      const cur = dotsEl.children[posOf(s.sel)]; if (cur && dotsEl.scrollWidth > dotsEl.clientWidth) dotsEl.scrollLeft = cur.offsetLeft - dotsEl.clientWidth / 2;
+      // 몇 장 중 몇 번째: 사진 편집기와 같은 ‹ 3 / 13 › (화살표로도 넘긴다)
+      dotsEl.hidden = VIS.length < 2;
+      { const p = posOf(s.sel), n = VIS.length, ar = (d) => { const j = VIS[p + d], ok = j != null; return `<button class="stp" ${ok ? `data-go="${j}"` : 'disabled'} aria-label="${d < 0 ? '앞 카드' : '다음 카드'}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg></button>`; };
+        dotsEl.innerHTML = `<div class="step" role="group" aria-label="${n}장 중 ${p + 1}번째 카드">${ar(-1)}<span><b>${p + 1}</b> / ${n}</span>${ar(1)}</div>`; }
     };
     dotsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (!b) return; const i = +b.dataset.go; s.sel = i; to(i, true); set({ emphOpen: false }); });
 
@@ -907,7 +914,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     const ratioBtn = root.querySelector('[data-k="ratio"]');
     const RATIOS = [['9:16', 9, 16], ['4:5', 12, 15], ['1:1', 14, 14]];
     const drawRatio = () => { if (!ratioBtn) return; const r = RATIOS.find(([id]) => id === s.ratio) || RATIOS[0]; ratioBtn.innerHTML = `<span aria-hidden="true" style="width:${r[1]}px;height:${r[2]}px;border:1.6px solid #1E1C1A;border-radius:2px;box-sizing:border-box"></span>${r[0]}`; ratioBtn.setAttribute('aria-label', `비율 ${r[0]}, 눌러서 바꾸기`); };
-    if (ratioBtn) ratioBtn.addEventListener('click', () => { const k = RATIOS.findIndex(([id]) => id === s.ratio); change({ ratio: RATIOS[(k + 1) % RATIOS.length][0] }); });
+    if (ratioBtn) ratioBtn.addEventListener('click', () => { const k = RATIOS.findIndex(([id]) => id === s.ratio); change({ ratio: RATIOS[(k + 1) % RATIOS.length][0] }); if (!WHOLE && !s.ratioTold) { s.ratioTold = true; toast('비율은 모든 카드에 함께 바뀌어요'); } });
     root.querySelector('[data-k="grid"]').addEventListener('click', () => set({ view: s.view === 'grid' ? 'edit' : 'grid', tab: null, emphOpen: false, pick: null }));
     root.querySelector('[data-k="close"]').addEventListener('click', () => { if (s.view !== 'edit') return set({ view: 'edit' }); if (dirty && !confirm('저장하지 않고 나갈까요? 고친 내용은 사라져요.')) return; finish(null); });
     // 묶음 설정 (keepImg: 편집기를 다시 열 때는 아직 저장 안 한 사진도 그대로 넘긴다)
