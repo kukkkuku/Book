@@ -246,9 +246,11 @@ function renderTrack() {
   if (!on) return;
   const row = $('#trackRow');
   // 모아보기 「카드」·「사진」에서 들어오면 그 종류만 한 장씩 넘겨 본다. 그 밖의 페이지로 가면(새 사진 등) 다시 전체
-  if (S.only && (!S.items[S.idx] || kindGroup(S.items[S.idx]) !== S.only)) S.only = null;
-  const vis = S.items.map((_, i) => i).filter((i) => !S.only || kindGroup(S.items[i]) === S.only); trackVis = vis;
-  const sig = (S.only || '') + '|' + S.items.map((x) => x.id + ':' + (x.rev || 0)).join(',');
+  // 거르기(카드 · 사진 · 전체)에 맞는 것만 넘겨 본다. 지금 페이지가 걸러진 종류가 아니면(새 사진을 넣은 때 등) 전체로
+  if (gridKind !== 'all' && (!S.items[S.idx] || kindGroup(S.items[S.idx]) !== gridKind)) gridKind = 'all';
+  drawKind();
+  const vis = S.items.map((_, i) => i).filter((i) => gridKind === 'all' || kindGroup(S.items[i]) === gridKind); trackVis = vis;
+  const sig = gridKind + '|' + S.items.map((x) => x.id + ':' + (x.rev || 0)).join(',');
   if (sig !== trackSig) {
     trackSig = sig;
     row.replaceChildren(...vis.map((i) => { const it = S.items[i];
@@ -271,12 +273,11 @@ function renderTrack() {
   // 몇 쪽 중 몇 쪽: 「2 ━━━━──── 22」 한 줄 막대 (누르거나 끌면 그 쪽으로)
   const n = vis.length, pos = Math.max(0, vis.indexOf(S.idx)), dots = $('#trackDots');
   if (!dots._pb) {
-    dots._pb = pageBar({ label: '쪽', onPick: (j) => tapSlot(trackVis[j]) });
-    dots._chip = el('button', { class: 'only-chip', onclick: () => { S.only = null; renderStage(); } });
-    dots.replaceChildren(dots._pb.el, dots._chip); dots.removeAttribute('aria-hidden');
+    dots._pb = pageBar({ label: '쪽', onPick: (j) => { tapSlot(trackVis[j]); if (!$('#pageGrid').hidden) { toggleGrid(true); $('#pageGrid .pg-tile.on')?.scrollIntoView({ block: 'center' }); } } });
+    dots.replaceChildren(dots._pb.el); dots.removeAttribute('aria-hidden');
   }
-  dots._chip.hidden = !S.only; if (S.only) { dots._chip.textContent = `${S.only === 'card' ? '카드' : S.only === 'photo' ? '사진' : '이것'}만 ✕`; dots._chip.setAttribute('aria-label', `${S.only === 'card' ? '카드' : '사진'}만 보는 중 · 눌러서 전체 보기`); }
-  dots.hidden = n < 2 && !S.only; dots._pb.set(pos, n);
+  dots.style.visibility = n < 2 ? 'hidden' : ''; dots._pb.set(pos, n);
+  drawViewBtn();
   const it = currentItem();
   $('#trackInfo').textContent = it ? `${pos + 1} / ${n} · ${itemLabel(it)}` : '';
   if (!trackLock) scrollTrackTo(S.idx, true);
@@ -302,9 +303,36 @@ function bindTrack() {
     }, 90);
   }, { passive: true });
 }
+// 위 줄 단추: 한장씩 보기 ↔ 모아보기
+function drawViewBtn() {
+  const b = $('#viewBtn'); if (!b) return;
+  const grid = !$('#pageGrid').hidden;
+  b.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round">${grid ? '<rect x="6.5" y="3" width="11" height="18" rx="1.6"/>' : '<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/>'}</svg>${grid ? '한장씩 보기' : '모아보기'}`;
+  b.setAttribute('aria-pressed', String(grid));
+}
+// 오른쪽 위 거르기 단추: 지금 고른 종류 이름
+function drawKind() {
+  const k = GRID_KINDS.find(([x]) => x === gridKind);
+  $('#kindName').textContent = k ? k[1] : '전체';
+  $('#btnGrid').setAttribute('aria-label', `보기 거르기 · 지금 ${k ? k[1] : '전체'}`);
+}
+function kindMenu(anchor) {
+  if (!S.book || S.busy) return;
+  const cnt = (k) => (k === 'all' ? S.items.length : S.items.filter((x) => kindGroup(x) === k).length);
+  const rows = GRID_KINDS.filter(([k]) => k === 'all' || cnt(k)).map(([k, name]) => ({ label: (k === gridKind ? '✓ ' : '') + name, n: cnt(k), run: () => setKind(k) }));
+  dropMenu(anchor, rows);
+}
+function setKind(k) {
+  gridKind = k;
+  if (k !== 'all' && !(S.items[S.idx] && kindGroup(S.items[S.idx]) === k)) { const j = S.items.findIndex((x) => kindGroup(x) === k); if (j >= 0) S.idx = j; } // 그 종류의 첫 장으로
+  if (gridSel && k !== 'all') for (const id of [...gridSel]) { const it = S.items.find((x) => x.id === id); if (!it || kindGroup(it) !== k) gridSel.delete(id); } // 다른 종류는 고른 것에서 뺀다
+  hideStatus(); renderStage();
+  if (!$('#pageGrid').hidden) { $('#pageGrid').scrollTop = 0; toggleGrid(true); }
+  requestAnimationFrame(() => scrollTrackTo(S.idx, false));
+}
 // 모아보기: 모든 페이지를 바둑판으로
 let gridSel = null; // 모아보기에서 고르는 중이면 고른 이미지 id 모음
-let gridKind = 'card'; // 모아보기 종류 탭: 전체 · 사진 · 카드 · 분석 (편집 방법이 달라서 같은 종류끼리 고르게)
+let gridKind = 'card'; // 오른쪽 위 거르기: 카드 · 사진 · 전체 · 분석. 한장씩 보기와 모아보기에 함께 쓴다
 const GRID_KINDS = [['card', '카드'], ['photo', '사진'], ['all', '전체'], ['analysis', '분석']]; // 카드가 맨 앞 · 기본
 const kindGroup = (it) => (it.kind === 'card' ? 'card' : it.kind === 'analysis' ? 'analysis' : it.kind === 'cover' ? 'cover' : 'photo');
 // 고른 것들을 편집: 한 장이면 그 편집기, 여러 장이면 같은 종류일 때만 (사진은 차례로, 카드는 카드 묶음 편집기)
@@ -313,7 +341,7 @@ function editPicked(ids) {
   if (!its.length) return;
   if (its.length === 1) { const i = S.items.indexOf(its[0]); S.idx = i; toggleGrid(false); hideStatus(); renderStage(); return requestAnimationFrame(() => { scrollTrackTo(i, false); editCurrent(); }); }
   const gs = new Set(its.map(kindGroup));
-  if (gs.size > 1) return toast('사진 · 카드 · 표지는 편집 방법이 달라요 · 위 탭에서 한 종류를 골라 주세요');
+  if (gs.size > 1) return toast('사진 · 카드 · 표지는 편집 방법이 달라요 · 오른쪽 위에서 한 종류를 골라 주세요');
   const k = [...gs][0];
   if (k === 'photo') { toggleGrid(false); hideStatus(); return editMany(ids); }
   if (k === 'card') { // 고른 카드만 카드 편집기에 띄우고 1/N 으로 넘겨 본다
@@ -326,21 +354,15 @@ function editPicked(ids) {
 function toggleGrid(force) {
   const g = $('#pageGrid');
   const open = force != null ? force : g.hidden;
-  if (!open || !S.book) { gridSel = null; gridKind = 'card'; $('#bookView').classList.remove('selecting'); g.hidden = true; $('#btnGrid').classList.remove('on'); return; }
+  if (!open || !S.book) { gridSel = null; $('#bookView').classList.remove('selecting'); g.hidden = true; drawViewBtn(); return; }
   const keep = g.hidden ? 0 : g.scrollTop;
   const sel = gridSel;
   $('#bookView').classList.toggle('selecting', !!sel);
   const has = (k) => k === 'all' || S.items.some((x) => kindGroup(x) === k);
   if (!has(gridKind)) gridKind = has('card') ? 'card' : 'all';
   const vis = S.items.filter((x) => gridKind === 'all' || kindGroup(x) === gridKind);
-  const tabs = GRID_KINDS.filter(([k]) => has(k));
   const mixed = sel && sel.size > 1 && new Set(S.items.filter((x) => sel.has(x.id)).map(kindGroup)).size > 1;
-  g.replaceChildren(
-    tabs.length > 2 ? el('div', { class: 'pg-seg', role: 'tablist' }, ...tabs.map(([k, name]) => el('button', { class: k === gridKind ? 'on' : '', role: 'tab', 'aria-selected': String(k === gridKind), onclick: () => {
-      gridKind = k;
-      if (sel && k !== 'all') for (const id of [...sel]) { const it = S.items.find((x) => x.id === id); if (!it || kindGroup(it) !== k) sel.delete(id); } // 다른 종류는 고른 것에서 뺀다
-      g.scrollTop = 0; toggleGrid(true);
-    } }, name, k === 'all' ? null : el('small', { text: String(S.items.filter((x) => kindGroup(x) === k).length) })))) : null,
+  g.replaceChildren(...[
     el('div', { class: 'pg-h' },
       el('b', { text: `${gridKind === 'all' ? '전체' : GRID_KINDS.find(([k]) => k === gridKind)[1]} ${vis.length}장` }),
       sel && sel.size ? el('span', { class: 'pg-n', text: `${sel.size}장 선택` }) : null,
@@ -351,7 +373,7 @@ function toggleGrid(force) {
       const on = sel && sel.has(it.id);
       return el('button', { class: 'pg-tile' + (!sel && i === S.idx ? ' on' : '') + (on ? ' picked' : ''), 'aria-pressed': sel ? String(!!on) : null, 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => {
         if (sel) { on ? sel.delete(it.id) : sel.add(it.id); toggleGrid(true); return; }
-        S.idx = i; S.only = gridKind === 'card' || gridKind === 'photo' ? gridKind : null; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => scrollTrackTo(i, false));
+        S.idx = i; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => scrollTrackTo(i, false));
       } },
         el('span', { class: 'pg-img' }, u ? el('img', { src: u, alt: '' }) : null, sel ? el('i', { class: 'pg-check', 'aria-hidden': 'true' }) : null),
         el('small', { text: `${i + 1} · ${itemLabel(it)}` }));
@@ -362,8 +384,8 @@ function toggleGrid(force) {
       el('button', { class: 'pg-act', 'aria-label': '공유', disabled: !sel.size, onclick: () => shareMany(pickedIds(sel)) }, ico('share'), el('span', { text: '공유' })),
       el('button', { class: 'pg-act', 'aria-label': '인스타로 보내기', disabled: !sel.size, onclick: () => { const ids = pickedIds(sel); toggleGrid(false); instaSheet(S.book.id, { only: ids }); } }, ico('insta'), el('span', { text: '인스타' })),
       el('button', { class: 'pg-act', 'aria-label': '카드뉴스 만들기', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스' })),
-      el('button', { class: 'pg-act danger', 'aria-label': sel.size ? `${sel.size}장 삭제` : '삭제', disabled: !sel.size, onclick: () => deleteMany(pickedIds(sel)) }, ico('trash'), el('span', { text: '삭제' }))) : null);
-  g.hidden = false; g.scrollTop = keep; $('#btnGrid').classList.add('on');
+      el('button', { class: 'pg-act danger', 'aria-label': sel.size ? `${sel.size}장 삭제` : '삭제', disabled: !sel.size, onclick: () => deleteMany(pickedIds(sel)) }, ico('trash'), el('span', { text: '삭제' }))) : null].filter(Boolean));
+  g.hidden = false; g.scrollTop = keep; drawViewBtn(); drawKind();
 }
 // 고른 순서가 아니라 페이지 순서대로
 const pickedIds = (sel) => S.items.filter((x) => sel.has(x.id)).map((x) => x.id);
@@ -482,9 +504,10 @@ function goTo(i) { S.idx = Math.max(0, Math.min(S.items.length - 1, i)); renderS
 async function loadBook(id, idx = 0) {
   const book = await DB.getBook(id);
   if (!book) return false;
-  S.book = book; S.only = null; // 책을 새로 열면 다시 전체 보기
-  S.items = await DB.listItems(id);
+  S.book = book;
+  S.items = await DB.listItems(id); gridKind = S.items.some((x) => x.kind === 'card') ? 'card' : 'all'; // 책을 열면 카드가 있으면 카드부터
   S.idx = Math.min(idx, Math.max(0, S.items.length - 1));
+  if (gridKind === 'card' && kindGroup(S.items[S.idx]) !== 'card') { if (idx === 0) S.idx = S.items.findIndex((x) => x.kind === 'card'); else gridKind = 'all'; } // 처음 열면 첫 카드부터
   S.preview = null; S.big = false; trackSig = '';
   if ($('#pageGrid')) $('#pageGrid').hidden = true;
   headerForBook(); renderStage();
@@ -2339,7 +2362,8 @@ function bindInputs() {
   $('#menuBack').onclick = () => closeAnalyzeMenu();
   $('#btnSettings').onclick = openSettings;
   $('#btnBack').onclick = () => { if (!$('#pageGrid').hidden) return toggleGrid(false); leaveBook(); }; // 모아보기 · 크게 보기 → 카드 줄 → 서재
-  $('#btnGrid').onclick = () => toggleGrid();
+  $('#btnGrid').onclick = (e) => kindMenu(e.currentTarget);
+  $('#viewBtn').onclick = () => toggleGrid();
 }
 
 // 글자 인식 엔진 파일을 앱 저장소에 담아 둔다 → 이후 오프라인에서도 인식 가능
