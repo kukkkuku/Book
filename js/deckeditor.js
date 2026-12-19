@@ -80,6 +80,7 @@ const CSS = `
 #deckEd .tb{height:34px;padding:0;border-radius:17px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 #deckEd .floatbar>div{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px;border-radius:22px;background:rgba(42,39,35,.92);box-shadow:0 8px 24px rgba(30,20,10,.25)}
 #deckEd .grid{position:absolute;left:0;right:0;top:calc(48px + var(--sat,0px));bottom:0;z-index:5;overflow-y:auto;background:linear-gradient(180deg,#F6F2EF 0%,#F3EEEA 100%);padding:10px 18px 30px}
+#deckEd .spread{position:absolute;left:0;right:0;top:calc(48px + var(--sat,0px));bottom:calc(178px + var(--sab,0px));z-index:3;overflow-y:auto;background:linear-gradient(180deg,#F6F2EF 0%,#F3EEEA 100%);padding:12px 16px 16px}
 #deckEd .big{position:absolute;inset:0;z-index:7;background:rgba(24,21,18,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
 #deckEd .busy{position:absolute;inset:0;z-index:9;background:rgba(246,242,239,.7);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
 `;
@@ -423,7 +424,7 @@ export function openDeckEditor(opts) {
 
     // ── 그리기 줄 세우기: 바뀐 카드만, 지금 카드부터 ──
     let drawing = false, again = false;
-    const gOn = () => !!s.tab; // 편집 메뉴가 열려 있으면 안전 영역을 늘 보여 준다
+    const gOn = () => !!s.tab && !s.spread; // 펼쳐 보기에서는 안내 선 없이 실제 카드 모양으로 // 편집 메뉴가 열려 있으면 안전 영역을 늘 보여 준다
     const sigOf = (i) => { const d = specOf(i), c = colorAt(i); return JSON.stringify(d) + '|' + (c.bgk === 'photo' && c.img ? (c.img.size + ':' + (c.img.lastModified || '') + ':' + (bmps.has(c.img) ? 1 : 0)) : '') + '|' + gOn() + '|' + geo.boxW; };
     const pump = async () => {
       if (drawing) { again = true; return; }
@@ -484,7 +485,7 @@ export function openDeckEditor(opts) {
     };
 
     // 테마·색도 효과·사진과 같은 떠 있는 어두운 툴바
-    const themeBar = () => `<div class="floatbar" role="dialog" aria-label="테마"><div data-keep="themes" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:10px;padding:8px 12px 6px;scrollbar-width:none">${THEMES.map((t, j) => { const on = t.id === thAt(s.sel).id, tw = t.set ? 72 : 40; return `${j && !t.set && THEMES[j - 1].set ? '<span aria-hidden="true" style="flex-shrink:0;width:1px;align-self:stretch;margin:6px 2px 20px;background:rgba(255,255,255,.22)"></span>' : ''}<button ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}${t.set ? ` 세트, 레이아웃 ${t.deco.length}가지` : ''}" style="flex-shrink:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px"><span aria-hidden="true" style="width:${tw}px;height:50px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-tt="${t.id}" style="display:block;width:${tw}px;height:50px"></canvas></span><span style="font-size:9px;font-weight:700;white-space:nowrap;color:${on ? '#FFFFFF' : '#A89F94'};font-family:${DFONTS[t.font].replace(/"/g, "'")}">${t.name}</span></button>`; }).join('')}</div></div>`;
+    const themeBar = () => `<div class="floatbar" role="dialog" aria-label="테마"><div><button class="pop" ${A(() => set({ spread: !s.spread }))} aria-pressed="${!!s.spread}" style="background:${s.spread ? '#FFFFFF' : 'transparent'};color:${s.spread ? '#2A2723' : '#E8E1D7'};display:flex;align-items:center;gap:6px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="5" width="5.5" height="14" rx="1.2"/><rect x="9.25" y="5" width="5.5" height="14" rx="1.2"/><rect x="16" y="5" width="5.5" height="14" rx="1.2"/></svg>${s.spread ? '펼쳐 보기 닫기' : '한눈에 보기'}</button></div><div data-keep="themes" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:10px;padding:8px 12px 6px;scrollbar-width:none">${THEMES.map((t, j) => { const on = t.id === thAt(s.sel).id, tw = t.set ? 72 : 40; return `${j && !t.set && THEMES[j - 1].set ? '<span aria-hidden="true" style="flex-shrink:0;width:1px;align-self:stretch;margin:6px 2px 20px;background:rgba(255,255,255,.22)"></span>' : ''}<button ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}${t.set ? ` 세트, 레이아웃 ${t.deco.length}가지` : ''}" style="flex-shrink:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px"><span aria-hidden="true" style="width:${tw}px;height:50px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-tt="${t.id}" style="display:block;width:${tw}px;height:50px"></canvas></span><span style="font-size:9px;font-weight:700;white-space:nowrap;color:${on ? '#FFFFFF' : '#A89F94'};font-family:${DFONTS[t.font].replace(/"/g, "'")}">${t.name}</span></button>`; }).join('')}</div></div>`;
     const colorBar = () => {
       const cur = colorAt(s.sel), curPal = palOf(cur.pal), grad = cur.bgk === 'grad', LT = '#E8E1D7', DK = '#2A2723';
       const SEP = '<span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>';
@@ -817,7 +818,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       const pk = s.pick, n = pk ? pk.length : 0;
       // 책 화면 모아 보기와 같은 모양: 「전체 N장」 + 고르면 「N장 선택」, 오른쪽 흰 알약 단추
       const pill = (t, fn) => `<button ${A(fn)} style="height:40px;padding:0 18px;border-radius:20px;background:#FFFFFF;box-shadow:0 2px 10px rgba(70,45,25,.12);font-size:15px;font-weight:800;color:#1E1C1A">${t}</button>`;
-      const head = `<div style="display:flex;align-items:center;gap:8px;padding:0 2px 12px"><b style="font-size:17px;font-weight:800;color:#1E1C1A">${FOC ? '고른 카드' : '전체'} ${VIS.length}장</b>${n ? `<span style="font-size:14px;font-weight:800;color:#D9533F">${n}장 선택</span>` : ''}<span style="flex:1"></span>${pk ? `<button ${A(() => set({ pick: n === N ? [] : CARDS.map((_, i) => i) }))} style="font-size:15px;font-weight:700;color:#6E675E;padding:0 8px;height:40px">${n === N ? '모두 풀기' : '모두'}</button>${pill('취소', () => set({ pick: null }))}` : pill('선택', () => set({ pick: [] }))}</div>`;
+      const head = `<div style="display:flex;align-items:center;gap:8px;padding:0 2px 12px"><b style="font-size:17px;font-weight:800;color:#1E1C1A">${FOC ? '고른 카드' : '전체'} ${VIS.length}장</b>${n ? `<span style="font-size:14px;font-weight:800;color:#D9533F">${n}장 선택</span>` : ''}<span style="flex:1"></span>${pk ? `<button ${A(() => set({ pick: n === N ? [] : CARDS.map((_, i) => i) }))} style="font-size:15px;font-weight:700;color:#6E675E;padding:0 8px;height:40px">${n === N ? '모두 풀기' : '모두'}</button>${pill('취소', () => set({ pick: null }))}` : FOC ? '' : pill('선택', () => set({ pick: [] }))}</div>`;
       const cells = VIS.map((i) => {
         const on = pk ? pk.includes(i) : i === s.sel;
         const fn = pk ? () => set({ pick: on ? pk.filter((x) => x !== i) : [...pk, i] }) : () => set({ view: 'big', big: i });
@@ -831,6 +832,12 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       const bar = pk ? `<div class="pg-bar">${pa('편집', 'write', pickEdit, n > 0)}${pa('공유', 'share', pickShare, n > 0)}${pa('인스타', 'insta', pickInsta, n > 0)}${pa('삭제', 'trash', pickDel, n > 0, true)}</div>` : '';
       return `<div class="grid" style="padding-bottom:${pk ? 110 : 30}px">${head}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px">${addCell}${cells}</div>${bar}</div>`;
     };
+    // 테마 한눈에 보기: 고른 테마가 카드마다 어떻게 이어지는지 펼쳐 본다 (보기 전용, 누르면 그 카드로)
+    const spread = () => {
+      const cols = VIS.length <= 4 ? 2 : VIS.length <= 9 ? 3 : 4;
+      const cells = VIS.map((i) => `<button class="thumb" ${A(() => { s.sel = i; to(i, false); set({ spread: false }); })} aria-label="${posOf(i) + 1}번째 카드로 가기"><span style="display:block;width:100%;aspect-ratio:300/${RATIO_H[s.ratio]};overflow:hidden;border-radius:6px;box-shadow:0 0 0 ${i === s.sel ? '2px #D9533F' : '1px rgba(60,40,25,.08)'},0 4px 12px rgba(60,40,25,.14)"><canvas data-th="${i}" style="display:block;width:100%;height:100%"></canvas></span></button>`).join('');
+      return `<div class="spread" role="dialog" aria-label="테마 한눈에 보기"><div style="font-size:13px;font-weight:800;color:#6E675E;padding:0 2px 10px">${thAt(s.sel).name} · ${VIS.length}장 펼쳐 보기</div><div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:10px">${cells}</div></div>`;
+    };
     const big = () => {
       const bi = s.big, H = RATIO_H[s.ratio], bigS = Math.min((root.clientWidth - 94) / 300, (root.clientHeight - 224) / H);
       return `<div class="big" role="dialog" aria-label="크게 보기"><button class="icon" ${A(() => set({ view: 'grid' }))} aria-label="닫기" style="position:absolute;top:calc(8px + var(--sat,0px));right:8px"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -840,7 +847,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
           <button class="icon" ${A(() => posOf(bi) < VIS.length - 1 && set({ big: VIS[posOf(bi) + 1] }))} aria-label="다음 카드" style="opacity:${posOf(bi) < VIS.length - 1 ? 1 : 0.25}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4l8 8-8 8"/></svg></button></div>
         <button class="src" ${A(() => { s.sel = bi; set({ view: 'edit' }); requestAnimationFrame(() => to(bi, false)); })} style="background:#FFFFFF">이 카드 편집</button></div>`;
     };
-    const nav = () => `<div class="nav"><div style="display:flex;justify-content:space-between;align-items:center;padding:3px">${NAVS.map(([k, name, ic]) => { const on = s.tab === k; return `<button class="bar" ${A(() => { if (inl) inl.finish(); snap = null; fxSnap = null; tabSnap = !on && ['theme', 'color', 'photo'].includes(k) ? snapData() : null; set({ tab: on ? null : k, tsub: null, tgrp: false, emphOpen: false, pstep: null, scope: SCOPE0, showBook: false, fab: null, palOpen: false, fcOpen: false, gcOpen: false }); })} aria-label="${name}" aria-pressed="${on}" style="background:${on ? 'rgba(234,226,220,.8)' : 'transparent'};color:#1E1C1A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${on ? `<span style="font-size:12px;font-weight:500">${name}</span>` : ''}</button>`; }).join('')}</div></div>`;
+    const nav = () => `<div class="nav"><div style="display:flex;justify-content:space-between;align-items:center;padding:3px">${NAVS.map(([k, name, ic]) => { const on = s.tab === k; return `<button class="bar" ${A(() => { if (inl) inl.finish(); snap = null; fxSnap = null; tabSnap = !on && ['theme', 'color', 'photo'].includes(k) ? snapData() : null; set({ tab: on ? null : k, spread: false, tsub: null, tgrp: false, emphOpen: false, pstep: null, scope: SCOPE0, showBook: false, fab: null, palOpen: false, fcOpen: false, gcOpen: false }); })} aria-label="${name}" aria-pressed="${on}" style="background:${on ? 'rgba(234,226,220,.8)' : 'transparent'};color:#1E1C1A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${on ? `<span style="font-size:12px;font-weight:500">${name}</span>` : ''}</button>`; }).join('')}</div></div>`;
 
     // 작은 그림들: 테마 견본 · 필터 견본 · 이 책 사진
     const themeCache = new Map();
@@ -877,7 +884,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       let h = '';
       if (s.tab === 'text') h += textBar();
       else if (s.tab === 'photo' || s.tab === 'fx') h += photoBar(s.tab);
-      else if (s.tab === 'theme') h += themeBar(); else if (s.tab === 'color') h += colorBar(); else if (s.tab) h += sheet();
+      else if (s.tab === 'theme') { h += themeBar(); if (s.spread && s.view !== 'grid') h += spread(); } else if (s.tab === 'color') h += colorBar(); else if (s.tab) h += sheet();
       if (s.view === 'grid') h += grid();
       if (s.view === 'big') h += big();
       h += nav();
