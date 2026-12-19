@@ -198,24 +198,21 @@ export function renderDeckCard(d, size) {
   const c = newCanvas(Math.round(W), Math.round(H)), g = c.getContext('2d');
   const photo = d.bgk === 'photo' && !!d.img;
   const T0 = d.T;
-  const T = photo ? { ...T0, ink: '#FFFFFF', sub: 'rgba(255,255,255,.86)', accent: '#F2CF5B', mark: 'rgba(242,207,91,.55)' } : T0;
+  // 번짐·글 상자는 사진이 없는 카드에도 쓴다 (사진 효과만 사진이 있을 때)
+  const ph = { zoom: 1, filter: '', dark: 0.18, soft: 0, contrast: 0, ...(d.ph || {}), fade: { kind: '', dir: 'bottom', str: 0.7, range: 0.75, color: '#000000', ...((d.ph && d.ph.fade) || {}) }, glass: { tone: '', pos: 'center', blur: 14, op: 0.28, shape: 'box', ...((d.ph && d.ph.glass) || {}) } };
+  const G = ph.glass.tone ? ph.glass : null, F = ph.fade.kind && (photo || ph.fade.kind !== 'blur') ? ph.fade : null;
+  const T = photo || (G && G.tone === 'dark') ? { ...T0, ink: '#FFFFFF', sub: 'rgba(255,255,255,.86)', accent: '#F2CF5B', mark: 'rgba(242,207,91,.55)' } : T0;
   const fam = DFONTS[T.font] || DFONTS.batang;
   const kind = d.kind || 'quote';
   const layout = d.layout || T.layout;
-  const ph = photo ? { zoom: 1, filter: '', dark: 0.18, soft: 0, contrast: 0, ...(d.ph || {}), fade: { kind: '', dir: 'bottom', str: 0.7, range: 0.75, color: '#000000', ...((d.ph && d.ph.fade) || {}) }, glass: { tone: '', pos: 'center', blur: 14, op: 0.28, shape: 'box', ...((d.ph && d.ph.glass) || {}) } } : null;
-  const G = ph && ph.glass.tone ? ph.glass : null, F = ph && ph.fade.kind ? ph.fade : null;
   const [sx, st, sb] = SAFE[ratio], ex = Math.max(0, sx + 6 - 30), gBand = !!(G && G.shape === 'band'), gx = gBand ? 0 : 34 + ex;
   const fs = d.fs || 1;
   let usedFs = fs; // 글이 길어 카드에 맞춰 줄인 실제 크기
   const hits = [];
 
-  // ── 바탕 ──
-  if (photo) {
-    const base = photoLayer(d.img, W, H, ph, k);
-    g.drawImage(base, 0, 0);
-    if (ph.soft) { g.fillStyle = `rgba(255,255,255,${ph.soft * 0.45})`; g.fillRect(0, 0, W, H); }
+  const drawFade = (canBlur) => {
     if (F) {
-      const fB = F.kind === 'blur' || F.kind === 'both', fC = F.kind === 'color' || F.kind === 'both'; // 흐릿하게·색 둘 다 켤 수 있다
+      const fB = canBlur && (F.kind === 'blur' || F.kind === 'both'), fC = F.kind === 'color' || F.kind === 'both'; // 흐릿하게·색 둘 다 켤 수 있다
       const fx0 = (1 - F.range), fe = fx0 + (1 - fx0) * (fB ? 0.45 : 0.6);
       if (fB) {
         const bl = softBlurCanvas(photoLayer(d.img, W, H, { ...ph, blurAll: 0 }, k), (6 + F.str * 30) * k);
@@ -231,6 +228,13 @@ export function renderDeckCard(d, size) {
         g.fillStyle = gr; g.fillRect(0, 0, W, H);
       }
     }
+  };
+  // ── 바탕 ──
+  if (photo) {
+    const base = photoLayer(d.img, W, H, ph, k);
+    g.drawImage(base, 0, 0);
+    if (ph.soft) { g.fillStyle = `rgba(255,255,255,${ph.soft * 0.45})`; g.fillRect(0, 0, W, H); }
+    drawFade(true);
     if (!G && ph.dark) { g.fillStyle = `rgba(0,0,0,${ph.dark})`; g.fillRect(0, 0, W, H); }
   } else {
     if (d.bgk === 'grad') { const gr = cssLinear(g, 160, W, H); gr.addColorStop(0, T.bg); gr.addColorStop(1, T.g2 || T.bg); g.fillStyle = gr; } else g.fillStyle = T.bg;
@@ -243,12 +247,13 @@ export function renderDeckCard(d, size) {
       rg.addColorStop(0, 'rgba(255,255,255,.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
       g.restore();
     }
+    drawFade(false);
   }
 
   // ── 위 · 아래 작은 글씨 ──
   g.textBaseline = 'alphabetic';
   if (d.series !== false) {
-  g.fillStyle = T.sub; g.font = font(9 * k, 700, FONT_UI);
+  g.fillStyle = (photo ? T : T0).sub; g.font = font(9 * k, 700, FONT_UI); // 상자 밖 글씨는 바탕 색에 맞춘다
   spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), Math.max(22, sx + 6) * k, (18 + st + 9) * k, 1.6 * k, 'left');
   if (d.handle) { g.font = font(9 * k, 400, FONT_UI); spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
   }

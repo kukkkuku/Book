@@ -9,11 +9,11 @@ const toolSvg = (id) => `<svg aria-hidden="true" width="24" height="24" viewBox=
 const svgL = (d, c) => `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const LIC = { top: 'M5 4h14M9 9h6v10H9z', center: 'M5 12h4M15 12h4M9 6h6v12H9z', bottom: 'M5 20h14M9 5h6v10H9z', left: 'M4 6h16M4 12h10M4 18h13', hc: 'M4 6h16M7 12h10M5.5 18h13', right: 'M4 6h16M10 12h10M7 18h13' };
 const NAV = [
-  ['ratio', '비율', '<rect x="12" y="14" width="6" height="8" fill="#F0655B" stroke="none"/><rect x="6" y="2.5" width="12" height="19" rx="1.5"/>'],
   ['theme', '테마', '<path d="M4 17V3h12"/><rect x="8" y="7" width="12" height="15" rx="1"/><rect x="11" y="10.5" width="6" height="3" fill="#F0655B" stroke="none"/>'],
   ['color', '색', '<circle cx="15.5" cy="15.5" r="5.5" fill="#F0655B" stroke="none"/><circle cx="9" cy="9" r="5.5"/><circle cx="15.5" cy="15.5" r="5.5"/>'],
-  ['photo', '사진', '<rect x="3" y="4.5" width="18" height="15" rx="1.5"/><path d="M3 16.5l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.9" fill="#F0655B" stroke="none"/>'],
+  ['fx', '효과', '<rect x="3" y="4" width="18" height="16" rx="1.5"/><rect x="7" y="10" width="10" height="4" fill="#F0655B" stroke="none"/>'],
   ['text', '글', '<path d="M5 6V4h14v2M12 4v16M9 20h6"/><rect x="15" y="13" width="5" height="5" fill="#F0655B" stroke="none"/>'],
+  ['photo', '사진', '<rect x="3" y="4.5" width="18" height="15" rx="1.5"/><path d="M3 16.5l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.9" fill="#F0655B" stroke="none"/>'],
 ];
 const FONT_CH = [['batang', '명조'], ['sans', '고딕'], ['dodum', '도담'], ['yeon', '연성'], ['hand', '손글씨']];
 const EMPHS = [['none', '없음'], ['underline', '밑줄'], ['marker', '형광펜'], ['gold', '굵게+색'], ['box', '글상자'], ['wavy', '물결 밑줄']];
@@ -80,7 +80,8 @@ export function openDeckEditor(opts) {
     const N = CARDS.length;
     const WHOLE = opts.mode === 'all' && opts.only !== 'cover'; // 전체 편집: 비율·테마·색·사진·글을 모든 카드에 한꺼번에
     const SCOPE0 = WHOLE ? 'all' : 'one';
-    const NAVS = NAV.filter(([k]) => k !== 'ratio' || WHOLE || opts.only === 'cover'); // 비율은 전체 편집에서만 (한 장 편집에서는 바꾸지 않는다)
+    const NAVS = NAV;
+    const CAN_RATIO = WHOLE || opts.only === 'cover'; // 비율은 전체 편집에서만 (한 장 편집에서는 바꾸지 않는다)
     const sv = saved && saved.v === 1 ? saved : null;
     const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '9:16', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, ces: {}, ct: {}, ce: {}, cf: {}, itemIds: {},
       sel: 0, tab: null, pstep: null, scope: SCOPE0, guide: false, view: 'edit', big: 0, emphOpen: false, showBook: false };
@@ -116,6 +117,7 @@ export function openDeckEditor(opts) {
           <button class="icon" data-k="grid" aria-label="모아보기"${opts.only ? ' hidden' : ''}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round"><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/></svg></button>
           <button class="icon" data-k="save" style="width:auto;padding:0 14px 0 6px;font-size:14px;font-weight:700;color:#D9533F">저장</button>
         </div></div>
+      ${CAN_RATIO ? '<div style="height:30px;flex-shrink:0;display:flex;justify-content:center;align-items:flex-end"><button data-k="ratio" aria-label="비율 바꾸기" style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border-radius:14px;background:rgba(234,226,220,.8);color:#1E1C1A;font-size:12px;font-weight:700"></button></div>' : ''}
       <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden">
         <div class="track" aria-label="카드 넘겨 보기"></div>
         <div class="dots" aria-label="카드 위치"></div>
@@ -170,12 +172,12 @@ export function openDeckEditor(opts) {
     const change = (p) => { dirty = true; set(p); };
     const setOne = (patch) => change({ cc: { ...s.cc, [s.sel]: { ...colorAt(s.sel), ...patch } } });
     const setPh = (p) => {
-      const cc = { ...s.cc };
+      const cc = { ...s.cc }, fx = s.tab === 'fx'; // 효과(번짐·글 상자)는 사진이 없는 카드에도 붙는다
       for (let i = 0; i < N; i++) {
         if (i !== s.sel && !all()) continue;
         const c = colorAt(i);
-        if (i !== s.sel && !(c.img && c.bgk === 'photo')) continue; // 전체 적용이어도 사진이 없는 카드에는 사진을 붙이지 않는다
-        cc[i] = { ...c, bgk: 'photo', ph: { ...phOf(c), ...p } };
+        if (!fx && i !== s.sel && !(c.img && c.bgk === 'photo')) continue; // 전체 적용이어도 사진이 없는 카드에는 사진을 붙이지 않는다
+        cc[i] = { ...c, ...(fx && !(c.bgk === 'photo' && c.img) ? {} : { bgk: 'photo' }), ph: { ...phOf(c), ...p } };
       }
       change({ cc });
     };
@@ -200,7 +202,7 @@ export function openDeckEditor(opts) {
     const specOf = (i) => {
       const c = colorAt(i), card = CARDS[i];
       return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture }, layout: layoutAt(i),
-        bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' ? phOf(c) : null, fs: s.cs[i] || 1, emSize: s.ces[i] || 1, emc: s.emc || '', ratio: s.ratio,
+        bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' || c.ph ? phOf(c) : null, fs: s.cs[i] || 1, emSize: s.ces[i] || 1, emc: s.emc || '', ratio: s.ratio,
         text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i };
     };
     const draw = async (i, size, guide) => {
@@ -217,11 +219,11 @@ export function openDeckEditor(opts) {
     const measure = () => {
       const W = root.clientWidth, Hh = root.clientHeight;
       const H = RATIO_H[s.ratio];
-      const availW = W - 64, availH = Hh - 48 - 72 - 24 - 34;
+      const availW = W - 64, availH = Hh - 48 - 72 - 24 - 34 - (CAN_RATIO ? 16 : 0);
       const sc = Math.max(0.4, Math.min(availW / 300, availH / H));
       const boxW = Math.round(300 * sc), boxH = Math.round(H * sc);
       geo = { sc, boxW, boxH, step: boxW + 12, W };
-      track.style.padding = `20px ${Math.round((W - boxW) / 2)}px 52px`; track.style.marginBottom = '-38px';
+      track.style.padding = `${CAN_RATIO ? 6 : 20}px ${Math.round((W - boxW) / 2)}px 52px`; track.style.marginBottom = '-38px';
       slots.forEach((sl) => { sl.el.style.width = boxW + 'px'; sl.el.style.height = boxH + 'px'; });
     };
     const to = (i, smooth) => track.scrollTo({ left: i * geo.step, behavior: smooth ? 'smooth' : 'auto' });
@@ -376,12 +378,13 @@ export function openDeckEditor(opts) {
     };
 
     // 사진 도구: 글 도구와 같은 떠 있는 어두운 툴바
-    const photoBar = () => {
+    const photoBar = (mode) => {
+      const fxm = mode === 'fx';
       const cur = colorAt(s.sel), hasP = cur.bgk === 'photo' && !!cur.img, ph = curPh(), curPal = palOf(cur.pal);
-      const step = s.pstep || (hasP ? null : 'src');
+      const step = s.pstep || (hasP || fxm ? null : 'src');
       const NOFX = { dark: 0, blurAll: 0, fade: { ...ph.fade, kind: '' }, glass: { ...ph.glass, tone: '' } };
       const TOOLS = [['src', '사진 바꾸기', null], ['filter', '필터', null], ['dark', '어둡게', { ...NOFX, dark: 0.4 }], ['blurall', '흐리게', { ...NOFX, blurAll: 8 }],
-        ['fade', '번짐', { ...NOFX, fade: { ...ph.fade, kind: ph.fade.kind || 'blur', str: 0.85, range: 0.7 } }], ['box', '글 상자', { ...NOFX, glass: { ...ph.glass, tone: ph.glass.tone || 'light' } }]];
+        ['fade', '번짐', { ...NOFX, fade: { ...ph.fade, kind: ph.fade.kind || (hasP ? 'blur' : 'color'), str: 0.85, range: 0.7 } }], ['box', '글 상자', { ...NOFX, glass: { ...ph.glass, tone: ph.glass.tone || 'light' } }]];
       const pLook = ph.glass.tone ? 'box' : ph.fade.kind ? 'fade' : ph.blurAll ? 'blurall' : (ph.dark || 0) > 0.02 ? 'dark' : 'orig';
       const LT = '#E8E1D7', DK = '#2A2723';
       const SEP = '<span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>';
@@ -390,12 +393,13 @@ export function openDeckEditor(opts) {
       const pills = (list, curId, fn) => list.map(([id, name]) => { const on = id === curId; return `<button class="pop" ${A(() => fn(id))} aria-pressed="${on}" style="background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${name}</button>`; }).join('');
       const dsl = (name, min, max, st, val, fn) => `<div style="width:min(300px,calc(100vw - 48px));gap:10px;padding:0 16px"><span style="flex-shrink:0;font-size:12px;font-weight:700;color:${LT}">${name}</span><input class="rng" type="range" min="${min}" max="${max}" step="${st}" value="${val}" ${I((v) => fn(v))} aria-label="${name}" style="--p:${pct(val, min, max)}"></div>`;
       // 맨 아래 줄: 도구들
-      const main = `<div>${TOOLS.map(([id, name, p], k) => {
+      const MINE = fxm ? ['blurall', 'fade', 'box'] : ['src', 'filter', 'dark'];
+      const main = `<div>${TOOLS.filter(([id]) => MINE.includes(id)).map(([id, name, p], k) => {
         const on = id === step || (!!p && id === pLook);
-        const off = !hasP && id !== 'src';
+        const off = !hasP && (fxm ? id === 'blurall' : id !== 'src');
         // 효과는 한 번 누르면 켜고 조절 줄을 열고, 켜진 효과를 한 번 더 누르면 끈다(원본으로)
-        const fn = () => { if (off) return toast('먼저 사진을 넣어 주세요'); if (!p) return set({ pstep: step === id ? null : id, showBook: false }); if (id === pLook && step === id) { setPh({ ...NOFX }); return set({ pstep: null }); } if (id !== pLook) setPh(p); set({ pstep: id, showBook: false }); };
-        return (k === 2 ? SEP : '') + `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`;
+        const fn = () => { if (off) return toast(fxm ? '사진이 있을 때만 써요' : '먼저 사진을 넣어 주세요'); if (!p) return set({ pstep: step === id ? null : id, showBook: false }); if (id === pLook && step === id) { setPh({ ...NOFX }); return set({ pstep: null }); } if (id !== pLook) setPh(p); set({ pstep: id, showBook: false }); };
+        return (!fxm && k === 2 ? SEP : '') + `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`;
       }).join('')}</div>`;
       // 위로 펼쳐지는 줄
       let up = '';
@@ -416,14 +420,14 @@ export function openDeckEditor(opts) {
         const kind = (b, c) => { setFade({ kind: b && c ? 'both' : b ? 'blur' : c ? 'color' : '' }); set({ fcOpen: false, ...(b || c ? {} : { pstep: null }) }); };
         const tg = (on, aria, fn, d) => `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#2A2723' : LT}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>`;
         const dot = isC ? `<button class="tb" ${A(() => set({ fcOpen: !s.fcOpen }))} aria-label="번지는 색 고르기" aria-expanded="${!!s.fcOpen}" style="width:38px;background:transparent"><span aria-hidden="true" style="width:20px;height:20px;border-radius:10px;background:${fc};box-shadow:0 0 0 1.5px #E8E1D7"></span></button>` : '';
-        up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${tg(isB, '흐릿하게', () => kind(!isB, isC), 'M3 8c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0M3 12c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0M3 16c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0')}${tg(isC, '색으로', () => kind(isB, !isC), 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z')}${dot}${tbI(`번지는 쪽 ${up1 ? '위' : '아래'}, 눌러서 바꾸기`, () => setFade({ dir: up1 ? 'bottom' : 'top' }), up1 ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6')}${SEP}<input class="rng" type="range" min="0.1" max="1" step="0.02" value="${ph.fade.str}" ${I((v) => setFade({ str: v, range: Math.min(1, 0.35 + v * 0.6) }))} aria-label="세기" style="--p:${pct(ph.fade.str, 0.1, 1)};flex:1;min-width:0;margin:0 6px"></div>`;
+        up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${!hasP ? '' : tg(isB, '흐릿하게', () => kind(!isB, isC), 'M3 8c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0M3 12c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0M3 16c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0')}${tg(isC, '색으로', () => kind(isB, !isC), 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z')}${dot}${tbI(`번지는 쪽 ${up1 ? '위' : '아래'}, 눌러서 바꾸기`, () => setFade({ dir: up1 ? 'bottom' : 'top' }), up1 ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6')}${SEP}<input class="rng" type="range" min="0.1" max="1" step="0.02" value="${ph.fade.str}" ${I((v) => setFade({ str: v, range: Math.min(1, 0.35 + v * 0.6) }))} aria-label="세기" style="--p:${pct(ph.fade.str, 0.1, 1)};flex:1;min-width:0;margin:0 6px"></div>`;
       }
       if (step === 'box') {
         const lite = ph.glass.tone !== 'dark', pos = ph.glass.pos || 'center', PN = { top: '위', center: '가운데', bottom: '아래' };
         const band = ph.glass.shape === 'band';
         up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${tbI(band ? '가로 띠, 눌러서 박스로' : '박스, 눌러서 가로 띠로', () => setGlass({ shape: band ? 'box' : 'band' }), band ? 'M2 9h20v6H2z' : 'M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z')}${tbI(lite ? '밝은 상자, 눌러서 어둡게' : '어두운 상자, 눌러서 밝게', () => setGlass({ tone: lite ? 'dark' : 'light' }), lite ? 'M12 8a4 4 0 1 0 0.01 0zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4' : 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z')}${tbI(`자리 ${PN[pos]}, 눌러서 바꾸기`, () => setGlass({ pos: pos === 'top' ? 'center' : pos === 'center' ? 'bottom' : 'top' }), LIC[pos])}${SEP}<input class="rng" type="range" min="0.05" max="0.7" step="0.02" value="${ph.glass.op}" ${I((v) => setGlass({ op: v }))} aria-label="진하기" style="--p:${pct(ph.glass.op, 0.05, 0.7)};flex:1;min-width:0;margin:0 6px"></div>`;
       }
-      return `<div class="floatbar" role="dialog" aria-label="사진">${up}${main}</div>`;
+      return `<div class="floatbar" role="dialog" aria-label="${fxm ? '효과' : '사진'}">${up}${main}</div>`;
     };
 
     // 글 고치기: 카드 위 글 자리에 그대로 입력칸을 겹쳐 바로 고친다 (저장하면 발췌한 문장에도 반영)
@@ -517,7 +521,6 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
           <button class="icon" ${A(() => set({ tab: null }))} aria-label="닫기"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         ${body}</div>`;
     };
-    const ratioBar = () => `<div class="floatbar" role="dialog" aria-label="비율"><div>${[['4:5', 36, 45], ['1:1', 42, 42], ['9:16', 30, 53]].map(([id, w, hh]) => { const on = id === s.ratio; return `<button class="pop" ${A(() => change({ ratio: id }))} aria-pressed="${on}" style="display:flex;align-items:center;gap:6px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#2A2723' : '#E8E1D7'}"><span aria-hidden="true" style="width:${Math.round(w * 0.3)}px;height:${Math.round(hh * 0.3)}px;border-radius:2px;border:1.5px solid currentColor;box-sizing:border-box"></span>${id}</button>`; }).join('')}</div></div>`;
     const emphPop = () => {
       const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), on = all();
       return `<div class="floatbar" role="dialog" aria-label="글"><div style="gap:2px;color:#FFFFFF">
@@ -563,15 +566,15 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       const sheetEl = layer.querySelector('.sheet'), sheetTop = sheetEl ? sheetEl.scrollTop : 0;
       acts = []; ins = [];
       let h = '';
-      if (s.tab === 'ratio') h += ratioBar();
       if (s.emphOpen && !s.tab) h += emphPop();
       if (s.tab === 'text') h += textBar();
-      else if (s.tab === 'photo') h += photoBar();
-      else if (s.tab && s.tab !== 'ratio') h += sheet();
+      else if (s.tab === 'photo' || s.tab === 'fx') h += photoBar(s.tab);
+      else if (s.tab) h += sheet();
       if (s.view === 'grid') h += grid();
       if (s.view === 'big') h += big();
       h += nav();
       layer.innerHTML = h;
+      drawRatio();
       layer.querySelectorAll('[data-keep]').forEach((e) => { if (keepScroll[e.dataset.keep]) e.scrollLeft = keepScroll[e.dataset.keep]; });
       const ns = layer.querySelector('.sheet'); if (ns && sheetTop) ns.scrollTop = sheetTop;
       root.querySelector('[data-k="grid"]').style.background = s.view === 'grid' ? 'rgba(234,226,220,.8)' : 'transparent';
@@ -601,6 +604,11 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     root.querySelector('[data-f="picker"]').addEventListener('input', (e) => change({ emc: e.target.value.toUpperCase() }));
 
     // 위 줄
+    // 비율: 카드 위 단추를 누를 때마다 다음 비율로
+    const ratioBtn = root.querySelector('[data-k="ratio"]');
+    const RATIOS = [['9:16', 9, 16], ['4:5', 12, 15], ['1:1', 14, 14]];
+    const drawRatio = () => { if (!ratioBtn) return; const r = RATIOS.find(([id]) => id === s.ratio) || RATIOS[0]; ratioBtn.innerHTML = `<span aria-hidden="true" style="width:${r[1]}px;height:${r[2]}px;border:1.6px solid #1E1C1A;border-radius:2px;box-sizing:border-box"></span>${r[0]}`; ratioBtn.setAttribute('aria-label', `비율 ${r[0]}, 눌러서 바꾸기`); };
+    if (ratioBtn) ratioBtn.addEventListener('click', () => { const k = RATIOS.findIndex(([id]) => id === s.ratio); change({ ratio: RATIOS[(k + 1) % RATIOS.length][0] }); });
     root.querySelector('[data-k="grid"]').addEventListener('click', () => set({ view: s.view === 'grid' ? 'edit' : 'grid', tab: null, emphOpen: false }));
     root.querySelector('[data-k="close"]').addEventListener('click', () => { if (s.view !== 'edit') return set({ view: 'edit' }); if (dirty && !confirm('저장하지 않고 나갈까요? 고친 내용은 사라져요.')) return; finish(null); });
     root.querySelector('[data-k="save"]').addEventListener('click', () => {
