@@ -236,7 +236,7 @@ function updateFab() {
 // ───── 카드 편집기처럼: 페이지를 옆으로 넘기는 카드 줄 · 모아보기 · 크게 보기 ─────
 // 책을 보는 동안에는 카드 줄이 기본 화면이고, 지금 카드를 누르면 크게 보기(확대·이동이 되는 사진 틀)로 바뀐다
 const trackOn = () => !!S.book && !S.preview && S.items.length > 0 && !S.big;
-let trackSig = '', trackScrollT = 0, trackLock = false;
+let trackSig = '', trackScrollT = 0, trackLock = false, trackVis = [];
 function renderTrack() {
   const on = trackOn();
   $('#bookView').classList.toggle('trackmode', on);
@@ -245,10 +245,13 @@ function renderTrack() {
   $('#pageMore').style.visibility = S.pgOn ? '' : 'hidden';
   if (!on) return;
   const row = $('#trackRow');
-  const sig = S.items.map((x) => x.id + ':' + (x.rev || 0)).join(',');
+  // 모아보기 「카드」·「사진」에서 들어오면 그 종류만 한 장씩 넘겨 본다. 그 밖의 페이지로 가면(새 사진 등) 다시 전체
+  if (S.only && (!S.items[S.idx] || kindGroup(S.items[S.idx]) !== S.only)) S.only = null;
+  const vis = S.items.map((_, i) => i).filter((i) => !S.only || kindGroup(S.items[i]) === S.only); trackVis = vis;
+  const sig = (S.only || '') + '|' + S.items.map((x) => x.id + ':' + (x.rev || 0)).join(',');
   if (sig !== trackSig) {
     trackSig = sig;
-    row.replaceChildren(...S.items.map((it, i) => {
+    row.replaceChildren(...vis.map((i) => { const it = S.items[i];
       const slot = el('button', { class: 'tslot', 'data-i': String(i), 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => tapSlot(i) });
       const img = el('img', { alt: '', draggable: 'false' });
       img.onerror = () => { img.remove(); slot.classList.add('broken'); slot.textContent = '열 수 없는 이미지'; };
@@ -257,8 +260,8 @@ function renderTrack() {
     }));
     requestAnimationFrame(() => scrollTrackTo(S.idx, false));
   }
-  [...row.children].forEach((slot, i) => {
-    const it = S.items[i]; if (!it) return;
+  [...row.children].forEach((slot) => {
+    const i = +slot.dataset.i, it = S.items[i]; if (!it) return;
     const img = slot.querySelector('img'); if (!img) return;
     const near = Math.abs(i - S.idx) <= 1;
     const u = (near && urlFor(it)) || urlFor(it, 'thumb') || urlFor(it);
@@ -266,15 +269,20 @@ function renderTrack() {
     slot.classList.toggle('on', i === S.idx);
   });
   // 몇 쪽 중 몇 쪽: 「2 ━━━━──── 22」 한 줄 막대 (누르거나 끌면 그 쪽으로)
-  const n = S.items.length, dots = $('#trackDots');
-  if (!dots._pb) { dots._pb = pageBar({ label: '쪽', onPick: (j) => tapSlot(j) }); dots.replaceChildren(dots._pb.el); dots.removeAttribute('aria-hidden'); }
-  dots.hidden = n < 2; dots._pb.set(S.idx, n);
+  const n = vis.length, pos = Math.max(0, vis.indexOf(S.idx)), dots = $('#trackDots');
+  if (!dots._pb) {
+    dots._pb = pageBar({ label: '쪽', onPick: (j) => tapSlot(trackVis[j]) });
+    dots._chip = el('button', { class: 'only-chip', onclick: () => { S.only = null; renderStage(); } });
+    dots.replaceChildren(dots._pb.el, dots._chip); dots.removeAttribute('aria-hidden');
+  }
+  dots._chip.hidden = !S.only; if (S.only) { dots._chip.textContent = `${S.only === 'card' ? '카드' : S.only === 'photo' ? '사진' : '이것'}만 ✕`; dots._chip.setAttribute('aria-label', `${S.only === 'card' ? '카드' : '사진'}만 보는 중 · 눌러서 전체 보기`); }
+  dots.hidden = n < 2 && !S.only; dots._pb.set(pos, n);
   const it = currentItem();
-  $('#trackInfo').textContent = it ? `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}` : '';
+  $('#trackInfo').textContent = it ? `${pos + 1} / ${n} · ${itemLabel(it)}` : '';
   if (!trackLock) scrollTrackTo(S.idx, true);
 }
 function scrollTrackTo(i, smooth) {
-  const row = $('#trackRow'), slot = row.children[i]; if (!slot) return;
+  const row = $('#trackRow'), slot = row.querySelector(`[data-i="${i}"]`); if (!slot) return;
   const x = slot.offsetLeft + slot.offsetWidth / 2 - row.clientWidth / 2;
   if (Math.abs(row.scrollLeft - x) > 2) row.scrollTo({ left: x, behavior: smooth ? 'smooth' : 'auto' });
 }
@@ -289,7 +297,7 @@ function bindTrack() {
     trackScrollT = setTimeout(() => { // 넘기기가 멈추면 가운데 카드를 지금 페이지로
       const mid = row.scrollLeft + row.clientWidth / 2;
       let best = S.idx, bd = 1e9;
-      [...row.children].forEach((c, i) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = i; } });
+      [...row.children].forEach((c) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = +c.dataset.i; } });
       if (best !== S.idx) { S.idx = best; hideStatus(); trackLock = true; renderStage(); trackLock = false; }
     }, 90);
   }, { passive: true });
@@ -343,7 +351,7 @@ function toggleGrid(force) {
       const on = sel && sel.has(it.id);
       return el('button', { class: 'pg-tile' + (!sel && i === S.idx ? ' on' : '') + (on ? ' picked' : ''), 'aria-pressed': sel ? String(!!on) : null, 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => {
         if (sel) { on ? sel.delete(it.id) : sel.add(it.id); toggleGrid(true); return; }
-        S.idx = i; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => scrollTrackTo(i, false));
+        S.idx = i; S.only = gridKind === 'card' || gridKind === 'photo' ? gridKind : null; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => scrollTrackTo(i, false));
       } },
         el('span', { class: 'pg-img' }, u ? el('img', { src: u, alt: '' }) : null, sel ? el('i', { class: 'pg-check', 'aria-hidden': 'true' }) : null),
         el('small', { text: `${i + 1} · ${itemLabel(it)}` }));
@@ -474,7 +482,7 @@ function goTo(i) { S.idx = Math.max(0, Math.min(S.items.length - 1, i)); renderS
 async function loadBook(id, idx = 0) {
   const book = await DB.getBook(id);
   if (!book) return false;
-  S.book = book;
+  S.book = book; S.only = null; // 책을 새로 열면 다시 전체 보기
   S.items = await DB.listItems(id);
   S.idx = Math.min(idx, Math.max(0, S.items.length - 1));
   S.preview = null; S.big = false; trackSig = '';
