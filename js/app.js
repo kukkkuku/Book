@@ -222,6 +222,7 @@ function renderStage0() {
 function updateFab() {
   const it = S.preview ? null : currentItem();
   $('#actAnalyze').classList.toggle('on', !!it && it.kind === 'analysis');
+  $('#actEdit').hidden = !(it && (it.kind === 'card' || it.kind === 'cover' || ['photo', 'page', 'barcode'].includes(it.kind)));
   $('#rowBook').hidden = !S.book || !!S.preview;
   $('#rowNew').hidden = !!S.book;
   $('#bookView').classList.toggle('hasbook', !!S.book);
@@ -344,9 +345,7 @@ function pageMenu(anchor) {
   const it = currentItem();
   if (!it || S.preview || S.busy) return;
   dropMenu(anchor, [
-    { label: '이 페이지 편집', run: () => editCurrent() },
-    ...(canTurn(it) && urlFor(it) ? [{ label: '오른쪽으로 돌리기', run: () => turnCurrent() }] : []),
-    null,
+    ...(canTurn(it) && urlFor(it) ? [{ label: '오른쪽으로 돌리기', run: () => turnCurrent() }, null] : []),
     { label: '사진 앱에 저장 · 공유', run: () => shareItem(it) },
     { label: '인스타로 보내기', run: () => instaSheet(S.book.id, { only: [it.id] }) },
     { label: 'PNG로 저장', run: () => downloadItem(it) },
@@ -2112,6 +2111,7 @@ function bindInputs() {
   $('#actPick').onclick = () => { setMode('pick'); openAlbum($('#inPick1'), (f) => runRecognition(f, 'pick')); };
   $('#manualBtn').onclick = () => openManual({});
   $('#actShoot').onclick = () => $('#inShoot').click();
+  $('#actEdit').onclick = () => editCurrent();
   $('#actAdd').onclick = () => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true); // 앨범에서 여러 장을 한꺼번에
   $('#actAnalyze').onclick = () => toggleAnalyzeMenu();
   $('#actAnalyze').hidden = !ANALYSIS; $('#bookView').classList.toggle('no-analysis', !ANALYSIS);
