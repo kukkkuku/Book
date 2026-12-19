@@ -86,7 +86,7 @@ function setHeader({ title, sub = '', tag = '', tagKind = '', hint = false }) {
 
 function headerForBook() {
   const b = S.book;
-  $('#btnMenu').hidden = true; // 책 메뉴는 서재의 책 카드 ⋯ 에서 연다
+  $('#btnGrid').hidden = !b; // 책 메뉴는 서재의 책 카드 ⋯ 에서 연다. 책 화면 오른쪽 위는 모아보기
   if (!b) return setHeader({ title: MODES[S.mode].top, hint: true });
   setHeader({ title: b.title, sub: [(b.authors || []).slice(0, 2).join(', '), b.publisher, b.isbn ? 'ISBN ' + b.isbn : ''].filter(Boolean).join(' · ') });
 }
@@ -172,7 +172,8 @@ function currentItem() { return S.items[S.idx] || null; }
 
 // 책 화면 아래 ‘이 페이지’ 묶음(편집·저장·공유·삭제)은 보고 있는 페이지가 있을 때만 보인다
 const pgTools = (on) => { $('#pgGroup').hidden = !on; };
-function renderStage() {
+function renderStage() { renderStage0(); renderTrack(); }
+function renderStage0() {
   const img = $('#stageImg'), empty = $('#empty'), broken = $('#broken');
   const pager = $('#pager');
   broken.hidden = true;
@@ -223,6 +224,82 @@ function updateFab() {
   $('#rowNew').hidden = !!S.book;
 }
 
+// ───── 카드 편집기처럼: 페이지를 옆으로 넘기는 카드 줄 · 모아보기 · 크게 보기 ─────
+// 책을 보는 동안에는 카드 줄이 기본 화면이고, 지금 카드를 누르면 크게 보기(확대·이동이 되는 사진 틀)로 바뀐다
+const trackOn = () => !!S.book && !S.preview && S.items.length > 0 && !S.big;
+let trackSig = '', trackScrollT = 0, trackLock = false;
+function renderTrack() {
+  const on = trackOn();
+  $('#bookView').classList.toggle('trackmode', on);
+  $('#bookView').classList.toggle('bigmode', !!S.big && !!S.book && !S.preview);
+  $('#track').hidden = !on;
+  $('#bigClose').hidden = !(S.big && S.book && !S.preview);
+  if (!on) return;
+  const row = $('#trackRow');
+  const sig = S.items.map((x) => x.id + ':' + (x.rev || 0)).join(',');
+  if (sig !== trackSig) {
+    trackSig = sig;
+    row.replaceChildren(...S.items.map((it, i) => {
+      const slot = el('button', { class: 'tslot', 'data-i': String(i), 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => tapSlot(i) });
+      const img = el('img', { alt: '', draggable: 'false' });
+      img.onerror = () => { img.remove(); slot.classList.add('broken'); slot.textContent = '열 수 없는 이미지'; };
+      slot.append(img);
+      return slot;
+    }));
+    requestAnimationFrame(() => scrollTrackTo(S.idx, false));
+  }
+  [...row.children].forEach((slot, i) => {
+    const it = S.items[i]; if (!it) return;
+    const img = slot.querySelector('img'); if (!img) return;
+    const near = Math.abs(i - S.idx) <= 1;
+    const u = (near && urlFor(it)) || urlFor(it, 'thumb') || urlFor(it);
+    if (u && img.getAttribute('src') !== u) img.src = u;
+    slot.classList.toggle('on', i === S.idx);
+  });
+  const it = currentItem();
+  $('#trackInfo').textContent = it ? `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}` : '';
+  if (!trackLock) scrollTrackTo(S.idx, true);
+}
+function scrollTrackTo(i, smooth) {
+  const row = $('#trackRow'), slot = row.children[i]; if (!slot) return;
+  const x = slot.offsetLeft + slot.offsetWidth / 2 - row.clientWidth / 2;
+  if (Math.abs(row.scrollLeft - x) > 2) row.scrollTo({ left: x, behavior: smooth ? 'smooth' : 'auto' });
+}
+function tapSlot(i) {
+  if (S.busy) return;
+  if (i !== S.idx) { S.idx = i; hideStatus(); renderStage(); return; }
+  S.big = true; renderStage(); requestAnimationFrame(() => zFit()); // 지금 카드를 누르면 크게 보기
+}
+function closeBig() { if (!S.big) return; S.big = false; renderStage(); requestAnimationFrame(() => scrollTrackTo(S.idx, false)); }
+function bindTrack() {
+  const row = $('#trackRow');
+  row.addEventListener('scroll', () => {
+    clearTimeout(trackScrollT);
+    trackScrollT = setTimeout(() => { // 넘기기가 멈추면 가운데 카드를 지금 페이지로
+      const mid = row.scrollLeft + row.clientWidth / 2;
+      let best = S.idx, bd = 1e9;
+      [...row.children].forEach((c, i) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = i; } });
+      if (best !== S.idx) { S.idx = best; hideStatus(); trackLock = true; renderStage(); trackLock = false; }
+    }, 90);
+  }, { passive: true });
+  $('#bigClose').onclick = () => closeBig();
+}
+// 모아보기: 모든 페이지를 바둑판으로
+function toggleGrid(force) {
+  const g = $('#pageGrid');
+  const open = force != null ? force : g.hidden;
+  if (!open || !S.book) { g.hidden = true; $('#btnGrid').classList.remove('on'); return; }
+  g.replaceChildren(
+    el('div', { class: 'pg-h' }, el('b', { text: `전체 ${S.items.length}장` }), el('span', { text: '눌러서 그 페이지로' })),
+    el('div', { class: 'pg-grid' }, ...S.items.map((it, i) => {
+      const u = urlFor(it, 'thumb') || urlFor(it);
+      return el('button', { class: 'pg-tile' + (i === S.idx ? ' on' : ''), 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => { S.idx = i; S.big = false; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => scrollTrackTo(i, false)); } },
+        el('span', { class: 'pg-img' }, u ? el('img', { src: u, alt: '' }) : null), el('small', { text: `${i + 1} · ${itemLabel(it)}` }));
+    }),
+    el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))));
+  g.hidden = false; g.scrollTop = 0; $('#btnGrid').classList.add('on');
+}
+
 function go(delta) {
   if (S.busy || S.preview) return;
   const n = S.idx + delta;
@@ -237,7 +314,8 @@ async function loadBook(id, idx = 0) {
   S.book = book;
   S.items = await DB.listItems(id);
   S.idx = Math.min(idx, Math.max(0, S.items.length - 1));
-  S.preview = null;
+  S.preview = null; S.big = false; trackSig = '';
+  if ($('#pageGrid')) $('#pageGrid').hidden = true;
   headerForBook(); renderStage();
   return true;
 }
@@ -1850,7 +1928,7 @@ async function leaveBook() {
   if (S.busy) return;
   if (S.preview) { try { URL.revokeObjectURL(S.preview.url); } catch (e) { /* 무시 */ } S.preview = null; }
   hideStatus(); closeSheet(true); closeAnalyzeMenu();
-  S.book = null; S.items = []; S.idx = 0;
+  S.book = null; S.items = []; S.idx = 0; S.big = false; toggleGrid(false);
   await renderLibrary();
   showView('library');
 }
@@ -1974,8 +2052,8 @@ function bindInputs() {
   $('#actAnalyze').hidden = !ANALYSIS; $('#bookView').classList.toggle('no-analysis', !ANALYSIS);
   $('#menuBack').onclick = () => closeAnalyzeMenu();
   $('#btnSettings').onclick = openSettings;
-  $('#btnBack').onclick = leaveBook;
-  $('#btnMenu').onclick = openMenu;
+  $('#btnBack').onclick = () => { if (!$('#pageGrid').hidden) return toggleGrid(false); if (S.big) return closeBig(); leaveBook(); }; // 모아보기 · 크게 보기 → 카드 줄 → 서재
+  $('#btnGrid').onclick = () => toggleGrid();
 }
 
 // 글자 인식 엔진 파일을 앱 저장소에 담아 둔다 → 이후 오프라인에서도 인식 가능
@@ -1991,7 +2069,7 @@ async function cacheOcrAssets() {
 }
 
 async function init() {
-  bindInputs(); bindStage();
+  bindInputs(); bindStage(); bindTrack();
   // 되돌리기 알림은 다른 곳을 만지면 바로 사라진다
   document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);
   S.openFolder = hashFolder();
