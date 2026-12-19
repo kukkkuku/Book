@@ -87,7 +87,7 @@ function setHeader({ title, sub = '', tag = '', tagKind = '', hint = false }) {
 
 function headerForBook() {
   const b = S.book;
-  $('#pageMore').hidden = !b; // 책 메뉴는 서재의 책 카드 ⋯ 에서 연다. 책 화면 오른쪽 위 ⋯ 는 지금 페이지 메뉴
+  $('#btnGrid').hidden = !b; $('#pageMore').hidden = !b; // 책 메뉴는 서재의 책 카드 ⋯ 에서 연다. 책 화면 오른쪽 위 ⋯ 는 지금 페이지 메뉴
   if (!b) return setHeader({ title: MODES[S.mode].top, hint: true });
   queueMicrotask(() => { const t = $('#bookTitle'); if (S.book === b && t) t.append(el('button', { class: 'title-ed', 'aria-label': '책 정보 수정', icon: 'write', onclick: (e) => { e.stopPropagation(); editBookInfo(); } })); });
   setHeader({ title: b.title, sub: [(b.authors || []).slice(0, 2).join(', '), b.publisher, b.isbn ? 'ISBN ' + b.isbn : ''].filter(Boolean).join(' · ') });

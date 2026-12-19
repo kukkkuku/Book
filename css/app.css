@@ -948,3 +948,9 @@ svg.ln .ac { stroke: #F0655B; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #bookView #pageMore[hidden] { display: block !important; visibility: hidden; }
 #bookView.hasbook #dock { right: 20px; }
+/* 머리 오른쪽: 모아보기 · 이 페이지 ⋯ */
+#bookView #top { grid-template-columns: 92px 1fr 92px; }
+#bookView .top-r { display: flex; justify-content: flex-end; align-items: center; gap: 0; }
+#bookView .top-r .icon-btn { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; }
+#bookView .top-r .icon-btn[hidden] { display: grid !important; visibility: hidden; }
+#bookView #btnGrid.on { background: rgba(234,226,220,.85); }
