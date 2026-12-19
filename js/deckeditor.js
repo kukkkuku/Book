@@ -84,7 +84,7 @@ export function openDeckEditor(opts) {
     const CAN_RATIO = WHOLE || opts.only === 'cover'; // 비율은 전체 편집에서만 (한 장 편집에서는 바꾸지 않는다)
     const sv = saved && saved.v === 1 ? saved : null;
     const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '9:16', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, ces: {}, cr: {}, clh: {}, ct: {}, ce: {}, cf: {}, itemIds: {}, tb: {},
-      sel: 0, tab: null, pstep: null, scope: SCOPE0, guide: false, view: opts.startView || 'edit', pick: null, hid: (sv && sv.hidden) || [], big: 0, emphOpen: false, showBook: false };
+      sel: 0, tab: null, pstep: null, scope: SCOPE0, guide: false, view: opts.startView || 'edit', pick: opts.startView === 'grid' ? [] : null, hid: (sv && sv.hidden) || [], big: 0, emphOpen: false, showBook: false };
     if (sv) for (const c of sv.cards || []) {
       const i = CARDS.findIndex((x) => x.key === c.key);
       if (i < 0) continue;
@@ -776,10 +776,10 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
         const chk = pk ? `<span aria-hidden="true" style="position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:${on ? '#D9533F' : 'rgba(255,255,255,.85)'};box-shadow:0 0 0 1.5px ${on ? '#FFFFFF' : 'rgba(60,40,25,.25)'}">${on ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span>` : '';
         return `<button class="thumb" ${A(fn)} aria-pressed="${pk ? on : false}" aria-label="${i + 1}번째 카드 ${pk ? (on ? '고름, 눌러서 풀기' : '고르기') : '크게 보기'}"><span style="display:block;width:100%;aspect-ratio:300/${RATIO_H[s.ratio]};position:relative;overflow:hidden;border-radius:8px;box-shadow:0 0 0 1px rgba(60,40,25,.08),0 2px 6px rgba(60,40,25,.12),0 8px 18px rgba(60,40,25,.12);outline:2px solid ${on ? '#D9533F' : 'transparent'};outline-offset:3px"><canvas data-th="${i}" style="width:100%;height:100%;display:block;opacity:${pk && !on ? 0.75 : 1}"></canvas>${chk}</span><span style="font-family:'Gowun Batang',serif;font-size:12px;font-weight:700;color:${on ? '#2A2723' : '#A39B90'}">${String(i + 1).padStart(2, '0')}</span></button>`;
       }).join('');
-      const ic = (d) => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+      const ic = (d) => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
       const ab = (t, d, fn, ok, red) => `<button ${A(fn)} ${ok ? '' : 'aria-disabled="true"'} aria-label="${t}" style="display:flex;flex-direction:column;align-items:center;gap:3px;min-width:58px;padding:6px 8px;border-radius:14px;color:${red ? '#FF8A7A' : '#E8E1D7'};opacity:${ok ? 1 : 0.35};font-size:11px;font-weight:700">${ic(d)}${t}</button>`;
       const bar = pk ? `<div style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;gap:2px;padding:6px 8px;border-radius:24px;background:rgba(42,39,35,.96);box-shadow:0 10px 28px rgba(0,0,0,.25)">
-        ${ab('편집', 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', pickEdit, n === 1)}${ab('공유', 'M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v7h14v-7', pickShare, n > 0)}${ab('인스타', 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8.5a3.5 3.5 0 1 0 0.01 0zM17.3 6.7h.01', pickInsta, n > 0)}${ab('빼기', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pickDel, n > 0, true)}</div>` : '';
+        ${ab('편집', 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', pickEdit, n > 0)}${ab('공유', 'M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v7h14v-7', pickShare, n > 0)}${ab('인스타', 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8.5a3.5 3.5 0 1 0 0.01 0zM17.3 6.7h.01', pickInsta, n > 0)}${ab('빼기', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pickDel, n > 0, true)}</div>` : '';
       return `<div class="grid" style="padding-bottom:${pk ? 110 : 30}px">${head}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px">${cells}</div>${bar}</div>`;
     };
     const big = () => {
@@ -845,7 +845,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       clearTimeout(bubT); bubT = setTimeout(() => { bub.style.opacity = '0'; }, 1300);
     };
     layer.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && layer.contains(b)) { e.stopPropagation(); const f = acts[+b.dataset.a];
-      const lab = (b.getAttribute('aria-label') || '').split(/[,:]/)[0].trim(), iconOnly = lab && b.textContent.trim().length <= 2 && !/[가-힣]/.test(b.textContent) && !b.closest('.nav'), rc = b.getBoundingClientRect(), tip0 = s.tip;
+      const lab = (b.getAttribute('aria-label') || '').split(/[,:]/)[0].trim(), iconOnly = lab && b.textContent.trim().length <= 2 && !/[가-힣]/.test(b.textContent) && !b.closest('.nav, .grid, .big'), rc = b.getBoundingClientRect(), tip0 = s.tip;
       if (f) f(e);
       if (iconOnly && s.tip === tip0) showBub(lab, rc); } });
     // 끌개: 끄는 동안에는 판을 다시 만들지 않고 값과 카드만 바꾼다
@@ -899,9 +899,10 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     });
     // 모아 보기에서 고른 카드: 편집 · 공유 · 인스타 · 빼기
     let saveAfter = null;
-    const pickEdit = () => { const i = (s.pick || [])[0]; if (i == null || s.pick.length !== 1) return toast('편집할 카드를 한 장만 골라 주세요'); s.sel = i; set({ view: 'edit', pick: null }); requestAnimationFrame(() => to(i, false)); };
+    const pickEdit = () => { const i = [...(s.pick || [])].sort((a, b) => a - b)[0]; if (i == null) return; s.sel = i; set({ view: 'edit', pick: null }); requestAnimationFrame(() => to(i, false)); };
     const pickShare = async () => {
       const list = [...(s.pick || [])].sort((a, b) => a - b); if (!list.length) return;
+      toast(`카드 ${list.length}장을 이미지로 만드는 중이에요`);
       try {
         const files = [];
         for (const i of list) { const cv = await draw(i, null, false); const b = await new Promise((ok) => cv.toBlob(ok, 'image/png')); files.push(new File([b], `${(opts.book && opts.book.title) || 'card'}-${String(i + 1).padStart(2, '0')}.png`, { type: 'image/png' })); }

@@ -1839,6 +1839,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   closeSheet(true);
   const r = await openDeckEditor({
     book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast,
+    startView: mode === 'all' && !startKey ? 'grid' : null, // 카드 전체 편집은 모아 보기에서 골라 시작한다
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
     bookPhotos: await bookPhotoList(bookId), coverBlob: coverPhoto,
   });
