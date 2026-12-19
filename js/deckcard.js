@@ -276,7 +276,7 @@ export function renderDeckCard(d, size) {
   const deco0 = kind === 'intro' ? '' : String((d.deco !== undefined ? d.deco : T0.deco) || '');
   // 바탕에만 그리는 모양은 글 상자와 함께 써도 되고, 표지에는 테두리·바탕 무늬만
   const deco = kind === 'cover' ? (['frame', 'corner', 'grid', 'sun'].includes(deco0) ? deco0 : '') : G && !['frame', 'number', 'corner', 'grid', 'lined', 'sun'].includes(deco0) ? '' : kind === 'end' && deco0 === 'number' ? '' : deco0;
-  let R = null, PT = null, splitY = 0, headInk = null;
+  let R = null, PT = null, splitY = 0, headInk = null, hyK = st + 16, hxK = Math.max(22, sx + 6); // hyK·hxK: 맨 위 작은 글씨 자리(폭 300 기준)
   {
     const mxs = Math.max(14, sx + 4) * k;
     const inkA = (a) => rgba(/^#/.test(T.ink) ? T.ink : '#1E1C1A', a);
@@ -289,52 +289,52 @@ export function renderDeckCard(d, size) {
       for (let y = (st + 40) * k; y < H - sb * k; y += 22 * k) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke();
       g.strokeStyle = 'rgba(232,90,80,.55)'; g.lineWidth = 1 * k; g.beginPath(); g.moveTo(mxl, 0); g.lineTo(mxl, H); g.moveTo(mxl + 3 * k, 0); g.lineTo(mxl + 3 * k, H); g.stroke(); g.restore();
       R = { x0: mxl, y0: (st + 22) * k, x1: W - mxs, y1: H - (sb + 6) * k, px: 14, pad: [22, 14, 12, 14] };
-    } else if (deco === 'corner') { // 네 귀퉁이 꺾쇠
-      R = { x0: mxs, y0: (st + 26) * k, x1: W - mxs, y1: H - (sb + 6) * k, px: 16, pad: [26, 20, 12, 20] };
-      const l = 24 * k, w = 1.8 * k; g.fillStyle = T.accent;
-      [[R.x0, R.y0, 1, 1], [R.x1, R.y0, -1, 1], [R.x0, R.y1, 1, -1], [R.x1, R.y1, -1, -1]].forEach(([x, y, a, b]) => { g.fillRect(a > 0 ? x : x - l, b > 0 ? y : y - w, l, w); g.fillRect(a > 0 ? x : x - w, b > 0 ? y : y - l, w, l); });
-    } else if (deco === 'sun') { // 큰 동그라미
-      const sc = mixHex(T0.bg, /^#/.test(T0.pairBg) ? T0.pairBg : T0.bg, 0.5); // 바탕과 짝 색의 중간: 글이 위에 겹쳐도 읽힌다
-      g.save(); g.fillStyle = sc; g.beginPath(); g.arc(W * 0.86, st * k + W * 0.14, W * 0.42, 0, Math.PI * 2); g.fill(); g.restore();
-    } else if (deco === 'ticket') { // 영수증: 위아래가 톱니인 흰 종이
-      const tx = Math.max(34, sx + 18) * k;
-      R = { x0: tx, y0: (st + 30) * k, x1: W - tx, y1: H - (sb + 12) * k, px: 16, pad: [24, 18, 12, 18] };
-      const tw = 8 * k, th = 4 * k, n = Math.max(4, Math.round((R.x1 - R.x0) / tw)), st2 = (R.x1 - R.x0) / n;
-      g.save(); g.beginPath(); g.moveTo(R.x0, R.y0);
-      for (let i = 0; i < n; i++) { g.lineTo(R.x0 + (i + 0.5) * st2, R.y0 - th); g.lineTo(R.x0 + (i + 1) * st2, R.y0); }
-      g.lineTo(R.x1, R.y1);
-      for (let i = n - 1; i >= 0; i--) { g.lineTo(R.x0 + (i + 0.5) * st2, R.y1 + th); g.lineTo(R.x0 + i * st2, R.y1); }
-      g.closePath(); g.shadowColor = 'rgba(0,0,0,.22)'; g.shadowBlur = 14 * k; g.shadowOffsetY = 5 * k; g.fillStyle = '#FFFDF8'; g.fill(); g.restore();
-      g.save(); g.strokeStyle = 'rgba(30,28,26,.35)'; g.setLineDash([3 * k, 3 * k]); g.lineWidth = 0.8 * k; g.beginPath(); g.moveTo(R.x0 + 12 * k, R.y0 + 12 * k); g.lineTo(R.x1 - 12 * k, R.y0 + 12 * k); g.stroke(); g.restore();
-      PT = paperPT();
-    } else if (deco === 'stamp') { // 우표: 가장자리에 구멍이 뚫린 흰 종이
-      const sx0 = mxs + 4 * k;
-      R = { x0: sx0, y0: (st + 30) * k, x1: W - sx0, y1: H - (sb + 12) * k, px: 22, pad: [30, 24, 16, 24] };
-      const pw = R.x1 - R.x0, phh = R.y1 - R.y0, o = newCanvas(Math.round(W), Math.round(H)), og = o.getContext('2d');
-      og.fillStyle = '#FFFDF8'; og.fillRect(R.x0, R.y0, pw, phh); og.globalCompositeOperation = 'destination-out'; og.beginPath();
-      const hr = 3.2 * k, gap = 10 * k, nx = Math.round(pw / gap), ny = Math.round(phh / gap);
-      for (let i = 0; i <= nx; i++) { const x = R.x0 + (i * pw) / nx; og.moveTo(x + hr, R.y0); og.arc(x, R.y0, hr, 0, Math.PI * 2); og.moveTo(x + hr, R.y1); og.arc(x, R.y1, hr, 0, Math.PI * 2); }
-      for (let j = 0; j <= ny; j++) { const y = R.y0 + (j * phh) / ny; og.moveTo(R.x0 + hr, y); og.arc(R.x0, y, hr, 0, Math.PI * 2); og.moveTo(R.x1 + hr, y); og.arc(R.x1, y, hr, 0, Math.PI * 2); }
-      og.fill();
-      g.save(); g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 12 * k; g.shadowOffsetY = 4 * k; g.drawImage(o, 0, 0); g.restore();
-      g.save(); g.strokeStyle = 'rgba(30,28,26,.22)'; g.lineWidth = 0.8 * k; g.strokeRect(R.x0 + 10 * k, R.y0 + 10 * k, pw - 20 * k, phh - 20 * k); g.restore();
-      PT = paperPT();
-    } else if (deco === 'frame') {
-      R = { x0: mxs, y0: (st + 26) * k, x1: W - mxs, y1: H - (sb + 6) * k, px: 16, pad: [26, 20, 12, 20] };
-      g.save(); g.strokeStyle = rgba(/^#/.test(T.ink) ? T.ink : '#1E1C1A', 0.5); g.lineWidth = 1 * k; g.strokeRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0);
-      g.lineWidth = 0.6 * k; g.globalAlpha = 0.7; g.strokeRect(R.x0 + 4 * k, R.y0 + 4 * k, R.x1 - R.x0 - 8 * k, R.y1 - R.y0 - 8 * k); g.restore();
-    } else if (deco === 'paper') {
-      R = { x0: mxs, y0: (st + 28) * k, x1: W - mxs, y1: H - (sb + 10) * k, px: 18, pad: [26, 20, 12, 20] };
-      g.save(); g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 18 * k; g.shadowOffsetY = 6 * k;
-      rrect(g, R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0, 6 * k); g.fillStyle = '#FFFDF8'; g.fill(); g.restore();
-      g.save(); g.translate((R.x0 + R.x1) / 2, R.y0); g.rotate(-0.06); g.fillStyle = 'rgba(243,227,181,.88)'; g.shadowColor = 'rgba(0,0,0,.12)'; g.shadowBlur = 3 * k; g.fillRect(-30 * k, -8 * k, 60 * k, 16 * k); g.restore(); // 마스킹 테이프
-      PT = paperPT();
+    } else if (deco === 'corner' || deco === 'ticket' || deco === 'stamp' || deco === 'frame' || deco === 'paper') {
+      // 판·테두리는 카드 가장자리까지 크게 채우고, 글씨만 안전 영역 안에 둔다
+      const m = { corner: [12, 12], ticket: [24, 12], stamp: [14, 14], frame: [10, 10], paper: [12, 12] }[deco];
+      const P = { x0: m[0] * k, y0: m[1] * k, x1: W - m[0] * k, y1: H - m[1] * k };
+      hyK = Math.max(st + 16, m[1] + 22); hxK = Math.max(22, sx + 6, m[0] + 16);
+      R = { x0: Math.max(P.x0 + 4 * k, sx * k), x1: Math.min(P.x1 - 4 * k, W - sx * k), y0: (hyK + 8) * k, y1: Math.min(P.y1 - 8 * k, H - sb * k), px: 16, pad: [14, 18, 10, 18] };
+      if (deco === 'corner') {
+        const l = 26 * k, w = 1.8 * k; g.fillStyle = T.accent;
+        [[P.x0, P.y0, 1, 1], [P.x1, P.y0, -1, 1], [P.x0, P.y1, 1, -1], [P.x1, P.y1, -1, -1]].forEach(([x, y, a, b]) => { g.fillRect(a > 0 ? x : x - l, b > 0 ? y : y - w, l, w); g.fillRect(a > 0 ? x : x - w, b > 0 ? y : y - l, w, l); });
+      } else if (deco === 'frame') {
+        g.save(); g.strokeStyle = inkA(0.5); g.lineWidth = 1 * k; g.strokeRect(P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0);
+        g.lineWidth = 0.6 * k; g.globalAlpha = 0.7; g.strokeRect(P.x0 + 4 * k, P.y0 + 4 * k, P.x1 - P.x0 - 8 * k, P.y1 - P.y0 - 8 * k); g.restore();
+      } else if (deco === 'paper') {
+        g.save(); g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 18 * k; g.shadowOffsetY = 6 * k;
+        rrect(g, P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0, 6 * k); g.fillStyle = '#FFFDF8'; g.fill(); g.restore();
+        g.save(); g.translate((P.x0 + P.x1) / 2, P.y0); g.rotate(-0.06); g.fillStyle = 'rgba(243,227,181,.88)'; g.shadowColor = 'rgba(0,0,0,.12)'; g.shadowBlur = 3 * k; g.fillRect(-30 * k, -8 * k, 60 * k, 16 * k); g.restore(); // 마스킹 테이프
+        PT = paperPT();
+      } else if (deco === 'ticket') { // 영수증: 위아래가 톱니인 흰 종이
+        const tw = 8 * k, th = 4 * k, n = Math.max(4, Math.round((P.x1 - P.x0) / tw)), st2 = (P.x1 - P.x0) / n;
+        g.save(); g.beginPath(); g.moveTo(P.x0, P.y0);
+        for (let i = 0; i < n; i++) { g.lineTo(P.x0 + (i + 0.5) * st2, P.y0 - th); g.lineTo(P.x0 + (i + 1) * st2, P.y0); }
+        g.lineTo(P.x1, P.y1);
+        for (let i = n - 1; i >= 0; i--) { g.lineTo(P.x0 + (i + 0.5) * st2, P.y1 + th); g.lineTo(P.x0 + i * st2, P.y1); }
+        g.closePath(); g.shadowColor = 'rgba(0,0,0,.22)'; g.shadowBlur = 14 * k; g.shadowOffsetY = 5 * k; g.fillStyle = '#FFFDF8'; g.fill(); g.restore();
+        g.save(); g.strokeStyle = 'rgba(30,28,26,.35)'; g.setLineDash([3 * k, 3 * k]); g.lineWidth = 0.8 * k; g.beginPath(); g.moveTo(R.x0 + 12 * k, (hyK + 8) * k); g.lineTo(R.x1 - 12 * k, (hyK + 8) * k); g.stroke(); g.restore();
+        R.pad = [18, 18, 10, 18];
+        PT = paperPT();
+      } else if (deco === 'stamp') { // 우표: 가장자리에 구멍이 뚫린 흰 종이
+        const pw = P.x1 - P.x0, phh = P.y1 - P.y0, o = newCanvas(Math.round(W), Math.round(H)), og = o.getContext('2d');
+        og.fillStyle = '#FFFDF8'; og.fillRect(P.x0, P.y0, pw, phh); og.globalCompositeOperation = 'destination-out'; og.beginPath();
+        const hr = 3.2 * k, gap = 10 * k, nx = Math.round(pw / gap), ny = Math.round(phh / gap);
+        for (let i = 0; i <= nx; i++) { const x = P.x0 + (i * pw) / nx; og.moveTo(x + hr, P.y0); og.arc(x, P.y0, hr, 0, Math.PI * 2); og.moveTo(x + hr, P.y1); og.arc(x, P.y1, hr, 0, Math.PI * 2); }
+        for (let j = 0; j <= ny; j++) { const y = P.y0 + (j * phh) / ny; og.moveTo(P.x0 + hr, y); og.arc(P.x0, y, hr, 0, Math.PI * 2); og.moveTo(P.x1 + hr, y); og.arc(P.x1, y, hr, 0, Math.PI * 2); }
+        og.fill();
+        g.save(); g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 12 * k; g.shadowOffsetY = 4 * k; g.drawImage(o, 0, 0); g.restore();
+        g.save(); g.strokeStyle = 'rgba(30,28,26,.22)'; g.lineWidth = 0.8 * k; g.strokeRect(P.x0 + 10 * k, P.y0 + 10 * k, pw - 20 * k, phh - 20 * k); g.restore();
+        hyK = Math.max(st + 16, m[1] + 28); hxK = Math.max(22, sx + 6, m[0] + 20); R.y0 = (hyK + 8) * k; R.x0 = Math.max(P.x0 + 12 * k, sx * k); R.x1 = Math.min(P.x1 - 12 * k, W - sx * k); R.y1 = Math.min(P.y1 - 14 * k, H - sb * k);
+        PT = paperPT();
+      }
+      if (PT) headInk = PT.sub; // 판 위에 놓인 위 작은 글씨는 판 색에 맞춘다
     } else if (deco === 'arch') {
-      const ax0 = Math.max(20, sx + 8) * k;
-      R = { x0: ax0, y0: (st + 30) * k, x1: W - ax0, y1: H - (sb + 10) * k, px: 22, pad: [14, 22, 12, 22] };
-      const r = (R.x1 - R.x0) / 2; R.top = r * 0.6;
-      g.save(); g.beginPath(); g.moveTo(R.x0, R.y1); g.lineTo(R.x0, R.y0 + r); g.arc((R.x0 + R.x1) / 2, R.y0 + r, r, Math.PI, 0); g.lineTo(R.x1, R.y1); g.closePath();
+      const ax0 = 16 * k, P = { x0: ax0, y0: (st + 30) * k, x1: W - ax0, y1: H - 12 * k }; // 아치는 위만 머리글 아래에서 시작하고, 옆·아래는 카드 끝까지
+      const r = (P.x1 - P.x0) / 2;
+      g.save(); g.beginPath(); g.moveTo(P.x0, P.y1); g.lineTo(P.x0, P.y0 + r); g.arc((P.x0 + P.x1) / 2, P.y0 + r, r, Math.PI, 0); g.lineTo(P.x1, P.y1); g.closePath();
       g.fillStyle = T0.pairBg; g.shadowColor = 'rgba(0,0,0,.12)'; g.shadowBlur = 14 * k; g.shadowOffsetY = 4 * k; g.fill(); g.restore();
+      R = { x0: Math.max(P.x0 + 4 * k, sx * k), x1: Math.min(P.x1 - 4 * k, W - sx * k), y0: P.y0, y1: Math.min(P.y1 - 8 * k, H - sb * k), px: 18, pad: [14, 20, 10, 20], top: r * 0.6 };
       const acc = cr(T0.bg, T0.pairBg) >= 2.2 ? T0.bg : T0.pairInk;
       PT = { ...T0, bg: T0.pairBg, ink: T0.pairInk, sub: T0.pairSub, accent: acc, mark: rgba(acc, 0.45) };
     } else if (deco === 'split') {
@@ -348,8 +348,8 @@ export function renderDeckCard(d, size) {
   g.textBaseline = 'alphabetic';
   if (d.series !== false) {
   g.fillStyle = headInk || (photo ? T : T0).sub; g.font = font(9 * k, 700, FONT_UI); // 상자 밖 글씨는 바탕 색에 맞춘다
-  spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), Math.max(22, sx + 6) * k, (st + 16) * k, 1.6 * k, 'left'); // 맨 위에 조금 더 붙인다
-  if (d.handle) { g.font = font(9 * k, 400, FONT_UI); if (foot) spaced(g, '@' + d.handle, W - Math.max(22, sx + 6) * k, (st + 16) * k, 1 * k, 'right'); else spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
+  spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), hxK * k, hyK * k, 1.6 * k, 'left'); // 맨 위에 조금 더 붙인다
+  if (d.handle) { g.font = font(9 * k, 400, FONT_UI); if (foot) spaced(g, '@' + d.handle, W - hxK * k, hyK * k, 1 * k, 'right'); else spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
   }
   if (foot) {
     const P = PT || (photo ? T : T0), mx = R ? R.x0 + R.px * k : Math.max(22, sx + 6) * k, fw = (R ? R.x1 + R.x0 : W) - 2 * mx, yb = R ? R.y1 - 14 * k : H - (sb + 12) * k; // 안전 영역 안쪽 맨 아래 (액자·메모지·아치면 그 안쪽)
