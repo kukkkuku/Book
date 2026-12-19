@@ -971,3 +971,12 @@ svg.ln .ac { stroke: #F0655B; }
 /* 플로팅 목록: 글자 없이 아이콘만 */
 .fi span { display: none; }
 .fi i { width: 54px; height: 54px; border-radius: 27px; margin-right: 3px; }
+/* 모아보기 선택: 아래 기능 줄(공유 · 카드뉴스 · 삭제) */
+.pg-sel.ghost { background: transparent; box-shadow: none; color: var(--ink-2, #6E675E); padding: 0 8px; margin-left: auto; }
+.pg-sel.ghost + .pg-sel { margin-left: 4px; }
+.pg-bar { gap: 8px; }
+.pg-bar .pg-act { flex: 1; height: 58px; border-radius: 16px; background: #fff; box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; font-weight: 800; color: var(--ink); }
+.pg-bar .pg-act svg { width: 22px; height: 22px; }
+.pg-bar .pg-act.danger { background: var(--danger); color: #fff; }
+.pg-bar .pg-act.danger svg { stroke: #fff; } .pg-bar .pg-act.danger svg .ac { stroke: #fff; }
+.pg-bar .pg-act:disabled { opacity: .45; }

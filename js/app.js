@@ -304,7 +304,8 @@ function toggleGrid(force) {
   g.replaceChildren(
     el('div', { class: 'pg-h' },
       el('b', { text: sel ? `${sel.size}장 골랐어요` : `전체 ${S.items.length}장` }),
-      el('span', { text: sel ? '지울 이미지를 눌러 고르세요' : '눌러서 그 페이지로' }),
+      el('span', { text: sel ? '이미지를 눌러 고르세요' : '눌러서 그 페이지로' }),
+      sel ? el('button', { class: 'pg-sel ghost', onclick: () => { gridSel = sel.size === S.items.length ? new Set() : new Set(S.items.map((x) => x.id)); toggleGrid(true); }, text: sel.size === S.items.length ? '모두 풀기' : '모두' }) : null,
       el('button', { class: 'pg-sel', onclick: () => { gridSel = sel ? null : new Set(); toggleGrid(true); }, text: sel ? '취소' : '선택' })),
     el('div', { class: 'pg-grid' + (sel ? ' selecting' : '') }, ...S.items.map((it, i) => {
       const u = urlFor(it, 'thumb') || urlFor(it);
@@ -318,9 +319,67 @@ function toggleGrid(force) {
     }),
     sel ? null : el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))),
     sel ? el('div', { class: 'pg-bar' },
-      el('button', { class: 'btn sub', onclick: () => { gridSel = sel.size === S.items.length ? new Set() : new Set(S.items.map((x) => x.id)); toggleGrid(true); }, text: sel.size === S.items.length ? '모두 풀기' : '모두 고르기' }),
-      el('button', { class: 'btn danger-fill', disabled: !sel.size, onclick: () => deleteMany([...sel]), text: sel.size ? `${sel.size}장 삭제` : '삭제' })) : null);
+      el('button', { class: 'pg-act', disabled: !sel.size, onclick: () => shareMany(pickedIds(sel)) }, ico('share'), el('span', { text: '공유' })),
+      el('button', { class: 'pg-act', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스 만들기' })),
+      el('button', { class: 'pg-act danger', disabled: !sel.size, onclick: () => deleteMany(pickedIds(sel)) }, ico('trash'), el('span', { text: sel.size ? `${sel.size}장 삭제` : '삭제' }))) : null);
   g.hidden = false; g.scrollTop = keep; $('#btnGrid').classList.add('on');
+}
+// 고른 순서가 아니라 페이지 순서대로
+const pickedIds = (sel) => S.items.filter((x) => sel.has(x.id)).map((x) => x.id);
+// 고른 이미지 여러 장을 한 번에 공유(사진 앱 저장 · 메시지 · 인스타 등)
+async function shareMany(ids) {
+  if (!ids.length || S.busy) return;
+  setBusy(true);
+  let files = [];
+  try {
+    for (const id of ids) { const it = S.items.find((x) => x.id === id); if (!it) continue; files.push(new File([await itemPngBlob(it)], itemFileName(it), { type: 'image/png' })); }
+  } catch (e) { toast('이미지를 준비하지 못했어요: ' + (e.message || e)); files = []; }
+  finally { setBusy(false); }
+  if (!files.length) return;
+  try { await shareFiles(files, { title: S.book ? S.book.title : '' }); }
+  catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
+}
+// 페이지 사진 글에서 카드에 넣을 앞부분: 문장 단위로 200자 안쪽
+function cardTextOf(t) {
+  const flat = String(t || '').replace(/-\n(?=\S)/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  if (flat.length <= 200) return flat;
+  const parts = flat.match(/[^.!?。…]+[.!?。…]+["'”’)]*\s*|[^.!?。…]+$/g) || [flat];
+  let out = '';
+  for (const p of parts) { if ((out + p).length > 200) break; out += p; }
+  return (out || flat.slice(0, 200)).trim();
+}
+// 고른 것들로 카드뉴스: 카드는 그대로, 사진은 거기서 뽑아 둔 문장(없으면 사진 글자를 읽어 앞부분)을 카드로
+async function cardsFromMany(ids) {
+  if (!ids.length || S.busy || !S.book) return;
+  const bookId = S.book.id;
+  const picked = S.items.filter((x) => ids.includes(x.id));
+  const photos = picked.filter((x) => ['photo', 'page'].includes(x.kind) && okBlob(x));
+  const cards = picked.filter((x) => x.kind === 'card');
+  let firstKey = cards.length ? cardKeyOf(cards[0]) : null, made = 0;
+  if (photos.length) {
+    setBusy(true);
+    try {
+      const exs = () => (S.book.excerpts || []);
+      const bare = photos.filter((p) => !exs().some((x) => x.itemId === p.id));
+      if (bare.length) await ocrItems(bare, '카드뉴스에 넣을 글을 읽어요');
+      let first = null;
+      for (const p of photos) {
+        const have = exs().filter((x) => x.itemId === p.id);
+        if (have.length) { first = first || have[0].id; continue; }
+        const it = (await DB.getItem(p.id)) || p;
+        const text = cardTextOf(it.meta && it.meta.ocrText);
+        if (!text) continue;
+        const id = await addExcerpt(bookId, text, p.id); made++;
+        first = first || id;
+      }
+      if (first && (!firstKey || S.items.findIndex((x) => x.id === photos[0].id) < S.items.findIndex((x) => x.id === cards[0].id))) firstKey = first;
+    } catch (e) { toast('글을 읽지 못했어요: ' + (e.message || e)); }
+    finally { hideStatus(); setBusy(false); }
+  }
+  if (!firstKey) return toast(photos.length ? '고른 사진에서 글자를 찾지 못했어요' : '카드로 만들 사진이나 카드를 골라 주세요');
+  gridSel = null; toggleGrid(false);
+  if (made) toast(`사진 ${made}장의 글을 카드로 넣었어요 · 길면 앞부분만 넣었어요`, 3800);
+  deckSheet(bookId, firstKey, 'all');
 }
 // 여러 장을 한꺼번에 ‘삭제한 사진’으로 옮긴다(30일 동안 되돌릴 수 있음)
 async function deleteMany(ids) {
