@@ -122,9 +122,9 @@ function layoutRich(g, segs, maxW) {
   // 낱말: 빈칸 없이 붙은 조각들(강조 경계를 넘어도 한 낱말)
   const meas = (w, sg) => { g.font = sg.font; return g.measureText(w).width; };
   const words = []; let prevSp = true;
-  segs.forEach((sg) => { (sg.t.match(/\n|[^\S\n]+|[^\s]+/g) || []).forEach((w) => {
+  segs.forEach((sg) => { const rx = /\n|[^\S\n]+|[^\s]+/g; let mm; const toks = []; while ((mm = rx.exec(sg.t))) toks.push([mm[0], (sg.o || 0) + mm.index]); toks.forEach(([w, at]) => {
     if (w === '\n') { words.push({ nl: true }); prevSp = true; return; }
-    const sp = /^\s+$/.test(w), pc = { w, sg, wd: meas(w, sg) };
+    const sp = /^\s+$/.test(w), pc = { w, sg, wd: meas(w, sg), i: at };
     if (!sp && !prevSp && words.length && !words[words.length - 1].sp && !words[words.length - 1].nl) words[words.length - 1].ps.push(pc);
     else words.push({ sp, ps: [pc] });
     prevSp = sp;
@@ -137,7 +137,7 @@ function layoutRich(g, segs, maxW) {
     const ww = wd.ps.reduce((a, p) => a + p.wd, 0);
     if (!wd.sp && cw + ww > maxW && cur.length) push();
     if (!wd.sp && ww > maxW) { // 긴 낱말은 글자 단위로
-      for (const p of wd.ps) for (const ch of p.w) { const cwd = meas(ch, p.sg); if (cw + cwd > maxW && cur.length) push(); cur.push({ w: ch, sg: p.sg, wd: cwd }); cw += cwd; }
+      for (const p of wd.ps) { let off = 0; for (const ch of p.w) { const cwd = meas(ch, p.sg); if (cw + cwd > maxW && cur.length) push(); cur.push({ w: ch, sg: p.sg, wd: cwd, i: p.i + off }); cw += cwd; off += ch.length; } }
       continue;
     }
     for (const p of wd.ps) cur.push({ ...p });
@@ -148,7 +148,7 @@ function layoutRich(g, segs, maxW) {
   lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; ln.size = Math.max(segs[0] ? segs[0].size : 10, ...out.map((r) => r.sg.size)); });
   return lines;
 }
-function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow) {
+function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow, hits) {
   let top = y;
   for (const ln of lines) {
     const lh = ln.size * lhK, bl = top + lh / 2 + ln.size * 0.34;
@@ -158,6 +158,7 @@ function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow) {
       if (em && E.bgBox) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.bgBox; g.fillRect(cx - sz * 0.32, bl - sz * 0.98, r.wd + sz * 0.64, sz * 1.3); g.restore(); }
       if (em && E.marker) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.marker; const t0 = bl - sz * 0.98, hh = sz * 1.3; g.fillRect(cx, t0 + hh * 0.52, r.wd, hh * 0.48); g.restore(); }
       g.font = r.sg.font; g.fillStyle = em && E.ink ? E.ink : ink;
+      if (hits && Number.isFinite(r.i)) { let off = 0; for (const ch of r.w) { hits.push({ i: r.i + off, x: cx + g.measureText(r.w.slice(0, off)).width, y: top, w: g.measureText(ch).width, h: lh }); off += ch.length; } }
       if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; g.shadowOffsetY = shadow / 10; }
       g.fillText(r.w, cx, bl);
       g.shadowColor = 'transparent';
@@ -195,6 +196,7 @@ export function renderDeckCard(d, size) {
   const G = ph && ph.glass.tone ? ph.glass : null, F = ph && ph.fade.kind ? ph.fade : null;
   const [sx, st, sb] = SAFE[ratio], ex = Math.max(0, sx + 6 - 30), gBand = !!(G && G.shape === 'band'), gx = gBand ? 0 : 34 + ex;
   const fs = d.fs || 1;
+  const hits = [];
 
   // ── 바탕 ──
   if (photo) {
@@ -308,8 +310,8 @@ export function renderDeckCard(d, size) {
       const base = 19 * f * k, em = on ? base * 1.12 : base;
       const nf = font(base, 400, fam), ef = font(em, on ? 700 : 400, fam);
       const segs = [];
-      if (es < ee) { if (es > 0) segs.push({ t: txt.slice(0, es), font: nf, size: base }); segs.push({ t: txt.slice(es, ee), font: ef, size: em, em: true }); if (ee < txt.length) segs.push({ t: txt.slice(ee), font: nf, size: base }); }
-      else segs.push({ t: txt, font: nf, size: base });
+      if (es < ee) { if (es > 0) segs.push({ t: txt.slice(0, es), font: nf, size: base, o: 0 }); segs.push({ t: txt.slice(es, ee), font: ef, size: em, em: true, o: es }); if (ee < txt.length) segs.push({ t: txt.slice(ee), font: nf, size: base, o: ee }); }
+      else segs.push({ t: txt, font: nf, size: base, o: 0 });
       const lines = layoutRich(g, segs, innerW);
       items.push({ kind: 'rich', lines, h: lines.reduce((a, l) => a + l.size * 1.75, 0) });
       const src = '— ' + [d.source, d.title ? '《' + d.title + '》' : '', d.author].filter(Boolean).join(', ');
@@ -338,7 +340,7 @@ export function renderDeckCard(d, size) {
     for (const it of B.items) {
       if (it.kind === 'rule') { g.fillStyle = T.accent; g.fillRect(ix(32 * k), y, 32 * k, 3 * k); }
       if (it.kind === 'mark') { g.fillStyle = T.accent; g.font = font(72 * k, 700, DFONTS.batang); g.textAlign = 'left'; g.fillText('“', ix(30 * k), y + 52 * k); }
-      if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, 1.75, E, T.ink, shadow);
+      if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, 1.75, E, T.ink, shadow, hits);
       if (it.kind === 'lines') {
         g.font = it.font; g.fillStyle = it.ink; g.textAlign = align;
         if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; }
@@ -352,6 +354,7 @@ export function renderDeckCard(d, size) {
     g.textAlign = 'left';
   }
 
+  c.__hits = hits.map((h) => ({ i: h.i, x: h.x / W, y: h.y / H, w: h.w / W, h: h.h / H })); // 글자마다 자리(0~1): 편집 화면에서 끌어 고르기에 쓴다
   // ── 안전 영역 표시(편집 화면에서만) ──
   if (d.guide) {
     g.save(); g.fillStyle = 'rgba(20,18,16,.45)';

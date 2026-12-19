@@ -191,7 +191,54 @@ export function openDeckEditor(opts) {
       const i = Math.max(0, Math.min(N - 1, Math.round(track.scrollLeft / geo.step)));
       if (i !== s.sel) { s.sel = i; s.emphOpen = false; clearTimeout(scrollT); scrollT = setTimeout(refresh, 60); updateTrack(); }
     }, { passive: true });
-    function tap(i) { if (i !== s.sel) { s.sel = i; to(i, true); set({ emphOpen: false }); } else set({ emphOpen: !s.emphOpen, tab: null }); }
+    function tap(i) { if (swallow) { swallow = false; return; } if (i !== s.sel) { s.sel = i; to(i, true); set({ emphOpen: false }); } else set({ emphOpen: !s.emphOpen, tab: null }); }
+
+    // ── 강조할 부분: 글 메뉴가 열려 있을 때 카드의 글을 손가락으로 끌어 고른다 ──
+    const canPickEm = () => s.tab === 'text' && CARDS[s.sel].kind === 'quote' && emphOf() !== 'none' && !!String(CARDS[s.sel].text || '').trim();
+    let pickD = null, swallow = false;
+    const hitAt = (i, e, list) => {
+      const sl = slots[i], r = sl.el.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+      let best = null, bs = 1e9;
+      for (const h of list || sl.hits || []) {
+        const dy = fy < h.y ? h.y - fy : fy > h.y + h.h ? fy - h.y - h.h : 0, dx = fx < h.x ? h.x - fx : fx > h.x + h.w ? fx - h.x - h.w : 0;
+        const sc = dy * 4 + dx; if (sc < bs) { bs = sc; best = h; }
+      }
+      return best && bs < 0.2 ? best.i : null;
+    };
+    const tidy = (t, a, b) => { while (b > a && /[\s.,!?。…"'”’)\]]/.test(t[b - 1])) b--; while (a < b && /[\s"'“‘(\[]/.test(t[a])) a++; return [a, b]; };
+    const wordSpan = (a, b) => { const t = CARDS[s.sel].text; while (a > 0 && !/\s/.test(t[a - 1])) a--; while (b < t.length && !/\s/.test(t[b])) b++; return [a, b]; }; // 낱말 단위로 맞춘다
+    const setEm = (a, b, live) => { const t = CARDS[s.sel].text; let [x, y] = tidy(t, a, b); if (y <= x) [x, y] = [a, b]; hold = !!live; try { change({ ems: { ...s.ems, [s.sel]: [x, y] } }); } finally { hold = false; } };
+    slots.forEach((sl, i) => {
+      // 아이폰은 touch-action만으로는 옆 넘김이 멈추지 않아서, 글 메뉴가 열린 지금 카드에서는 손가락 넘김을 직접 막는다
+      sl.el.addEventListener('touchstart', (e) => { if (i === s.sel && canPickEm()) e.preventDefault(); }, { passive: false });
+      sl.el.addEventListener('touchmove', (e) => { if (i === s.sel && canPickEm()) e.preventDefault(); }, { passive: false });
+      sl.el.addEventListener('pointerdown', (e) => {
+        if (i !== s.sel || !canPickEm()) return;
+        const a = hitAt(i, e); if (a == null) return;
+        pickD = { i, a, x: e.clientX, y: e.clientY, moved: false, hits: slots[i].hits || [] }; // 끄는 동안 글자가 커져 자리가 바뀌어도 처음 자리로 판단한다
+        try { sl.el.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+        e.preventDefault();
+      });
+      sl.el.addEventListener('pointermove', (e) => {
+        if (!pickD || pickD.i !== i) return;
+        if (Math.hypot(e.clientX - pickD.x, e.clientY - pickD.y) > 6) pickD.moved = true;
+        if (!pickD.moved) return;
+        const b = hitAt(i, e, pickD.hits); if (b == null) return;
+        const [lo, hi] = wordSpan(Math.min(pickD.a, b), Math.max(pickD.a, b) + 1);
+        if (pickD.lo !== lo || pickD.hi !== hi) { pickD.lo = lo; pickD.hi = hi; setEm(lo, hi, true); }
+      });
+      const end = () => {
+        if (!pickD || pickD.i !== i) return;
+        const d = pickD; pickD = null; swallow = true; setTimeout(() => { swallow = false; }, 400);
+        if (d.moved) { refresh(); return; }
+        // 누르기만 하면 그 낱말 하나 (이미 그 낱말만 강조돼 있으면 강조를 뺀다)
+        const t = CARDS[s.sel].text; let a = d.a, b = d.a + 1;
+        while (a > 0 && !/\s/.test(t[a - 1])) a--; while (b < t.length && !/\s/.test(t[b])) b++;
+        const [x, y] = tidy(t, a, b), [cs, ce] = emOf(s.sel);
+        if (cs === x && ce === y) change({ ems: { ...s.ems, [s.sel]: [0, 0] } }); else setEm(a, b, false);
+      };
+      sl.el.addEventListener('pointerup', end); sl.el.addEventListener('pointercancel', end);
+    });
 
     // ── 그리기 줄 세우기: 바뀐 카드만, 지금 카드부터 ──
     let drawing = false, again = false;
@@ -210,7 +257,7 @@ export function openDeckEditor(opts) {
           try {
             const c = await draw(i, [w, hgt], s.guide);
             const cv = slots[i].cv; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
-            slots[i].sig = sigOf(i);
+            slots[i].sig = sigOf(i); slots[i].hits = c.__hits || [];
             copyThumbs(i);
           } catch (e) { console.warn('카드 그리기 실패', e); slots[i].sig = sig; }
           await new Promise((r) => setTimeout(r, 0));
@@ -222,7 +269,7 @@ export function openDeckEditor(opts) {
     const copyThumbs = (i) => layer.querySelectorAll(`canvas[data-th="${i}"]`).forEach((t) => { const src = slots[i].cv; if (!src.width) return; t.width = src.width; t.height = src.height; t.getContext('2d').drawImage(src, 0, 0); });
 
     const updateTrack = () => {
-      slots.forEach((sl, i) => { sl.el.style.opacity = i === s.sel ? 1 : 0.92; });
+      slots.forEach((sl, i) => { sl.el.style.opacity = i === s.sel ? 1 : 0.92; sl.el.style.touchAction = i === s.sel && canPickEm() ? 'none' : ''; });
       dotsEl.innerHTML = CARDS.map((_, i) => { const on = i === s.sel; return `<button class="pg" data-go="${i}" aria-label="${i + 1}번째 카드" aria-current="${on}"><span aria-hidden="true" style="display:block;width:${on ? 18 : 6}px;height:6px;border-radius:3px;background:${on ? '#D9533F' : '#DDD3CB'};transition:width .2s"></span></button>`; }).join('');
       const cur = dotsEl.children[s.sel]; if (cur && dotsEl.scrollWidth > dotsEl.clientWidth) dotsEl.scrollLeft = cur.offsetLeft - dotsEl.clientWidth / 2;
     };
@@ -294,27 +341,7 @@ export function openDeckEditor(opts) {
       const custom = s.emc && !base.some((c) => c.toLowerCase() === s.emc.toLowerCase()) ? s.emc : '';
       const dot = (css, on, aria, fn) => `<button class="dot" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:24px;height:24px;background:${css};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},inset 0 0 0 1px rgba(0,0,0,.08)"></button>`;
       const ec = s.emc;
-      // 강조할 부분 고르기: 문장의 낱말을 눌러서 고른다 (문장 카드에서만)
-      let pickRow = '';
-      const card = CARDS[s.sel];
-      if (card.kind === 'quote' && em !== 'none' && String(card.text || '').trim()) {
-        const t = card.text, words = []; const re = /\S+/g; let m;
-        while ((m = re.exec(t))) words.push([m.index, m.index + m[0].length]);
-        const [rs, re2] = emOf(s.sel), selW = words.map((w, k) => (w[0] < re2 && w[1] > rs ? k : -1)).filter((k) => k >= 0);
-        const setRange = (a, b) => { // 앞뒤 문장부호는 빼고 강조한다
-          let x = words[a][0], y = words[b][1];
-          while (y > x && /[.,!?。…"'”’)\]]/.test(t[y - 1])) y--;
-          while (x < y && /["'“‘(\[]/.test(t[x])) x++;
-          change({ ems: { ...s.ems, [s.sel]: y > x ? [x, y] : [words[a][0], words[b][1]] } });
-        };
-        const tapW = (k) => {
-          if (selW.includes(k)) { if (selW.length === 1) change({ ems: { ...s.ems, [s.sel]: [0, 0] } }); else setRange(k, k); }
-          else if (!selW.length) setRange(k, k);
-          else setRange(Math.min(selW[0], k), Math.max(selW[selW.length - 1], k));
-        };
-        pickRow = `<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:11px;font-weight:700;color:#8A837A">강조할 부분 · 낱말을 눌러 늘리고, 고른 낱말을 다시 누르면 줄여요</span>
-          <div style="display:flex;flex-wrap:wrap;gap:4px;max-height:132px;overflow-y:auto">${words.map((w, k) => { const on = selW.includes(k); return `<button ${A(() => tapW(k))} aria-pressed="${on}" style="height:28px;padding:0 8px;border-radius:8px;font-size:13px;font-weight:${on ? 700 : 500};display:inline-flex;align-items:center;background:${on ? '#1E1C1A' : '#F4F0EA'};color:${on ? '#FFFFFF' : '#2A2723'}">${esc(t.slice(w[0], w[1]))}</button>`; }).join('')}</div></div>`;
-      }
+      const pickRow = CARDS[s.sel].kind === 'quote' && em !== 'none' ? '<div style="font-size:11px;font-weight:700;color:#8A837A">카드의 글을 손가락으로 끌어 강조할 부분을 골라요 · 누르면 낱말 하나</div>' : '';
       return `<div style="display:flex;flex-direction:column;gap:14px;padding:2px 20px 0">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <div style="flex:1;display:flex;align-items:center;gap:8px;margin-right:14px"><span aria-hidden="true" style="font-size:11px;font-weight:700;color:#8A837A">가</span>

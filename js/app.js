@@ -1284,9 +1284,11 @@ async function renderLibrary() {
 const EDITABLE = ['cover', 'photo', 'page', 'barcode'];
 async function addExcerpt(bookId, text, itemId = '', source = '') {
   const b = await DB.getBook(bookId);
-  b.excerpts = [...(b.excerpts || []), { id: uid(), text, source: source || '', itemId, at: Date.now() }];
+  const id = uid();
+  b.excerpts = [...(b.excerpts || []), { id, text, source: source || '', itemId, at: Date.now() }];
   await DB.putBook(b);
   if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
+  return id;
 }
 async function editCurrent() {
   const it = currentItem();
@@ -1306,7 +1308,11 @@ async function editPhoto() {
     await openEditor(it, {
       toast,
       onExcerpt: (text, source) => addExcerpt(bookId, text, it.id, source),
-      onCard: (text, source) => cardSheet(bookId, text, { source, reextract: true, onExcerpt: (t, s) => addExcerpt(bookId, t, it.id, s) }),
+      onCard: async (text, source) => { // 읽은 문장을 고친 뒤 발췌로 담고, 묶음 편집기에서 그 카드를 연다
+        const t = await askText('카드로 만들 문장', String(text || '').replace(/\s*\n\s*/g, ' ').trim(), '읽은 글자를 고칠 수 있어요');
+        if (!t || !t.trim()) return false;
+        return deckSheet(bookId, await addExcerpt(bookId, t.trim(), it.id, source));
+      },
       onSave: async (canvas, mode) => {
         if (mode === 'replace') {
           it.blob = await canvasToJpeg(canvas); it.thumb = await makeThumb(canvas, 320); it.mime = 'image/jpeg'; it.w = canvas.width; it.h = canvas.height;
@@ -1523,7 +1529,7 @@ async function deckSheet(bookId, startKey = null) {
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
     bookPhotos: await bookPhotoList(bookId), coverBlob: coverIt ? coverIt.blob : null,
   });
-  if (!r) return;
+  if (!r) return false;
   setBusy(true);
   let firstId = null;
   try {
@@ -1541,9 +1547,10 @@ async function deckSheet(bookId, startKey = null) {
       if (!firstId) firstId = it.id;
     }
     const b = await DB.getBook(bookId); b.deck = r.deck; await DB.putBook(b);
-  } catch (e) { toast('카드를 저장하지 못했어요: ' + (e.message || e)); return; } finally { setBusy(false); }
+  } catch (e) { toast('카드를 저장하지 못했어요: ' + (e.message || e)); return false; } finally { setBusy(false); }
   if (S.book && S.book.id === bookId) { S.book = await DB.getBook(bookId); await reloadItems(firstId); renderStage(); }
   toast(`카드 ${r.cards.length}장을 저장했어요`);
+  return true;
 }
 async function cardSheet(bookId, text, { back = false, source = '', onExcerpt = null, reextract = false } = {}) {
   const book = await DB.getBook(bookId);
@@ -1580,6 +1587,11 @@ async function editCard(it) {
   const bookId = S.book.id;
   const m = it.meta || {};
   if (m.from === 'deck') return deckSheet(bookId, m.key || null);
+  // 예전 한 장짜리 카드도 묶음 편집기에서 연다: 같은 발췌 문장이 있으면 그 카드, 없으면 발췌로 담은 뒤 연다
+  if (String(m.text || '').trim()) {
+    const ex = (S.book.excerpts || []).find((x) => x.text.trim() === m.text.trim());
+    return deckSheet(bookId, ex ? ex.id : await addExcerpt(bookId, m.text.trim(), it.id, m.source || ''));
+  }
   setBusy(true);
   let r;
   try {
