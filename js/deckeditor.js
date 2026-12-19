@@ -895,6 +895,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       layer.querySelectorAll('[data-keep]').forEach((e) => { if (keepScroll[e.dataset.keep]) e.scrollLeft = keepScroll[e.dataset.keep]; });
       const ns = layer.querySelector('.sheet'); if (ns && sheetTop) ns.scrollTop = sheetTop;
       root.querySelector('[data-k="grid"]').style.background = s.view === 'grid' ? 'rgba(234,226,220,.8)' : 'transparent';
+      root.querySelector('[data-k="grid"]').style.visibility = s.tab && s.view !== 'grid' ? 'hidden' : ''; // 테마·색 같은 도구를 쓰는 중에는 모아보기 아이콘을 숨긴다
       if (s.ratio !== lastRatio) { lastRatio = s.ratio; measure(); requestAnimationFrame(() => to(s.sel, false)); }
       updateTrack();
       fillMinis();
