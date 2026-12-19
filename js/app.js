@@ -309,7 +309,11 @@ function editPicked(ids) {
   if (gs.size > 1) return toast('사진 · 카드 · 표지는 편집 방법이 달라요 · 위 탭에서 한 종류를 골라 주세요');
   const k = [...gs][0];
   if (k === 'photo') { toggleGrid(false); hideStatus(); return editMany(ids); }
-  if (k === 'card') { toggleGrid(false); hideStatus(); return deckSheet(S.book.id, null, 'all'); }
+  if (k === 'card') { // 고른 카드만 카드 편집기에 띄우고 1/N 으로 넘겨 본다
+    const keys = its.map(cardKeyOf);
+    toggleGrid(false); hideStatus();
+    return deckSheet(S.book.id, keys[0], 'one', keys);
+  }
   return toast('분석 이미지는 고칠 수 없어요');
 }
 function toggleGrid(force) {
@@ -1585,13 +1589,16 @@ async function editMany(ids) {
   const skip = ids.length - list.length;
   if (!list.length) return toast('고른 것 중에 편집할 수 있는 사진이 없어요 · 표지와 분석 · 카드는 한 장씩 골라 편집해요');
   toast(`사진 ${list.length}장을 차례로 편집해요` + (skip ? ` · 표지·분석·카드 ${skip}장은 빼요` : ''));
-  for (let n = 0; n < list.length; n++) {
+  // 편집 화면 위 ‹ › 로 앞뒤 사진을 오가고, 저장하면 다음 사진으로 넘어간다. 뒤로(<)를 누르면 끝
+  let n = 0;
+  while (n >= 0 && n < list.length) {
     const i = S.items.findIndex((x) => x.id === list[n].id);
-    if (i < 0) continue;
+    if (i < 0) { n++; continue; }
     S.idx = i; renderStage(); scrollTrackTo(i, false);
-    await editPhoto([n + 1, list.length]);
-    if (n < list.length - 1) await new Promise((r) => setTimeout(r, 120)); // 편집 화면이 먼저 닫히고 나서 묻는다
-    if (n < list.length - 1 && !confirm(`다음 사진(${n + 2}/${list.length})을 편집할까요?`)) break;
+    const r = await editPhoto([n + 1, list.length]);
+    if (r && r.go) { n += r.go; continue; }
+    if (r && r.saved && n < list.length - 1) { n++; continue; }
+    break;
   }
 }
 async function editPhoto(step) {
@@ -1602,14 +1609,14 @@ async function editPhoto(step) {
   const bookId = S.book.id;
   setBusy(true);
   try {
-    await openEditor(it, {
+    return await openEditor(it, {
       toast, step: Array.isArray(step) ? step : null,
       onExcerpt: (text, source) => addExcerpt(bookId, text, it.id, source),
       onCard: async (text, source) => { // 읽은 문장을 고친 뒤 발췌에 담는다. 바로 카드로 만들 수도 있다
         const r = await askExcerpt(String(text || '').replace(/\s*\n\s*/g, ' ').trim(), source);
         if (!r) return false;
         const id = await addExcerpt(bookId, r.text, it.id, r.source);
-        if (r.card) return deckSheet(bookId, id);
+        if (r.card) return deckSheet(bookId, id, 'one', null, Array.isArray(step) ? `사진 ${step[0]}/${step[1]}` : null);
         const n = ((S.book && S.book.excerpts) || []).length;
         toast(`발췌에 담았어요 · 모두 ${n}개`, 4200, { label: '카드 만들기', run: () => deckSheet(bookId, id) });
         return false; // 같은 사진에서 문장을 더 뽑을 수 있게 편집 화면은 그대로 둔다
@@ -1888,7 +1895,7 @@ function deckCardsOf(book, items) {
   const ia = out.findIndex((c) => c.kind === 'intro'); if (ia > 0) out.unshift(...out.splice(ia, 1)); // 첫 화면 카드는 늘 맨 앞
   return out;
 }
-async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all') {
+async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all', focus = null, from = null) {
   const book = await DB.getBook(bookId);
   if (!book) return;
   const items = await DB.listItems(bookId);
@@ -1905,7 +1912,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   }
   closeSheet(true);
   const r = await openDeckEditor({
-    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast,
+    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast, focus, from,
     startView: mode === 'all' && !startKey ? 'grid' : null, // 카드 전체 편집은 모아 보기에서 골라 시작한다
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
     bookPhotos: await bookPhotoList(bookId), coverBlob: coverPhoto,

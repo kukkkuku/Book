@@ -186,11 +186,19 @@ export async function openEditor(item, ctx) {
     const setPanel = (...nodes) => panel.replaceChildren(panelX, ...nodes); // 글자 읽기 결과 창도 같은 ✕로 닫는다
     const saveBtn = el('button', { class: 'ed-save', text: '저장', onclick: () => askSave() });
     const backBtn = el('button', { class: 'ed-back', type: 'button', 'aria-label': '닫기', onclick: () => close() }); backBtn.innerHTML = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+    // 여러 장 편집: 위에 ‹ 2 / 6 › 를 두고 앞뒤 사진으로 넘긴다
+    function stepEl() {
+      if (!ctx.step) return null;
+      const [i, n] = ctx.step;
+      const go = (d) => { if (busy) return; if (dirty() && !confirm('저장하지 않은 편집이 있어요. 다른 사진으로 넘어갈까요?')) return; done(false, d); };
+      const arrow = (d, on) => { const b = el('button', { class: 'ed-step-b', type: 'button', 'aria-label': d < 0 ? '앞 사진' : '다음 사진', disabled: !on, onclick: () => go(d) }); b.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`; return b; };
+      return el('div', { class: 'ed-step', role: 'group', 'aria-label': `여러 장 편집 ${n}장 중 ${i}번째` }, arrow(-1, i > 1), el('span', {}, el('b', { text: String(i) }), ` / ${n}`), arrow(1, i < n));
+    }
     let markSnap = null; // 형광펜을 켤 때의 상태: 취소하면 여기로 돌아간다
     const undoBtn = el('button', { class: 'ed-ic ed-undo', 'aria-label': '되돌리기', title: '되돌리기', onclick: () => undo() }); undoBtn.innerHTML = icon('undo');
     const root = el('div', { id: 'editor', role: 'dialog', 'aria-label': '사진 편집' },
-      el('div', { class: 'ed-top' }, backBtn, el('b', { text: ctx.step ? `사진 편집 ${ctx.step[0]}/${ctx.step[1]}` : '사진 편집' }), saveBtn), // 카드 편집기와 같은 배치: 왼쪽 뒤로 · 가운데 제목 · 오른쪽 저장
-      stage, panel, bar);
+      el('div', { class: 'ed-top' }, backBtn, el('b', { text: '사진 편집' }), saveBtn), // 카드 편집기와 같은 배치: 왼쪽 뒤로 · 가운데 제목 · 오른쪽 저장
+      stepEl(), stage, panel, bar);
     document.body.append(root); document.body.classList.add('editing');
 
     const dirty = () => history.length > 0;
@@ -418,7 +426,7 @@ export async function openEditor(item, ctx) {
       panel.hidden = true;
       try {
         const added = await ctx.onCard(text, source);
-        if (added && !dirty()) done(false); // 카드 페이지를 만들었으면 편집 화면을 닫고 그 페이지를 보여 준다 (편집한 내용이 남아 있으면 그대로 둔다)
+        if (added && !dirty() && !ctx.step) done(false); // 여러 장 편집 중이면 닫지 않고 카드 편집기에서 돌아오면 같은 사진·같은 순서(1/6)로 이어 간다. 아니면 카드 페이지를 만들었으면 편집 화면을 닫고 그 페이지를 보여 준다 (편집한 내용이 남아 있으면 그대로 둔다)
       } catch (err) { ctx.toast('카드를 열지 못했어요: ' + (err.message || err)); }
     }
 
@@ -448,10 +456,10 @@ export async function openEditor(item, ctx) {
       if (dirty() && !confirm('저장하지 않은 편집이 있어요. 닫을까요?')) return;
       done(false);
     }
-    function done(saved) {
+    function done(saved, go = 0) {
       window.removeEventListener('resize', onResize);
       root.remove(); document.body.classList.remove('editing');
-      resolve({ saved });
+      resolve({ saved, go });
     }
     const onResize = () => layout();
     window.addEventListener('resize', onResize);
