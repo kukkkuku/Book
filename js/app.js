@@ -308,8 +308,8 @@ function bindTrack() {
 function drawViewBtn() {
   const b = $('#viewBtn'); if (!b) return;
   const grid = !$('#pageGrid').hidden;
-  b.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round">${grid ? '<rect x="6.5" y="3" width="11" height="18" rx="1.6"/>' : '<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/>'}</svg>${grid ? '한장씩 보기' : '모아보기'}`;
-  b.setAttribute('aria-pressed', String(grid));
+  b.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round">${grid ? '<rect x="6.5" y="3" width="11" height="18" rx="1.6"/>' : '<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/>'}</svg>`;
+  b.setAttribute('aria-pressed', String(grid)); b.setAttribute('aria-label', grid ? '한장씩 보기' : '모아보기');
 }
 // 오른쪽 위 거르기 단추: 지금 고른 종류 이름
 function drawKind() {
