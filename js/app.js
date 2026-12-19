@@ -296,8 +296,8 @@ function bindTrack() {
 }
 // 모아보기: 모든 페이지를 바둑판으로
 let gridSel = null; // 모아보기에서 고르는 중이면 고른 이미지 id 모음
-let gridKind = 'all'; // 모아보기 종류 탭: 전체 · 사진 · 카드 · 분석 (편집 방법이 달라서 같은 종류끼리 고르게)
-const GRID_KINDS = [['all', '전체'], ['photo', '사진'], ['card', '카드'], ['analysis', '분석']];
+let gridKind = 'card'; // 모아보기 종류 탭: 전체 · 사진 · 카드 · 분석 (편집 방법이 달라서 같은 종류끼리 고르게)
+const GRID_KINDS = [['card', '카드'], ['photo', '사진'], ['all', '전체'], ['analysis', '분석']]; // 카드가 맨 앞 · 기본
 const kindGroup = (it) => (it.kind === 'card' ? 'card' : it.kind === 'analysis' ? 'analysis' : it.kind === 'cover' ? 'cover' : 'photo');
 // 고른 것들을 편집: 한 장이면 그 편집기, 여러 장이면 같은 종류일 때만 (사진은 차례로, 카드는 카드 묶음 편집기)
 function editPicked(ids) {
@@ -318,12 +318,12 @@ function editPicked(ids) {
 function toggleGrid(force) {
   const g = $('#pageGrid');
   const open = force != null ? force : g.hidden;
-  if (!open || !S.book) { gridSel = null; gridKind = 'all'; $('#bookView').classList.remove('selecting'); g.hidden = true; $('#btnGrid').classList.remove('on'); return; }
+  if (!open || !S.book) { gridSel = null; gridKind = 'card'; $('#bookView').classList.remove('selecting'); g.hidden = true; $('#btnGrid').classList.remove('on'); return; }
   const keep = g.hidden ? 0 : g.scrollTop;
   const sel = gridSel;
   $('#bookView').classList.toggle('selecting', !!sel);
   const has = (k) => k === 'all' || S.items.some((x) => kindGroup(x) === k);
-  if (!has(gridKind)) gridKind = 'all';
+  if (!has(gridKind)) gridKind = has('card') ? 'card' : 'all';
   const vis = S.items.filter((x) => gridKind === 'all' || kindGroup(x) === gridKind);
   const tabs = GRID_KINDS.filter(([k]) => has(k));
   const mixed = sel && sel.size > 1 && new Set(S.items.filter((x) => sel.has(x.id)).map(kindGroup)).size > 1;
