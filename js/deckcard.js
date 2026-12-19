@@ -117,6 +117,13 @@ function cssLinear(g, deg, W, H) {
   return g.createLinearGradient(W / 2 - (dx * L) / 2, H / 2 - (dy * L) / 2, W / 2 + (dx * L) / 2, H / 2 + (dy * L) / 2);
 }
 const dirGrad = (g, dir, W, H) => (dir === 'top' ? g.createLinearGradient(0, H, 0, 0) : dir === 'left' ? g.createLinearGradient(W, 0, 0, 0) : dir === 'right' ? g.createLinearGradient(0, 0, W, 0) : g.createLinearGradient(0, 0, 0, H));
+// 번짐 그라데이션: 위·아래(선형), 가운데(가운데가 진하게), 외곽(가장자리가 진하게). stops는 '맑음 → 진함' 순서
+const fadeGrad = (g, dir, W, H, stops) => {
+  let gr = null, st = stops;
+  if (dir === 'edge' || dir === 'center') { gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.hypot(W, H) / 2); if (dir === 'center') st = stops.map(([p, c]) => [1 - p, c]).reverse(); } else gr = dirGrad(g, dir, W, H);
+  st.forEach(([p, c]) => gr.addColorStop(Math.max(0, Math.min(1, p)), c));
+  return gr;
+};
 const rrect = (g, x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
 const font = (px, w, fam) => `${w} ${px}px ${fam}`;
 // 글자 사이 간격이 있는 한 줄
@@ -218,13 +225,12 @@ export function renderDeckCard(d, size) {
         const bl = softBlurCanvas(photoLayer(d.img, W, H, { ...ph, blurAll: 0 }, k), (6 + F.str * 30) * k);
         const m = newCanvas(W, H), mg = m.getContext('2d');
         mg.drawImage(bl, 0, 0); mg.globalCompositeOperation = 'destination-in';
-        const gr = dirGrad(mg, F.dir, W, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(Math.max(0, fx0), 'rgba(0,0,0,0)'); gr.addColorStop(Math.min(1, fe), '#000'); gr.addColorStop(1, '#000');
+        const gr = fadeGrad(mg, F.dir, W, H, [[0, 'rgba(0,0,0,0)'], [fx0, 'rgba(0,0,0,0)'], [fe, '#000'], [1, '#000']]);
         mg.fillStyle = gr; mg.fillRect(0, 0, W, H);
         g.drawImage(m, 0, 0);
       }
       if (fC) {
-        const gr = dirGrad(g, F.dir, W, H), col = F.color || '#000000';
-        gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(Math.max(0, fx0), rgba(col, 0)); gr.addColorStop(Math.min(1, fe), rgba(col, F.str)); gr.addColorStop(1, rgba(col, Math.min(1, F.str + 0.1)));
+        const col = F.color || '#000000', gr = fadeGrad(g, F.dir, W, H, [[0, rgba(col, 0)], [fx0, rgba(col, 0)], [fe, rgba(col, F.str)], [1, rgba(col, Math.min(1, F.str + 0.1))]]);
         g.fillStyle = gr; g.fillRect(0, 0, W, H);
       }
     }
@@ -350,8 +356,13 @@ export function renderDeckCard(d, size) {
       // 뒤를 흐리게 비추는 유리 판
       const r = gBand ? 0 : 14 * k;
       const bl = softBlurCanvas(c, (G.blur || 14) * k);
+      // 그림자: 상자 모양을 화면 밖에 그려 그림자만 상자 자리에 떨어뜨린다
+      g.save(); g.shadowColor = 'rgba(0,0,0,.32)'; g.shadowBlur = 28 * k; g.shadowOffsetX = W * 3; g.shadowOffsetY = 10 * k;
+      rrect(g, boxX - W * 3, boxY, boxW, boxH, r); g.fillStyle = '#000'; g.fill(); g.restore();
       g.save(); rrect(g, boxX, boxY, boxW, boxH, r); g.clip(); g.drawImage(bl, 0, 0);
-      g.fillStyle = G.tone === 'dark' ? `rgba(0,0,0,${G.op})` : `rgba(255,255,255,${G.op})`; g.fillRect(boxX, boxY, boxW, boxH); g.restore();
+      g.fillStyle = G.color ? rgba(G.color, G.op) : G.tone === 'dark' ? `rgba(0,0,0,${G.op})` : `rgba(255,255,255,${G.op})`; g.fillRect(boxX, boxY, boxW, boxH);
+      const sh = g.createLinearGradient(0, boxY, 0, boxY + boxH); sh.addColorStop(0, 'rgba(255,255,255,.22)'); sh.addColorStop(0.45, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(boxX, boxY, boxW, boxH); // 위쪽 반짝임
+      g.restore();
       if (!gBand) { g.save(); rrect(g, boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1, r); g.strokeStyle = G.tone === 'dark' ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.5)'; g.lineWidth = (G.tone === 'dark' ? 1 : 1.5) * k; g.stroke(); g.restore(); }
     } else { boxY = st * k; boxH = H - (st + sb) * k; }
     const inX = boxX + pad[3] * k, inTop = boxY + pad[0] * k, inH = boxH - (pad[0] + pad[2]) * k;
