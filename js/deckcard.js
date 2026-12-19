@@ -97,7 +97,8 @@ export function photoLayer(img, W, H, ph, k) {
   const iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
   const z = (ph.zoom || 1) * (ph.blurAll ? 1.08 : 1), s = Math.max(W / iw, H / ih) * z;
   g.imageSmoothingQuality = 'high';
-  g.drawImage(img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+  const cl = (v) => Math.max(-1, Math.min(1, +v || 0)); // 두 손가락으로 옮긴 자리: -1~1 (남는 만큼만 움직인다)
+  g.drawImage(img, (W - iw * s) / 2 * (1 - cl(ph.ox)), (H - ih * s) / 2 * (1 - cl(ph.oy)), iw * s, ih * s);
   const FX = FILT_CSS.includes(ph.filter) ? PHOTO_FILTERS[ph.filter] : null, ck = 1 + (ph.contrast || 0) * 0.6;
   if (FX || ck !== 1) {
     const id = g.getImageData(0, 0, W, H), d = id.data, p = [0, 0, 0];

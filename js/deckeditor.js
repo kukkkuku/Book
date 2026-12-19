@@ -234,7 +234,7 @@ export function openDeckEditor(opts) {
 
     // ── 강조할 부분: 글 메뉴가 열려 있을 때 카드의 글을 손가락으로 끌어 고른다 ──
     const canPickEm = () => s.tab === 'text' && s.tsub === 'em' && CARDS[s.sel].kind === 'quote' && !!String(CARDS[s.sel].text || '').trim();
-    let pickD = null, swallow = false;
+    let pickD = null, swallow = false, pinch = null;
     const hitAt = (i, e, list) => {
       const sl = slots[i], r = sl.el.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
       let best = null, bs = 1e9;
@@ -257,6 +257,28 @@ export function openDeckEditor(opts) {
       // 아이폰은 touch-action만으로는 옆 넘김이 멈추지 않아서, 글 메뉴가 열린 지금 카드에서는 손가락 넘김을 직접 막는다
       sl.el.addEventListener('touchstart', (e) => { if (i === s.sel && canPickEm()) e.preventDefault(); }, { passive: false });
       sl.el.addEventListener('touchmove', (e) => { if (i === s.sel && canPickEm()) e.preventDefault(); }, { passive: false });
+      // 사진 탭에서는 카드 사진을 두 손가락으로 벌리면 확대, 오므리면 축소, 같이 움직이면 자리 옮기기 (이 카드만)
+      sl.el.addEventListener('touchstart', (e) => {
+        if (i !== s.sel || s.tab !== 'photo' || e.touches.length !== 2) return;
+        const c = colorAt(i); if (c.bgk !== 'photo' || !c.img) return;
+        const [p, q] = e.touches, ph = phOf(c), r = sl.el.getBoundingClientRect();
+        pinch = { i, d: Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY) || 1, mx: (p.clientX + q.clientX) / 2, my: (p.clientY + q.clientY) / 2, z: ph.zoom || 1, ox: ph.ox || 0, oy: ph.oy || 0, w: r.width, h: r.height };
+        e.preventDefault();
+      }, { passive: false });
+      sl.el.addEventListener('touchmove', (e) => {
+        if (!pinch || pinch.i !== i || e.touches.length !== 2) return;
+        e.preventDefault();
+        const [p, q] = e.touches, P = pinch;
+        const z = Math.max(1, Math.min(4, P.z * Math.hypot(p.clientX - q.clientX, p.clientY - q.clientY) / P.d));
+        const mx = (p.clientX + q.clientX) / 2 - P.mx, my = (p.clientY + q.clientY) / 2 - P.my;
+        // 남는 폭(확대로 넘친 만큼)의 절반을 1로 보고 손가락 움직임만큼 옮긴다
+        const cl = (v) => Math.max(-1, Math.min(1, v)), ex = Math.max(0.0001, (z - 1) * P.w / 2), ey = Math.max(0.0001, (z - 1) * P.h / 2);
+        const c = colorAt(i);
+        s.cc = { ...s.cc, [i]: { ...c, bgk: 'photo', ph: { ...phOf(c), zoom: z, ox: z > 1.001 ? cl(P.ox + mx / ex) : 0, oy: z > 1.001 ? cl(P.oy + my / ey) : 0 } } };
+        dirty = true; pump();
+      }, { passive: false });
+      const pinchEnd = (e) => { if (pinch && pinch.i === i && e.touches.length < 2) { pinch = null; refresh(); } };
+      sl.el.addEventListener('touchend', pinchEnd); sl.el.addEventListener('touchcancel', pinchEnd);
       sl.el.addEventListener('pointerdown', (e) => {
         if (i !== s.sel || !canPickEm()) return;
         const a = hitAt(i, e); if (a == null) return;
@@ -377,7 +399,6 @@ export function openDeckEditor(opts) {
         const pb = (on, fn, inner, aria) => `<button class="pop" ${A(fn)} aria-pressed="${on}" ${aria ? `aria-label="${aria}"` : ''} style="display:inline-flex;align-items:center;gap:5px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${inner}</button>`;
         up += `<div>${pb(false, () => pick('cam'), ic('<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/>') + '찍기')}${pb(false, () => pick('album'), ic('<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 17l5-5 4 4 2.5-2.5L21 19"/>') + '앨범')}${pb(s.showBook, () => (bookPhotos.length ? set({ showBook: !s.showBook }) : toast('이 책에 담긴 사진이 아직 없어요')), ic('<path d="M3 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3z"/><path d="M21 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z"/>') + '이 책')}${hasP ? SEP + pb(false, () => setOne({ bgk: 'flat', img: null }), '빼기', '사진 빼기') : ''}</div>`;
         if (s.showBook) up = `<div style="max-width:calc(100vw - 32px);overflow-x:auto;gap:6px;padding:6px;scrollbar-width:none">${bookPhotos.map((p, j) => `<button ${A(() => { setOne({ bgk: 'photo', img: p.blob }); set({ pstep: null, showBook: false }); })} aria-label="이 책 사진 ${j + 1}" style="flex-shrink:0;width:44px;height:44px;border-radius:10px;overflow:hidden;background:#555;padding:0"><img data-bp="${j}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></button>`).join('')}</div>` + up;
-        if (hasP) up += dsl('확대', 1, 3, 0.05, ph.zoom, (v) => setPh({ zoom: v }));
       }
       if (step === 'filter') up += `<div style="gap:10px;padding:8px 12px 6px">${FILTERS.map(([id, name]) => { const on = id === (ph.filter || ''); return `<button ${A(() => setPh({ filter: id }))} aria-pressed="${on}" aria-label="${name}" style="padding:0;display:flex;flex-direction:column;align-items:center;gap:3px"><span aria-hidden="true" style="width:38px;height:38px;border-radius:9px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-flt="${id}" style="display:block;width:38px;height:38px"></canvas></span><span style="font-size:9px;font-weight:700;color:${on ? '#FFFFFF' : '#A89F94'}">${name}</span></button>`; }).join('')}</div>`;
       if (step === 'dark') up += dsl('세기', 0, 0.8, 0.02, ph.dark, (v) => setPh({ dark: v }));
