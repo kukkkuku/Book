@@ -1,6 +1,6 @@
 // 카드 묶음 편집기: 책 한 권의 표지 · 발췌 문장 카드들 · 마무리 카드를 옆으로 넘기며 한꺼번에 꾸민다.
 // 화면 구성은 설계 시안(휴대폰 카드 편집 화면)과 같다: 위 줄(뒤로 · 카드 편집 · 모아보기 · 저장), 넘기는 카드, 점, 아래 메뉴(비율 · 테마 · 색 · 사진 · 글)
-import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, pickEm, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
+import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, pickEm, emSpans, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
 import { newCanvas } from './draw.js';
 
 const ICONS = { src: [['M3 5h13v14H3z', 'none', '#1E1C1A'], ['M3 15l4-4 3 3 2-2 4 4', 'none', '#1E1C1A'], ['M17 3v6M14 6h6', 'none', '#F0655B']], filter: [['M12 4a8 8 0 0 1 0 16z', '#F0655B', 'none'], ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z', 'none', '#1E1C1A']], orig: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 16l5-5 4 4 2.5-2.5L21 19', 'none', '#1E1C1A'], ['M16 6.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], dark: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 4h18v16H3z', 'rgba(30,28,26,.55)', 'none'], ['M15 7.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], blurall: [['M4 8c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A'], ['M4 12c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#F0655B'], ['M4 16c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A']], fade: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M6 14h2M11 14h2M16 14h2M6 17h12', 'none', '#F0655B']], box: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M7 9h10v6H7z', '#F0655B', 'none'], ['M9 12h6', 'none', '#FFFFFF']] };
@@ -149,7 +149,7 @@ export function openDeckEditor(opts) {
       change({ ct: { ...s.ct, [i]: t.id }, cc, cl, ce, cf });
     };
     const vhAt = (i) => { const l = layoutAt(i); return LEGACY_L[l] || l; };
-    const emOf = (i) => s.ems[i] || pickEm(CARDS[i].text);
+    const emOf = (i) => emSpans(s.ems[i] || pickEm(CARDS[i].text), String(CARDS[i].text || '').length); // 강조 자리 목록(여러 군데)
     const phOf = (c) => ({ ...PH0, ...(c.ph || {}), fade: { ...PH0.fade, ...((c.ph && c.ph.fade) || {}) }, glass: { ...PH0.glass, ...((c.ph && c.ph.glass) || {}) } });
     // 저장된 설정이 없어도 사진을 바탕으로 쓴 카드(예전 카드 포함)는 그 사진 바탕을 그대로 살린다
     for (let i = 0; i < N; i++) {
@@ -239,7 +239,8 @@ export function openDeckEditor(opts) {
     };
     const tidy = (t, a, b) => { while (b > a && /[\s.,!?。…"'”’)\]]/.test(t[b - 1])) b--; while (a < b && /[\s"'“‘(\[]/.test(t[a])) a++; return [a, b]; };
     const wordSpan = (a, b) => { const t = CARDS[s.sel].text; while (a > 0 && !/\s/.test(t[a - 1])) a--; while (b < t.length && !/\s/.test(t[b])) b++; return [a, b]; }; // 낱말 단위로 맞춘다
-    const setEm = (a, b, live) => { const t = CARDS[s.sel].text; let [x, y] = tidy(t, a, b); if (y <= x) [x, y] = [a, b]; hold = !!live; try { change({ ems: { ...s.ems, [s.sel]: [x, y] } }); } finally { hold = false; } };
+    const putEms = (list, live) => { hold = !!live; try { change({ ems: { ...s.ems, [s.sel]: emSpans(list, String(CARDS[s.sel].text || '').length) } }); } finally { hold = false; } };
+    const setEm = (a, b, live, base) => { const t = CARDS[s.sel].text; let [x, y] = tidy(t, a, b); if (y <= x) [x, y] = [a, b]; putEms([...(base || emOf(s.sel)), [x, y]], live); }; // 있던 강조는 두고 하나 더한다
     slots.forEach((sl, i) => {
       // 아이폰은 touch-action만으로는 옆 넘김이 멈추지 않아서, 글 메뉴가 열린 지금 카드에서는 손가락 넘김을 직접 막는다
       sl.el.addEventListener('touchstart', (e) => { if (i === s.sel && canPickEm()) e.preventDefault(); }, { passive: false });
@@ -247,7 +248,7 @@ export function openDeckEditor(opts) {
       sl.el.addEventListener('pointerdown', (e) => {
         if (i !== s.sel || !canPickEm()) return;
         const a = hitAt(i, e); if (a == null) return;
-        pickD = { i, a, x: e.clientX, y: e.clientY, moved: false, hits: slots[i].hits || [] }; // 끄는 동안 글자가 커져 자리가 바뀌어도 처음 자리로 판단한다
+        pickD = { i, a, x: e.clientX, y: e.clientY, moved: false, hits: slots[i].hits || [], base: emOf(i) }; // 끄는 동안 글자가 커져 자리가 바뀌어도 처음 자리로 판단한다
         try { sl.el.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
         e.preventDefault();
       });
@@ -257,19 +258,20 @@ export function openDeckEditor(opts) {
         if (!pickD.moved) return;
         const b = hitAt(i, e, pickD.hits); if (b == null) return;
         const lo = Math.min(pickD.a, b), hi = Math.max(pickD.a, b) + 1; // 끌면 글자 단위 그대로
-        if (pickD.lo !== lo || pickD.hi !== hi) { pickD.lo = lo; pickD.hi = hi; setEm(lo, hi, true); }
+        if (pickD.lo !== lo || pickD.hi !== hi) { pickD.lo = lo; pickD.hi = hi; setEm(lo, hi, true, pickD.base); }
       });
       const end = () => {
         if (!pickD || pickD.i !== i) return;
         const d = pickD; pickD = null; swallow = true; setTimeout(() => { swallow = false; }, 400);
         if (d.moved) { refresh(); return; }
-        // 누르기만 하면 그 낱말 하나 (이미 그 낱말만 강조돼 있으면 강조를 뺀다)
+        // 누르기만 하면 그 낱말 하나를 더한다 (이미 강조된 곳을 누르면 그 강조만 뺀다)
+        const cur = emOf(s.sel), hit = cur.findIndex(([x, y]) => d.a >= x && d.a < y);
+        if (hit >= 0) { putEms(cur.filter((_, k) => k !== hit), false); return; }
         const t = CARDS[s.sel].text; let a = d.a, b = d.a + 1;
         const SEP = /[\s"'“”‘’「」『』()\[\].,!?…·:;]/; // 따옴표·문장부호에서도 끊는다
         if (SEP.test(t[a])) return;
         while (a > 0 && !SEP.test(t[a - 1])) a--; while (b < t.length && !SEP.test(t[b])) b++;
-        const [x, y] = tidy(t, a, b), [cs, ce] = emOf(s.sel);
-        if (cs === x && ce === y) change({ ems: { ...s.ems, [s.sel]: [0, 0] } }); else setEm(a, b, false);
+        setEm(a, b, false);
       };
       sl.el.addEventListener('pointerup', end); sl.el.addEventListener('pointercancel', end);
     });
@@ -418,8 +420,8 @@ export function openDeckEditor(opts) {
       const custom = s.emc && !base.some((c) => c.toLowerCase() === s.emc.toLowerCase()) ? s.emc : '';
       const dot = (css, on, aria, fn) => `<button class="dot" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:24px;height:24px;background:${css};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},inset 0 0 0 1px rgba(0,0,0,.08)"></button>`;
       const ec = s.emc;
-      const [es, ee] = (CARDS[s.sel].kind === 'quote' && emOf(s.sel)) || [0, 0], hasEm = ee > es;
-      const pickRow = CARDS[s.sel].kind === 'quote' && em !== 'none' ? `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-size:11px;font-weight:700;color:#8A837A">글을 손가락으로 끌어 강조할 부분을 골라요 · 누르면 낱말 하나</div>${hasEm ? `<button ${A(() => change({ ems: { ...s.ems, [s.sel]: [0, 0] } }))} style="flex-shrink:0;height:28px;padding:0 10px;border-radius:14px;background:#F4F0EA;font-size:11px;font-weight:800;color:#1E1C1A">강조 지우기</button>` : ''}</div>` : '';
+      const hasEm = CARDS[s.sel].kind === 'quote' && emOf(s.sel).length > 0;
+      const pickRow = hasEm && em !== 'none' ? `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1"></div>${hasEm ? `<button ${A(() => change({ ems: { ...s.ems, [s.sel]: [] } }))} aria-label="강조 지우기" style="flex-shrink:0;width:38px;height:38px;padding:0;border-radius:12px;background:#F4F0EA;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2.8 2.8a2 2 0 0 1 0 2.8L12 18.4H8.4z" stroke="#1E1C1A"/><path d="M9.4 9.8l5.6 5.6" stroke="#1E1C1A"/><path d="M13 20h7" stroke="#F0655B"/></svg></button>` : ''}</div>` : '';
       const sub = s.tsub === 'em' ? 'em' : 'font', ST = '#1E1C1A', RD = '#F0655B';
       const TIC = {
         font: `<path d="M3.5 19L8.5 5l5 14M5.4 14h6.2" stroke="${ST}"/><circle cx="18" cy="15.6" r="3" stroke="${RD}"/><path d="M21 12.6V19" stroke="${RD}"/>`,

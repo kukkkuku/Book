@@ -62,6 +62,15 @@ export function flowIdx(th, n) {
   return Array.from({ length: n }, (_, k) => (th.flow === 'one' ? th.idx : th.flow === 'alt' ? (k % 2 ? pairIdx : th.idx) : (th.idx + k) % 5));
 }
 
+// 강조 자리: 예전 [s,e] 하나 또는 [[s,e], …] 여러 개 → 겹치지 않게 정리한 목록
+export function emSpans(em, len = Infinity) {
+  if (!Array.isArray(em)) return [];
+  const list = (Array.isArray(em[0]) ? em : [em]).map(([a, b]) => [Math.max(0, +a || 0), Math.min(len, +b || 0)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const sp of list) { const l = out[out.length - 1]; if (l && sp[0] <= l[1]) l[1] = Math.max(l[1], sp[1]); else out.push([...sp]); }
+  return out;
+}
+
 // 문장에서 강조할 부분을 하나 고른다: 첫 문장의 마지막 구절(쉼표 뒤), 너무 길면 끝쪽 낱말 몇 개
 export function pickEm(text) {
   const t = String(text || '');
@@ -306,12 +315,13 @@ export function renderDeckCard(d, size) {
       }
       if (lay === 'quote') items.push({ kind: 'mark', h: 34 * k });
       if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
-      const txt = String(d.text || ''), [es, ee] = on && d.em ? d.em : [0, 0];
+      const txt = String(d.text || ''), spans = on ? emSpans(d.em, txt.length) : [];
       const base = 19 * f * k, em = on ? base * 1.12 : base;
       const nf = font(base, 400, fam), ef = font(em, on ? 700 : 400, fam);
       const segs = [];
-      if (es < ee) { if (es > 0) segs.push({ t: txt.slice(0, es), font: nf, size: base, o: 0 }); segs.push({ t: txt.slice(es, ee), font: ef, size: em, em: true, o: es }); if (ee < txt.length) segs.push({ t: txt.slice(ee), font: nf, size: base, o: ee }); }
-      else segs.push({ t: txt, font: nf, size: base, o: 0 });
+      let at = 0;
+      for (const [es, ee] of spans) { if (es > at) segs.push({ t: txt.slice(at, es), font: nf, size: base, o: at }); segs.push({ t: txt.slice(es, ee), font: ef, size: em, em: true, o: es }); at = ee; }
+      if (at < txt.length || !segs.length) segs.push({ t: txt.slice(at), font: nf, size: base, o: at });
       const lines = layoutRich(g, segs, innerW);
       items.push({ kind: 'rich', lines, h: lines.reduce((a, l) => a + l.size * 1.75, 0) });
       const src = '— ' + [d.source, d.title ? '《' + d.title + '》' : '', d.author].filter(Boolean).join(', ');
