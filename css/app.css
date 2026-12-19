@@ -998,3 +998,6 @@ svg.ln .ac { stroke: #F0655B; }
 .ex-pickbar { position: sticky; bottom: 0; padding: 12px 0 4px; margin-top: 10px; background: linear-gradient(180deg, rgba(255,255,255,0), #fff 30%); }
 #sheet .ex-pickbar { background: var(--paper); margin: 10px -16px calc(-16px - var(--sab)); padding: 12px 16px calc(16px + var(--sab)); box-shadow: 0 -8px 16px var(--paper); }
 #sheet .ex-pickbar .btn:disabled { opacity: .45; }
+
+/* 카드 편집 중에는 안내 문구가 아래 툴바를 가리지 않게 화면 위쪽에 */
+body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96px); }
