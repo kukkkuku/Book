@@ -1698,6 +1698,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   if (!book) return;
   const items = await DB.listItems(bookId);
   const coverIt = items.find((x) => x.kind === 'cover' && x.blob instanceof Blob && x.blob.size);
+  const coverPhoto = coverIt ? coverPhotoOf(coverIt) : null; // 꾸민 표지(카드)를 또 넣지 않고 그 안의 진짜 표지 사진만
   let handle = '';
   try { handle = cleanHandle((await DB.getMeta('igHandle', '')) || ''); } catch (e) { /* 없음 */ }
   let no = 1;
@@ -1706,7 +1707,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   const r = await openDeckEditor({
     book, excerpts: book.excerpts || [], saved: book.deck || null, startKey, mode, handle, no, toast,
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
-    bookPhotos: await bookPhotoList(bookId), coverBlob: coverIt ? coverIt.blob : null,
+    bookPhotos: await bookPhotoList(bookId), coverBlob: coverPhoto,
   });
   if (!r) return false;
   setBusy(true);
@@ -1795,6 +1796,8 @@ async function editCard(it) {
 // ───────────────────────── 표지 바꾸기 · 편집 ─────────────────────────
 const coverItem = () => { const it = currentItem(); return it && it.kind === 'cover' ? it : S.items.find((x) => x.kind === 'cover') || null; };
 const okBlob = (it) => !!it && it.blob instanceof Blob && it.blob.size > 0;
+// 표지 자리의 진짜 책 사진: 꾸민 표지면 그 안에 넣었던 사진, 찍은 사진이면 그대로, 앱이 그린 표지면 없음
+const coverPhotoOf = (it) => { const m = (it && it.meta) || {}; return m.from === 'design' ? (it.bg instanceof Blob && it.bg.size ? it.bg : null) : (isShot(it) ? it.blob : null); };
 const isShot = (it) => okBlob(it) && !(it.meta && (it.meta.from === 'generated-card' || it.meta.from === 'design' || it.meta.style)); // 앱이 그린 표지가 아니라 사진인 표지
 
 // 표지로 할 수 있는 일: 다시 찍기 · 앨범에서 고르기 · 글씨와 배경 편집 · (사진이면) 자르기
@@ -1854,7 +1857,7 @@ async function reshootCover(file) {
 async function designCover() { // 표지 꾸미기도 카드 편집기와 같은 화면에서 한다
   if (!S.book || S.busy) return;
   const it = coverItem(), m = (it && it.meta) || {}, b = S.book;
-  const photo = m.from === 'design' ? (it.bg instanceof Blob ? it.bg : null) : (isShot(it) ? it.blob : null); // 꾸민 표지 안에 놓일 진짜 표지 사진
+  const photo = it ? coverPhotoOf(it) : null; // 꾸민 표지 안에 놓일 진짜 표지 사진
   setBusy(true);
   let r;
   try {
