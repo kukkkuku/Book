@@ -86,7 +86,7 @@ function setHeader({ title, sub = '', tag = '', tagKind = '', hint = false }) {
 
 function headerForBook() {
   const b = S.book;
-  $('#btnMenu').hidden = !b;
+  $('#btnMenu').hidden = true; // 책 메뉴는 서재의 책 카드 ⋯ 에서 연다
   if (!b) return setHeader({ title: MODES[S.mode].top, hint: true });
   setHeader({ title: b.title, sub: [(b.authors || []).slice(0, 2).join(', '), b.publisher, b.isbn ? 'ISBN ' + b.isbn : ''].filter(Boolean).join(' · ') });
 }
@@ -793,25 +793,27 @@ function menuItem(label, onclick, { danger = false, sub = '' } = {}) {
   return el('button', { class: 'menu-item' + (danger ? ' danger' : ''), onclick: () => { closeSheet(true); onclick(); } }, el('span', {}, label, sub ? el('small', { text: sub }) : null));
 }
 // 책 전체에 대한 메뉴 (이미지 한 장에 대한 일은 이미지 위 ⋯ 버튼에 있다)
-async function openMenu() {
+async function openMenu({ lib = false } = {}) {
   if (!S.book) return;
   const b = S.book;
   const trashN = await DB.countTrash(b.id).catch(() => 0);
   const exN = (b.excerpts || []).length;
-  const tile = (icon, label, fn, { danger = false, badge = 0 } = {}) => el('button', { class: 'tile' + (danger ? ' danger' : ''), onclick: () => { closeSheet(true); fn(); } },
+  const tile = (icon, label, fn, { danger = false, badge = 0, wide = false } = {}) => el('button', { class: 'tile' + (danger ? ' danger' : ''), style: wide ? 'grid-column:1/-1' : null, onclick: () => { closeSheet(true); fn(); } },
     el('span', { class: 'ic', text: icon }), el('span', { class: 'lb', text: label }), badge ? el('em', { text: String(badge) }) : null);
+  const inBook = (fn) => async () => { if (lib) await openBookFromLibrary(b.id); fn(); }; // 책 화면에 결과가 보이는 일은 책을 연 뒤에
+  const then = (fn) => async () => { await fn(); if (lib) renderLibrary(); }; // 서재에서 고쳤으면 서재 목록도 다시 그린다
   const items = await DB.listItems(b.id).catch(() => []);
   const have = new Set(items.map((x) => x.id));
   const deckIds = ((b.deck && b.deck.cards) || []).map((c) => c.itemId).filter((id) => id && have.has(id));
-  // 쓰는 순서대로: 모으기(사진 → 문장) → 만들고 보내기(카드 → 인스타 · PDF) → 책 정보 → 정리
+  // 쓰는 순서대로: 모으기(사진 → 문장) → 만들고 보내기(카드 → 인스타 · PDF) → 책 정보
   openSheet([
-    el('h2', { text: '메뉴' }),
+    el('h2', { text: lib ? b.title : '메뉴' }),
     el('h3', { class: 'menu-h', text: '모으기' }),
     el('div', { class: 'tiles c2' },
-      tile('🖼️', '사진 여러 장 추가', () => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true)),
+      tile('🖼️', '사진 여러 장 추가', inBook(() => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true))),
       tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
-      tile('📝', ANALYSIS ? '분석 자료 입력' : '목차 · 메모', () => openMaterials()),
-      canExtract(currentItem()) ? tile('✂️', '이 사진에서 문장 뽑기', () => editPhoto()) : tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
+      tile('📝', ANALYSIS ? '분석 자료 입력' : '목차 · 메모', inBook(() => openMaterials())),
+      tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
     el('h3', { class: 'menu-h', text: '만들고 보내기' }),
     el('div', { class: 'tiles' },
       tile('🗂️', exN ? '카드뉴스 만들기' : '카드뉴스', () => (exN ? deckSheet(b.id) : excerptsSheet(b.id)), { badge: deckIds.length }),
@@ -819,14 +821,11 @@ async function openMenu() {
       tile('📄', 'PDF로 저장', () => exportSheet(b.id))),
     el('h3', { class: 'menu-h', text: '책 정보' }),
     el('div', { class: 'tiles c2' },
-      tile('✏️', '정보 수정', editBookInfo),
-      tile('📷', '표지 바꾸기', () => coverSheet()),
-      tile('📁', '폴더 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })),
-      tile('🔄', '공개 정보 다시 받기', () => refreshBookInfo())),
-    el('h3', { class: 'menu-h', text: '정리' }),
-    el('div', { class: 'tiles c2' },
-      canExtract(currentItem()) ? tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN }) : null,
-      tile('🗑️', '책 삭제', () => deleteBook(), { danger: true })),
+      tile('✏️', '정보 수정', then(editBookInfo)),
+      tile('📷', '표지 바꾸기', inBook(() => coverSheet())),
+      tile('📁', '폴더 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(b.id); toast('폴더를 옮겼어요'); })),
+      tile('🔄', '공개 정보 다시 받기', inBook(() => refreshBookInfo())),
+      tile('🗑️', '책 삭제', () => deleteBook(), { danger: true, wide: true })),
   ]);
 }
 
@@ -1382,7 +1381,7 @@ async function excerptsSheet(bookId) {
         if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
         excerptsSheet(bookId);
       } })))) : [el('p', { class: 'hint', text: '아직 없어요. 책장을 찍고 ‘편집 → 문장 추출’을 누르면 읽은 문장이 여기에 모여요.' }),
-    canExtract(currentItem()) ? el('button', { class: 'btn accent', style: 'width:100%', text: '✂︎ 지금 보는 사진에서 문장 뽑기', onclick: () => { closeSheet(true); editPhoto(); } }) : null];
+    !$('#bookView').hidden && canExtract(currentItem()) ? el('button', { class: 'btn accent', style: 'width:100%', text: '✂︎ 지금 보는 사진에서 문장 뽑기', onclick: () => { closeSheet(true); editPhoto(); } }) : null];
   openSheet([
     el('h2', { text: `발췌한 문장 (${list.length})` }),
     el('p', { class: 'hint', text: ANALYSIS ? '분석을 만들 때 내가 넣은 자료로 쓰이고, PDF에도 담겨요.' : '카드로 만들 수 있고, PDF에도 담겨요.' }),
@@ -1651,7 +1650,7 @@ async function editCard(it) {
 // ───────────────────────── 표지 바꾸기 · 편집 ─────────────────────────
 const coverItem = () => { const it = currentItem(); return it && it.kind === 'cover' ? it : S.items.find((x) => x.kind === 'cover') || null; };
 const okBlob = (it) => !!it && it.blob instanceof Blob && it.blob.size > 0;
-const isShot = (it) => okBlob(it) && !(it.meta && (it.meta.from === 'generated-card' || it.meta.style)); // 앱이 그린 표지가 아니라 사진인 표지
+const isShot = (it) => okBlob(it) && !(it.meta && (it.meta.from === 'generated-card' || it.meta.from === 'design' || it.meta.style)); // 앱이 그린 표지가 아니라 사진인 표지
 
 // 표지로 할 수 있는 일: 다시 찍기 · 앨범에서 고르기 · 글씨와 배경 편집 · (사진이면) 자르기
 function coverSheet() {
@@ -1663,7 +1662,7 @@ function coverSheet() {
     el('div', { class: 'menu-list' },
       item('shoot', '📷 다시 찍기', '새로 찍은 사진으로 표지를 바꿔요', () => $('#inReshoot').click()),
       item('album', '🖼️ 앨범에서 고르기', '갖고 있는 사진으로 표지를 바꿔요', () => $('#inCoverAlbum').click()),
-      item('design', '🎨 글씨 · 배경 편집', '제목과 저자를 고치고 글꼴 · 색 · 배경을 골라요', () => designCover()),
+      item('design', '🎨 표지 꾸미기', '카드 편집기에서 테마 · 색 · 사진을 골라요', () => designCover()),
       isShot(it) ? item('crop', '✂️ 자르기 · 형광펜', '사진에서 표지만 남기고 잘라요', () => { goTo(S.items.indexOf(it)); editPhoto(); }) : null),
   ]);
 }
@@ -1707,24 +1706,23 @@ async function reshootCover(file) {
   ]);
 }
 // 카드 편집기를 표지 모드로 연다. 꾸민 표지는 글 · 색 · 배경이 저장돼 있어 다시 고칠 수 있다
-async function designCover() {
+async function designCover() { // 표지 꾸미기도 카드 편집기와 같은 화면에서 한다
   if (!S.book || S.busy) return;
   const it = coverItem(), m = (it && it.meta) || {}, b = S.book;
-  let text = b.title || '', source = (b.authors || []).join(', '), style, bgBlob = null;
-  if (m.style) { ({ style } = m); text = m.text || ''; source = m.source || ''; bgBlob = it.bg || null; }
-  else if (isShot(it)) { // 사진 표지: 사진이 그대로 배경이 되고, 글은 비워 두었다가 원할 때 얹는다
-    text = ''; source = ''; bgBlob = it.blob;
-    style = { align: 'center', usePhoto: true, photo: { mode: 'orig', dark: 0 } };
-  } else { const c = coverCardColors(b); style = { align: 'center', theme: 'gradient', color: c.c1, color2: c.c2, accent: c.accent, tid: c.theme }; }
+  const photo = m.from === 'design' ? (it.bg instanceof Blob ? it.bg : null) : (isShot(it) ? it.blob : null); // 꾸민 표지 안에 놓일 진짜 표지 사진
   setBusy(true);
   let r;
-  try { r = await openCardEditor({ cover: true, editing: true, book: b, text, source, style, bgBlob, bookPhotos: await bookPhotoList(b.id), toast }); } finally { setBusy(false); }
-  if (!r) return;
   try {
-    await putCover(it, r.canvas, { from: 'design', text: r.text, source: r.source, style: r.style }, r.bgBlob || null);
-    if (bookColors(b) && !r.style.usePhoto) { await DB.patchBook(b.id, { theme: r.style.tid || '', color: r.style.color, color2: r.style.color2 || '' }); S.book = await DB.getBook(b.id); } // 전에 책 색을 골라 둔 책은 서재 카드 색도 새 표지를 따라간다
+    r = await openDeckEditor({ book: b, only: 'cover', saved: m.deck || null, coverBlob: photo, no: 1, toast, bookPhotos: await bookPhotoList(b.id),
+      photoOf: async () => (m.deck && it.bg instanceof Blob ? it.bg : null) });
+  } finally { setBusy(false); }
+  if (!r) return;
+  setBusy(true);
+  try {
+    const canvas = await r.render(0);
+    await putCover(it, canvas, { from: 'design', deck: r.deck }, photo || null);
     toast('표지를 저장했어요');
-  } catch (e) { toast('표지를 저장하지 못했어요: ' + (e.message || e)); }
+  } catch (e) { toast('표지를 저장하지 못했어요: ' + (e.message || e)); } finally { setBusy(false); }
 }
 
 // ───────────────────────── PDF로 내보내기 ─────────────────────────
@@ -1832,14 +1830,9 @@ async function moveSheet(book, done) {
       el('button', { class: 'menu-item', id: 'moveNew', onclick: async () => { closeSheet(true); const f = await newFolder(book.id); if (f && done) await done(); } }, el('span', {}, '＋ 새 폴더 만들어 옮기기'))),
   ]);
 }
-function bookCardMenu(b) {
-  openSheet([
-    el('h2', { text: b.title }),
-    menuItem('📁 폴더로 이동', () => moveSheet(b)),
-    menuItem('📷 표지 바꾸기 · 편집', async () => { await openBookFromLibrary(b.id); coverSheet(); }),
-    menuItem('📄 모은 자료 전체를 PDF로 저장', () => exportSheet(b.id)),
-    menuItem('🗑️ 서재에서 지우기', async () => { if (!confirm(`‘${b.title}’과(와) 저장한 이미지를 모두 삭제할까요?`)) return; await DB.deleteBook(b.id); renderLibrary(); }, { danger: true }),
-  ]);
+async function bookCardMenu(b) {
+  if (!(await loadBook(b.id, 0))) return; // 책 화면은 열지 않고 책만 불러 둔다
+  openMenu({ lib: true });
 }
 
 async function openBookFromLibrary(id) {

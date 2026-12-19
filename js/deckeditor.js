@@ -70,7 +70,7 @@ export function openDeckEditor(opts) {
   const { book, excerpts = [], saved = null, bookPhotos = [], toast = () => {} } = opts;
   return new Promise(async (resolve) => {
     await loadDeckFonts();
-    const CARDS = [{ key: 'cover', kind: 'cover' }, ...excerpts.map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' })), { key: 'end', kind: 'end' }];
+    const CARDS = opts.only === 'cover' ? [{ key: 'cover', kind: 'cover' }] : [{ key: 'cover', kind: 'cover' }, ...excerpts.map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' })), { key: 'end', kind: 'end' }];
     const N = CARDS.length;
     const sv = saved && saved.v === 1 ? saved : null;
     const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '4:5', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, itemIds: {},
@@ -97,9 +97,9 @@ export function openDeckEditor(opts) {
     const root = document.createElement('div'); root.id = 'deckEd'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', '카드 편집');
     root.innerHTML = `<div class="hdr" style="height:48px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px">
         <button class="icon" data-k="close" aria-label="뒤로"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg></button>
-        <div style="font-size:17px;font-weight:800">카드 편집</div>
+        <div style="font-size:17px;font-weight:800">${opts.only === 'cover' ? '표지 편집' : '카드 편집'}</div>
         <div style="display:flex;align-items:center">
-          <button class="icon" data-k="grid" aria-label="모아보기"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round"><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/></svg></button>
+          <button class="icon" data-k="grid" aria-label="모아보기"${opts.only ? ' hidden' : ''}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round"><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/></svg></button>
           <button class="icon" data-k="save" style="width:auto;padding:0 14px 0 6px;font-size:14px;font-weight:700;color:#D9533F">저장</button>
         </div></div>
       <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start">
