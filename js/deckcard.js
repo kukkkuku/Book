@@ -215,7 +215,7 @@ export function renderDeckCard(d, size) {
   const [sx, st, sb] = SAFE[ratio], ex = Math.max(0, sx + 6 - 30), gBand = !!(G && G.shape === 'band'), gx = gBand ? 0 : 34 + ex;
   const fs = d.fs || 1;
   // 글 카드 아래 책 정보 줄: 선 · 굵은 책 제목 · 저자 · 오른쪽 아래 독서 아틀라스
-  const foot = kind === 'quote' && d.series !== false && !!(d.title || d.author), fh = foot ? Math.max(0, 60 - sb * 0.5) : 0;
+  const foot = kind === 'quote' && d.series !== false && !!(d.title || d.author), fh = foot ? 56 : 0;
   let usedFs = fs; // 글이 길어 카드에 맞춰 줄인 실제 크기
   const hits = [];
 
@@ -266,19 +266,19 @@ export function renderDeckCard(d, size) {
   if (d.handle) { g.font = font(9 * k, 400, FONT_UI); if (foot) spaced(g, '@' + d.handle, W - Math.max(22, sx + 6) * k, (18 + st + 9) * k, 1 * k, 'right'); else spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
   }
   if (foot) {
-    const P = photo ? T : T0, mx = Math.max(22, sx + 6) * k, fw = W - 2 * mx, yb = H - (sb * 0.5 + 12) * k; // 아래 여백을 반쯤 써서 조금 내린다
+    const P = photo ? T : T0, mx = Math.max(22, sx + 6) * k, fw = W - 2 * mx, yb = H - (sb + 12) * k; // 안전 영역 안쪽 맨 아래
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.font = font(8.5 * k, 500, FONT_UI); g.fillStyle = P.sub; g.textAlign = 'right'; g.fillText('독서 아틀라스', W - mx, yb); const bw = g.measureText('독서 아틀라스').width + 12 * k; g.textAlign = 'left';
     const au = String(d.author || '');
     const ay = yb; // 저자와 독서 아틀라스를 같은 줄에
     if (au) { g.font = font(10.5 * k, 400, FONT_UI); g.fillStyle = P.sub; let a = au; while (a.length > 1 && g.measureText(a).width > fw - bw) a = a.slice(0, -2) + '…'; g.fillText(a, mx, ay); }
-    let tz = 15, tt = String(d.title || '');
+    let tz = 12.5, tt = String(d.title || '');
     g.font = font(tz * k, 800, FONT_UI);
-    while (tz > 10 && g.measureText(tt).width > fw) { tz -= 0.5; g.font = font(tz * k, 800, FONT_UI); }
+    while (tz > 9 && g.measureText(tt).width > fw) { tz -= 0.5; g.font = font(tz * k, 800, FONT_UI); }
     while (tt.length > 1 && g.measureText(tt).width > fw) tt = tt.slice(0, -2) + '…';
-    const ty = au ? ay - 17 * k : ay;
+    const ty = au ? ay - 15 * k : ay;
     g.fillStyle = P.ink; if (tt) g.fillText(tt, mx, ty);
-    g.save(); g.globalAlpha = 0.35; g.fillStyle = P.sub; g.fillRect(mx, ty - (tz + 11) * k, fw, Math.max(1, 0.6 * k)); g.restore();
+    g.save(); g.globalAlpha = 0.35; g.fillStyle = P.sub; g.fillRect(mx, ty - (tz + 10) * k, fw, Math.max(1, 0.6 * k)); g.restore();
   }
 
   // ── 강조 모양 ──
