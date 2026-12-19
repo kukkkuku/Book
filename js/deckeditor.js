@@ -353,19 +353,21 @@ export function openDeckEditor(opts) {
       const cur = colorAt(s.sel), hasP = cur.bgk === 'photo' && !!cur.img, ph = curPh(), curPal = palOf(cur.pal);
       const step = s.pstep || (hasP ? null : 'src');
       const NOFX = { dark: 0, blurAll: 0, fade: { ...ph.fade, kind: '' }, glass: { ...ph.glass, tone: '' } };
-      const TOOLS = [['src', '사진 바꾸기', null], ['filter', '필터', null], ['orig', '원본', { ...NOFX }], ['dark', '어둡게', { ...NOFX, dark: 0.4 }], ['blurall', '흐리게', { ...NOFX, blurAll: 8 }],
+      const TOOLS = [['src', '사진 바꾸기', null], ['filter', '필터', null], ['dark', '어둡게', { ...NOFX, dark: 0.4 }], ['blurall', '흐리게', { ...NOFX, blurAll: 8 }],
         ['fade', '번짐', { ...NOFX, fade: { ...ph.fade, kind: ph.fade.kind || 'blur', str: 0.85, range: 0.7 } }], ['box', '글 상자', { ...NOFX, glass: { ...ph.glass, tone: ph.glass.tone || 'light' } }]];
       const pLook = ph.glass.tone ? 'box' : ph.fade.kind ? 'fade' : ph.blurAll ? 'blurall' : (ph.dark || 0) > 0.02 ? 'dark' : 'orig';
       const LT = '#E8E1D7', DK = '#2A2723';
       const SEP = '<span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>';
       const icoL = (id) => toolSvg(id).replace(/#1E1C1A/g, 'currentColor').replace(/fill="rgba\(30,28,26,\.55\)"/g, 'fill="currentColor" fill-opacity=".45"').replace('width="24" height="24"', 'width="22" height="22"');
+      const tbI = (aria, fn, d) => `<button class="tb" ${A(fn)} aria-label="${aria}" style="width:38px;background:transparent;color:${LT}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>`;
       const pills = (list, curId, fn) => list.map(([id, name]) => { const on = id === curId; return `<button class="pop" ${A(() => fn(id))} aria-pressed="${on}" style="background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${name}</button>`; }).join('');
       const dsl = (name, min, max, st, val, fn) => `<div style="width:min(300px,calc(100vw - 48px));gap:10px;padding:0 16px"><span style="flex-shrink:0;font-size:12px;font-weight:700;color:${LT}">${name}</span><input class="rng" type="range" min="${min}" max="${max}" step="${st}" value="${val}" ${I((v) => fn(v))} aria-label="${name}" style="--p:${pct(val, min, max)}"></div>`;
       // 맨 아래 줄: 도구들
       const main = `<div>${TOOLS.map(([id, name, p], k) => {
-        const on = id === step || (!!p && id === pLook && step !== 'src' && step !== 'filter');
+        const on = id === step || (!!p && id === pLook);
         const off = !hasP && id !== 'src';
-        const fn = () => { if (off) return toast('먼저 사진을 넣어 주세요'); if (!p) return set({ pstep: step === id ? null : id, showBook: false }); if (id !== pLook) setPh(p); set({ pstep: id === 'orig' || step === id ? null : id, showBook: false }); };
+        // 효과는 한 번 누르면 켜고 조절 줄을 열고, 켜진 효과를 한 번 더 누르면 끈다(원본으로)
+        const fn = () => { if (off) return toast('먼저 사진을 넣어 주세요'); if (!p) return set({ pstep: step === id ? null : id, showBook: false }); if (id === pLook && step === id) { setPh({ ...NOFX }); return set({ pstep: null }); } if (id !== pLook) setPh(p); set({ pstep: id, showBook: false }); };
         return (k === 2 ? SEP : '') + `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`;
       }).join('')}</div>`;
       // 위로 펼쳐지는 줄
@@ -381,13 +383,14 @@ export function openDeckEditor(opts) {
       if (step === 'dark') up += dsl('세기', 0, 0.8, 0.02, ph.dark, (v) => setPh({ dark: v }));
       if (step === 'blurall') up += dsl('세기', 1, 24, 1, ph.blurAll || 8, (v) => setPh({ blurAll: v }));
       if (step === 'fade') {
-        up += `<div>${pills([['blur', '흐릿하게'], ['color', '색으로']], ph.fade.kind, (id) => setFade({ kind: id }))}${SEP}${pills([['bottom', '↓ 아래'], ['top', '↑ 위']], ph.fade.dir === 'top' ? 'top' : 'bottom', (id) => setFade({ dir: id }))}</div>`;
+        const up1 = ph.fade.dir === 'top';
+        up += `<div>${pills([['blur', '흐릿하게'], ['color', '색으로']], ph.fade.kind, (id) => setFade({ kind: id }))}${SEP}${tbI(`번지는 쪽 ${up1 ? '위' : '아래'}, 눌러서 바꾸기`, () => setFade({ dir: up1 ? 'bottom' : 'top' }), up1 ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6')}</div>`;
         if (ph.fade.kind === 'color') up += `<div style="gap:0;padding:2px 6px">${['#000000', '#FFFFFF', ...curPal.c].filter((c, k, a) => a.indexOf(c) === k).map((c) => { const on = c.toLowerCase() === (ph.fade.color || '').toLowerCase(); return `<button ${A(() => setFade({ color: c }))} aria-pressed="${on}" aria-label="번지는 색 ${c}" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:20px;height:20px;border-radius:10px;background:${c};box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'},inset 0 0 0 1px rgba(255,255,255,.15)"></span></button>`; }).join('')}</div>`;
         up += dsl('세기', 0.1, 1, 0.02, ph.fade.str, (v) => setFade({ str: v, range: Math.min(1, 0.35 + v * 0.6) }));
       }
       if (step === 'box') {
-        up += `<div>${pills([['box', '박스'], ['band', '가로 띠']], ph.glass.shape || 'box', (id) => setGlass({ shape: id }))}${SEP}${pills([['light', '밝게'], ['dark', '어둡게']], ph.glass.tone, (id) => setGlass({ tone: id }))}</div>`;
-        up += `<div>${pills([['top', '위'], ['center', '가운데'], ['bottom', '아래']], ph.glass.pos, (id) => setGlass({ pos: id }))}</div>`;
+        const lite = ph.glass.tone !== 'dark', pos = ph.glass.pos || 'center', PN = { top: '위', center: '가운데', bottom: '아래' };
+        up += `<div>${pills([['box', '박스'], ['band', '가로 띠']], ph.glass.shape || 'box', (id) => setGlass({ shape: id }))}${SEP}${tbI(lite ? '밝은 상자, 눌러서 어둡게' : '어두운 상자, 눌러서 밝게', () => setGlass({ tone: lite ? 'dark' : 'light' }), lite ? 'M12 8a4 4 0 1 0 0.01 0zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4' : 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z')}${tbI(`자리 ${PN[pos]}, 눌러서 바꾸기`, () => setGlass({ pos: pos === 'top' ? 'center' : pos === 'center' ? 'bottom' : 'top' }), LIC[pos])}</div>`;
         up += dsl('진하기', 0.05, 0.7, 0.02, ph.glass.op, (v) => setGlass({ op: v }));
       }
       return `<div class="floatbar" role="dialog" aria-label="사진">${up}${main}</div>`;
