@@ -1805,7 +1805,7 @@ function deckCardsOf(book, items) {
     const ex = exById.get(key), text = String((ex && ex.text) || m.text || '').trim();
     if (kind === 'quote' && !text) continue; // 글이 없는 카드는 이 편집기로 고칠 수 없다
     seen.add(key); if (text) texts.add(text);
-    out.push({ key, kind, text, source: (ex && ex.source) || m.source || '', itemId: it.id });
+    out.push({ key, kind, text, source: (ex && ex.source) || m.source || '', itemId: it.id, hasBg: it.bg instanceof Blob && it.bg.size > 0, ph: (m.deck && m.deck.ph) || null });
   }
   if (!out.length) return null; // 카드가 하나도 없으면 편집기가 표지 + 발췌 + 끝 카드로 새로 만든다
   const fresh = exs.filter((x) => !seen.has(x.id) && !texts.has(String(x.text || '').trim())).map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' }));

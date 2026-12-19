@@ -148,6 +148,13 @@ export function openDeckEditor(opts) {
     const vhAt = (i) => { const l = layoutAt(i); return LEGACY_L[l] || l; };
     const emOf = (i) => s.ems[i] || pickEm(CARDS[i].text);
     const phOf = (c) => ({ ...PH0, ...(c.ph || {}), fade: { ...PH0.fade, ...((c.ph && c.ph.fade) || {}) }, glass: { ...PH0.glass, ...((c.ph && c.ph.glass) || {}) } });
+    // 저장된 설정이 없어도 사진을 바탕으로 쓴 카드(예전 카드 포함)는 그 사진 바탕을 그대로 살린다
+    for (let i = 0; i < N; i++) {
+      const c = CARDS[i], cur = s.cc[i];
+      if (!c.hasBg || !c.itemId || !opts.photoOf || (cur && cur.bgk === 'photo' && cur.img)) continue;
+      if (cur && cur.bgk && cur.bgk !== 'photo') continue; // 저장할 때 일부러 사진을 뺀 카드
+      try { const b = await opts.photoOf(c.itemId); if (b) s.cc[i] = { ...colorAt(i), bgk: 'photo', img: b, ...(c.ph ? { ph: c.ph } : {}) }; } catch (e) { /* 그대로 */ }
+    }
     const all = () => s.scope === 'all';
     let hold = false; // 끌개를 끄는 동안에는 판을 다시 만들지 않는다 (카드만 다시 그린다)
     const set = (p) => { Object.assign(s, p); if (hold) { updateTrack(); pump(); } else refresh(); };
