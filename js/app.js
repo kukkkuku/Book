@@ -1693,6 +1693,29 @@ function instaReady(book, files, f, handle, back, cap) {
 
 // ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────
 // 카드뉴스 묶음: 표지 · 발췌 문장마다 한 장 · 마무리 카드를 한 화면에서 꾸미고, 저장하면 카드마다 페이지 한 장으로 담는다
+// 카드 페이지 하나의 묶음 속 이름: 묶음에서 만든 카드는 그 이름, 예전 한 장짜리 카드는 'item:페이지id'
+const cardKeyOf = (it) => { const m = it.meta || {}; return m.from === 'deck' && m.key ? m.key : 'item:' + it.id; };
+// 카드 편집기에 올릴 카드 목록: 책에 이미 있는 카드 페이지 전부(페이지 순서대로) + 아직 카드가 없는 발췌 문장
+function deckCardsOf(book, items) {
+  const exs = book.excerpts || [], exById = new Map(exs.map((x) => [x.id, x]));
+  const out = [], seen = new Set(), texts = new Set();
+  for (const it of items) {
+    if (it.kind !== 'card') continue;
+    const m = it.meta || {}; let key = cardKeyOf(it);
+    if (seen.has(key)) key = 'item:' + it.id;
+    if (seen.has(key)) continue;
+    const kind = key === 'cover' ? 'cover' : key === 'end' ? 'end' : 'quote';
+    const ex = exById.get(key), text = String((ex && ex.text) || m.text || '').trim();
+    if (kind === 'quote' && !text) continue; // 글이 없는 카드는 이 편집기로 고칠 수 없다
+    seen.add(key); if (text) texts.add(text);
+    out.push({ key, kind, text, source: (ex && ex.source) || m.source || '', itemId: it.id });
+  }
+  if (!out.length) return null; // 카드가 하나도 없으면 편집기가 표지 + 발췌 + 끝 카드로 새로 만든다
+  const fresh = exs.filter((x) => !seen.has(x.id) && !texts.has(String(x.text || '').trim())).map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' }));
+  const endAt = out.findIndex((c) => c.kind === 'end');
+  out.splice(endAt < 0 ? out.length : endAt, 0, ...fresh);
+  return out;
+}
 async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all') {
   const book = await DB.getBook(bookId);
   if (!book) return;
@@ -1703,9 +1726,14 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   try { handle = cleanHandle((await DB.getMeta('igHandle', '')) || ''); } catch (e) { /* 없음 */ }
   let no = 1;
   try { const all = (await DB.listBooks()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); no = Math.max(1, all.findIndex((b) => b.id === bookId) + 1); } catch (e) { /* 1 */ }
+  const cards = deckCardsOf(book, items);
+  if (cards && startKey && !cards.some((c) => c.key === startKey)) { // 발췌 문장으로 열었는데 그 문장 카드가 예전 카드로 있으면 그 카드로
+    const ex = (book.excerpts || []).find((x) => x.id === startKey), t = ex && String(ex.text || '').trim();
+    const hit = t && cards.find((c) => c.text === t); if (hit) startKey = hit.key;
+  }
   closeSheet(true);
   const r = await openDeckEditor({
-    book, excerpts: book.excerpts || [], saved: book.deck || null, startKey, mode, handle, no, toast,
+    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast,
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
     bookPhotos: await bookPhotoList(bookId), coverBlob: coverPhoto,
   });
@@ -1767,12 +1795,8 @@ async function saveCardItem(bookId, r) {
 async function editCard(it) {
   const bookId = S.book.id;
   const m = it.meta || {};
-  if (m.from === 'deck') return deckSheet(bookId, m.key || null);
-  // 예전 한 장짜리 카드도 묶음 편집기에서 연다: 같은 발췌 문장이 있으면 그 카드, 없으면 발췌로 담은 뒤 연다
-  if (String(m.text || '').trim()) {
-    const ex = (S.book.excerpts || []).find((x) => x.text.trim() === m.text.trim());
-    return deckSheet(bookId, ex ? ex.id : await addExcerpt(bookId, m.text.trim(), it.id, m.source || ''));
-  }
+  // 묶음에서 만든 카드도, 예전 한 장짜리 카드도 같은 카드 편집기에서 그 카드를 연다
+  if (m.from === 'deck' || String(m.text || '').trim()) return deckSheet(bookId, cardKeyOf(it), 'one');
   setBusy(true);
   let r;
   try {

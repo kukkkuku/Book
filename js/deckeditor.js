@@ -70,7 +70,7 @@ export function openDeckEditor(opts) {
   const { book, excerpts = [], saved = null, bookPhotos = [], toast = () => {} } = opts;
   return new Promise(async (resolve) => {
     await loadDeckFonts();
-    const CARDS = opts.only === 'cover' ? [{ key: 'cover', kind: 'cover' }] : [{ key: 'cover', kind: 'cover' }, ...excerpts.map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' })), { key: 'end', kind: 'end' }];
+    const CARDS = opts.only === 'cover' ? [{ key: 'cover', kind: 'cover' }] : opts.cards && opts.cards.length ? opts.cards.map((c) => ({ ...c })) : [{ key: 'cover', kind: 'cover' }, ...excerpts.map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' })), { key: 'end', kind: 'end' }];
     const N = CARDS.length;
     const WHOLE = opts.mode === 'all' && opts.only !== 'cover'; // 전체 편집: 비율·테마·색·사진·글을 모든 카드에 한꺼번에
     const SCOPE0 = WHOLE ? 'all' : 'one';
@@ -90,6 +90,7 @@ export function openDeckEditor(opts) {
       if (c.itemId) s.itemIds[i] = c.itemId;
       if (c.cc && c.cc.bgk === 'photo' && c.itemId && opts.photoOf) { try { const b = await opts.photoOf(c.itemId); if (b) s.cc[i].img = b; else s.cc[i].bgk = 'flat'; } catch (e) { s.cc[i].bgk = 'flat'; } }
     }
+    CARDS.forEach((c, i) => { if (c.itemId && !s.itemIds[i]) s.itemIds[i] = c.itemId; }); // 이미 있는 카드 페이지는 그 자리에 고쳐 저장
     if (opts.startKey) { const i = CARDS.findIndex((x) => x.key === opts.startKey); if (i >= 0) s.sel = i; }
     let coverBmp = null;
     try { if (opts.coverBlob) coverBmp = await createImageBitmap(opts.coverBlob); } catch (e) { coverBmp = null; }
