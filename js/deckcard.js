@@ -312,7 +312,7 @@ export function renderDeckCard(d, size) {
     y += tH;
     if (d.author) { g.font = af; g.fillStyle = T.sub; g.fillText(d.author, ax, y + (6 + 12 * fs * 1.1) * k); }
     g.shadowColor = 'transparent';
-  } else {
+  } else if (kind !== 'intro') { // 첫 화면 카드는 바탕만 두고 직접 만든 글 상자만 그린다
     // 글 상자 자리
     const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : L[2];
     const boxX = (glass ? gx : ex) * k, boxW = W - 2 * boxX, innerW = boxW - (pad[1] + pad[3]) * k;
@@ -409,6 +409,19 @@ export function renderDeckCard(d, size) {
     g.textAlign = 'left';
   }
 
+  // ── 직접 만든 글 상자: 카드 위 자리(0~1)에 적은 글을 상자 안에 꽉 차게 ──
+  (Array.isArray(d.boxes) ? d.boxes : []).forEach((b, bi) => {
+    if (!b || !String(b.t || '').trim() || bi === d.ghostBox) return;
+    const bx = b.x * W, by = b.y * H, bw = b.w * W, bh = b.h * H, pad = 3 * k, wt = b.wt || 700;
+    let sz = Math.min(44 * k, bh * 0.85), lines = [];
+    for (let n = 0; n < 40; n++) { g.font = font(sz, wt, fam); lines = wrapPlain(g, String(b.t), bw - 2 * pad); if (lines.length * sz * 1.32 <= bh - 2 * pad || sz < 8 * k) break; sz *= 0.93; }
+    const lh = sz * 1.32, al = b.al || 'center', ax = al === 'left' ? bx + pad : al === 'right' ? bx + bw - pad : bx + bw / 2;
+    const y0 = by + (bh - lines.length * lh) / 2;
+    g.textAlign = al; g.fillStyle = b.c || (photo ? T : T0).ink;
+    if (photo) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 10 * k; }
+    lines.forEach((t, j) => g.fillText(t, ax, y0 + j * lh + lh * 0.76));
+    g.shadowColor = 'transparent'; g.textAlign = 'left';
+  });
   c.__fs = usedFs;
   c.__hits = hits.map((h) => ({ i: h.i, x: h.x / W, y: h.y / H, w: h.w / W, h: h.h / H })); // 글자마다 자리(0~1): 편집 화면에서 끌어 고르기에 쓴다
   // ── 안전 영역 표시(편집 화면에서만) ──

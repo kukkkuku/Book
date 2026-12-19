@@ -1807,7 +1807,7 @@ function deckCardsOf(book, items) {
     const m = it.meta || {}; let key = cardKeyOf(it);
     if (seen.has(key)) key = 'item:' + it.id;
     if (seen.has(key)) continue;
-    const kind = key === 'cover' ? 'cover' : key === 'end' ? 'end' : 'quote';
+    const kind = key === 'intro' ? 'intro' : key === 'cover' ? 'cover' : key === 'end' ? 'end' : 'quote';
     const ex = exById.get(key), text = String((ex && ex.text) || m.text || '').trim();
     if (kind === 'quote' && !text) continue; // 글이 없는 카드는 이 편집기로 고칠 수 없다
     seen.add(key); if (text) texts.add(text);
@@ -1817,6 +1817,7 @@ function deckCardsOf(book, items) {
   const fresh = exs.filter((x) => !seen.has(x.id) && !texts.has(String(x.text || '').trim())).map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' }));
   const endAt = out.findIndex((c) => c.kind === 'end');
   out.splice(endAt < 0 ? out.length : endAt, 0, ...fresh);
+  const ia = out.findIndex((c) => c.kind === 'intro'); if (ia > 0) out.unshift(...out.splice(ia, 1)); // 첫 화면 카드는 늘 맨 앞
   return out;
 }
 async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all') {
@@ -1858,6 +1859,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
       r.deck.cards[i].itemId = it.id; savedIds.push(it.id);
       if (!firstId) firstId = it.id;
     }
+    for (const id of r.removed || []) { if (savedIds.includes(id)) continue; try { await DB.trashItem(id); dropUrls(id); } catch (e) { /* 이미 없음 */ } } // 편집기에서 뺀 카드(첫 화면)는 휴지통으로
     const b = await DB.getBook(bookId); b.deck = r.deck;
     // 카드에서 고친 글은 발췌한 문장에도 반영
     const byKey = new Map(r.cards.map((c) => [c.key, c]));
