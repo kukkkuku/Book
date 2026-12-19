@@ -883,26 +883,22 @@ async function openMenu({ lib = false } = {}) {
   const items = await DB.listItems(b.id).catch(() => []);
   const have = new Set(items.map((x) => x.id));
   const deckIds = ((b.deck && b.deck.cards) || []).map((c) => c.itemId).filter((id) => id && have.has(id));
-  // 쓰는 순서대로: 모으기(사진 → 문장) → 만들고 보내기(카드 → 인스타 · PDF) → 책 정보
+  // 쓰는 순서대로: 모으기 → 만들기 → 책 정보. 책 화면이나 카드 편집기에 이미 있는 일은 여기 두지 않는다
   openSheet([
     el('h2', { text: lib ? b.title : '메뉴' }),
     el('h3', { class: 'menu-h', text: '모으기' }),
-    el('div', { class: 'tiles c2' },
-      tile('🖼️', '사진 여러 장 추가', inBook(() => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true))),
+    el('div', { class: 'tiles' },
       tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
       tile('📝', ANALYSIS ? '분석 자료 입력' : '목차 · 메모', inBook(() => openMaterials())),
       tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
-    el('h3', { class: 'menu-h', text: '만들고 보내기' }),
-    el('div', { class: 'tiles' },
+    el('h3', { class: 'menu-h', text: '만들기' }),
+    el('div', { class: 'tiles c2' },
       tile('🗂️', exN ? '카드뉴스 만들기' : '카드뉴스', () => (exN ? deckSheet(b.id) : excerptsSheet(b.id)), { badge: deckIds.length }),
-      tile('📸', '인스타 보내기', () => instaSheet(b.id, deckIds.length ? { only: deckIds } : {})),
       tile('📄', 'PDF로 저장', () => exportSheet(b.id))),
     el('h3', { class: 'menu-h', text: '책 정보' }),
     el('div', { class: 'tiles c2' },
       tile('✏️', '정보 수정', then(editBookInfo)),
-      tile('📷', '표지 바꾸기', inBook(() => coverSheet())),
       tile('📁', '폴더 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(b.id); toast('폴더를 옮겼어요'); })),
-      tile('🔄', '공개 정보 다시 받기', inBook(() => refreshBookInfo())),
       tile('🗑️', '책 삭제', () => deleteBook(), { danger: true, wide: true })),
   ]);
 }
@@ -2047,7 +2043,7 @@ function bindInputs() {
   $('#actPick').onclick = () => { setMode('pick'); openAlbum($('#inPick1'), (f) => runRecognition(f, 'pick')); };
   $('#manualBtn').onclick = () => openManual({});
   $('#actShoot').onclick = () => $('#inShoot').click();
-  $('#actAdd').onclick = () => openAlbum($('#inAdd1'), (f) => addPhotos(f, 'photo'));
+  $('#actAdd').onclick = () => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true); // 앨범에서 여러 장을 한꺼번에
   $('#actAnalyze').onclick = () => toggleAnalyzeMenu();
   $('#actAnalyze').hidden = !ANALYSIS; $('#bookView').classList.toggle('no-analysis', !ANALYSIS);
   $('#menuBack').onclick = () => closeAnalyzeMenu();
