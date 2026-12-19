@@ -1814,7 +1814,8 @@ function deckCardsOf(book, items) {
     out.push({ key, kind, text, source: (ex && ex.source) || m.source || '', itemId: it.id, hasBg: it.bg instanceof Blob && it.bg.size > 0, ph: (m.deck && m.deck.ph) || null });
   }
   if (!out.length) return null; // 카드가 하나도 없으면 편집기가 표지 + 발췌 + 끝 카드로 새로 만든다
-  const fresh = exs.filter((x) => !seen.has(x.id) && !texts.has(String(x.text || '').trim())).map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' }));
+  const hid = new Set((book.deck && book.deck.hidden) || []); // 편집기에서 뺀 문장 카드는 다시 넣지 않는다
+  const fresh = exs.filter((x) => !seen.has(x.id) && !hid.has(x.id) && !texts.has(String(x.text || '').trim())).map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' }));
   const endAt = out.findIndex((c) => c.kind === 'end');
   out.splice(endAt < 0 ? out.length : endAt, 0, ...fresh);
   const ia = out.findIndex((c) => c.kind === 'intro'); if (ia > 0) out.unshift(...out.splice(ia, 1)); // 첫 화면 카드는 늘 맨 앞
@@ -1867,6 +1868,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
     await DB.putBook(b);
   } catch (e) { toast('카드를 저장하지 못했어요: ' + (e.message || e)); return false; } finally { setBusy(false); }
   if (S.book && S.book.id === bookId) { S.book = await DB.getBook(bookId); await reloadItems(firstId); renderStage(); }
+  if (r.after && r.after.insta) { const want = new Set(r.after.insta), ids = r.cards.map((c, i) => (want.has(c.key) ? savedIds[i] : null)).filter(Boolean); if (ids.length) { instaSheet(bookId, { only: ids }); return true; } }
   toast(`카드 ${r.cards.length}장을 저장했어요`, 5200, { label: '인스타로 보내기', run: () => instaSheet(bookId, { only: savedIds }) });
   return true;
 }
