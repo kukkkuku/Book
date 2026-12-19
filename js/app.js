@@ -1,5 +1,6 @@
 // 독서 아틀라스 — 화면 흐름: 촬영 → 제목 인식 → 도서 확인 → 분석 이미지 → 책별 보관
 import { $, $$, el, uid, sleep, fileToCanvas, canvasToBlob, makeThumb, fmtDate, safeFileName, scaleCanvas, rotateCanvas } from './util.js';
+import { ico } from './icons.js';
 import * as DB from './db.js';
 import { readCover, readTextBlock, warmUpOcr, setOcrProgress } from './ocr.js';
 import { scanIsbn, scanBars, hasBarPattern, estimateTextLines } from './barcode.js';
@@ -88,6 +89,7 @@ function headerForBook() {
   const b = S.book;
   $('#btnGrid').hidden = !b; // 책 메뉴는 서재의 책 카드 ⋯ 에서 연다. 책 화면 오른쪽 위는 모아보기
   if (!b) return setHeader({ title: MODES[S.mode].top, hint: true });
+  queueMicrotask(() => { const t = $('#bookTitle'); if (S.book === b && t) t.append(el('button', { class: 'title-ed', 'aria-label': '책 정보 수정', icon: 'write', onclick: (e) => { e.stopPropagation(); editBookInfo(); } })); });
   setHeader({ title: b.title, sub: [(b.authors || []).slice(0, 2).join(', '), b.publisher, b.isbn ? 'ISBN ' + b.isbn : ''].filter(Boolean).join(' · ') });
 }
 
@@ -142,8 +144,8 @@ function askExcerpt(text, source = '') {
       el('h2', { text: '읽은 문장' }), el('p', { class: 'hint', style: 'padding-right:40px', text: '틀린 글자를 고쳐 주세요. 발췌에 모아 두었다가 한꺼번에 카드로 만들 수 있어요.' }),
       ta, el('label', { text: '출처' }), src,
       el('div', { class: 'row', style: 'margin-top:14px' },
-        el('button', { class: 'btn sub', style: 'flex:1', onclick: () => finish(false), text: '📌 발췌에 담기' }),
-        el('button', { class: 'btn accent', style: 'flex:1', onclick: () => finish(true), text: '🖼 카드 만들기' })),
+        el('button', { class: 'btn sub', style: 'flex:1', onclick: () => finish(false), icon: 'pin', text: '발췌에 담기' }),
+        el('button', { class: 'btn accent', style: 'flex:1', onclick: () => finish(true), icon: 'cards', text: '카드 만들기' })),
     ], { onClose: () => finish(null) });
   });
 }
@@ -171,7 +173,7 @@ function itemLabel(it) {
 function currentItem() { return S.items[S.idx] || null; }
 
 // 책 화면 아래 ‘이 페이지’ 묶음(편집·저장·공유·삭제)은 보고 있는 페이지가 있을 때만 보인다
-const pgTools = (on) => { $('#pgGroup').hidden = !on; };
+const pgTools = (on) => { S.pgOn = !!on; }; // 이 페이지 메뉴(⋯)를 쓸 수 있는지
 function renderStage() { renderStage0(); renderTrack(); }
 function renderStage0() {
   const img = $('#stageImg'), empty = $('#empty'), broken = $('#broken');
@@ -236,6 +238,8 @@ function renderTrack() {
   $('#bookView').classList.toggle('bigmode', !!S.big && !!S.book && !S.preview);
   $('#track').hidden = !on;
   $('#bigClose').hidden = !(S.big && S.book && !S.preview);
+  $('#bigMore').hidden = $('#bigClose').hidden || !S.pgOn;
+  $('#pageMore').hidden = !S.pgOn;
   if (!on) return;
   const row = $('#trackRow');
   const sig = S.items.map((x) => x.id + ':' + (x.rev || 0)).join(',');
@@ -300,6 +304,22 @@ function toggleGrid(force) {
     }),
     el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))));
   g.hidden = false; g.scrollTop = 0; $('#btnGrid').classList.add('on');
+}
+
+// 이 페이지 메뉴: 페이지 번호 옆(크게 보기에서는 오른쪽 위) ⋯ 를 누르면 펼쳐지는 목록
+function pageMenu(anchor) {
+  const it = currentItem();
+  if (!it || S.preview || S.busy) return;
+  dropMenu(anchor, [
+    { label: '이 페이지 편집', run: () => editCurrent() },
+    ...(canTurn(it) && urlFor(it) ? [{ label: '오른쪽으로 돌리기', run: () => turnCurrent() }] : []),
+    null,
+    { label: '사진 앱에 저장 · 공유', run: () => shareItem(it) },
+    { label: '인스타로 보내기', run: () => instaSheet(S.book.id, { only: [it.id] }) },
+    { label: 'PNG로 저장', run: () => downloadItem(it) },
+    null,
+    { label: '이 페이지 삭제', danger: true, run: () => deleteCurrent() },
+  ]);
 }
 
 // 오른쪽 아래 플로팅 버튼: 누르면 기능이 위로 펼쳐진다
@@ -409,7 +429,7 @@ async function createBookFrom(cand, ctx = {}) {
   await loadBook(book.id, isNew ? 0 : Math.max(0, (await DB.countItems(book.id)) - 1));
   S.lastSaved = { id: book.id, isNew };
   const hint = /^[\x00-\x7FÀ-ɏʼʹā-ſ'’ʼ\-,.:; ]+$/.test(book.title) && /^97(889|811)/.test(book.isbn)
-    ? ' · 한글 제목은 ⋯ 메뉴의 ‘책 정보 수정’에서 바꿀 수 있어요' : '';
+    ? ' · 한글 제목은 책 제목 옆 ✎ 를 눌러 바꿀 수 있어요' : '';
   showStatus({
     kind: 'ok', title: isNew ? '보관 완료' : '이미 보관한 책이에요', hideAfter: hint ? 0 : 6000,
     sub: isNew ? `‘${book.title}’ 표지를 보관함에 저장했어요${hint ? ' · 조회된 제목이 로마자 표기예요' : ''}` : `‘${book.title}’을 열었어요. 새 사진은 이 책에 추가했어요`,
@@ -579,7 +599,7 @@ function errSummary(errors) {
 
 function candRow(c, { onPick, ev, pick = '선택' }) {
   const th = el('div', { class: 'th' });
-  if (c.cover) { const i = el('img', { src: c.cover, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); i.onerror = () => i.remove(); th.append(i); } else th.textContent = '📕';
+  if (c.cover) { const i = el('img', { src: c.cover, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); i.onerror = () => i.remove(); th.append(i); } else th.append(ico('bookshut'));
   return el('button', { class: 'cand', onclick: () => onPick(c), 'aria-label': `${c.title} ${pick}` },
     th,
     el('div', {},
@@ -600,7 +620,7 @@ function retake() {
   if (S.mode === 'pick') return openAlbum($('#inPick1'), (f) => runRecognition(f, 'pick'));
   $(S.mode === 'barcode' ? '#inBarcode' : '#inCover').click();
 }
-const retakeBtn = () => el('button', { class: 'btn accent block', id: 'retakeBtn', style: 'margin-top:12px', onclick: () => retake(), text: '📷 다시 찍기' });
+const retakeBtn = () => el('button', { class: 'btn accent block', id: 'retakeBtn', style: 'margin-top:12px', onclick: () => retake(), icon: 'camera', text: '다시 찍기' });
 
 function openCandidates(dec, sCtx, errors) {
   return new Promise((resolve) => {
@@ -827,13 +847,13 @@ function openMaterials(forType) {
   openSheet([
     el('h2', { text: ANALYSIS ? '분석 자료 입력' : '목차 · 메모' }),
     el('p', { class: 'hint', text: need }),
-    ANALYSIS && pageItems().length ? el('p', { class: 'hint', style: 'margin-top:-4px', text: `📷 찍어 둔 페이지 ${pageItems().length}장의 글자도 분석에 자동으로 써요. (분석하기를 누를 때 글자를 읽어요)` }) : null,
-    el('button', { class: 'btn sub block', id: 'refreshInfo', style: 'margin-bottom:4px', onclick: () => { closeSheet(true); refreshBookInfo({ reopenMaterials: forType || true }); }, text: '🔄 공개 책 정보 다시 받아오기 (소개글·목차)' }),
+    ANALYSIS && pageItems().length ? el('p', { class: 'hint', style: 'margin-top:-4px', text: `찍어 둔 페이지 ${pageItems().length}장의 글자도 분석에 자동으로 써요. (분석하기를 누를 때 글자를 읽어요)` }) : null,
+    el('button', { class: 'btn sub block', id: 'refreshInfo', style: 'margin-bottom:4px', onclick: () => { closeSheet(true); refreshBookInfo({ reopenMaterials: forType || true }); }, icon: 'refresh', text: '공개 책 정보 다시 받아오기 (소개글·목차)' }),
     el('label', {}, '책 소개 · 줄거리'), desc,
     el('label', {}, '목차 ', tocCount), toc,
-    el('button', { class: 'btn sub', style: 'margin-top:8px', onclick: ocrInto(toc), text: '📷 목차 사진에서 글자 읽기' }),
+    el('button', { class: 'btn sub', style: 'margin-top:8px', onclick: ocrInto(toc), icon: 'camera', text: '목차 사진에서 글자 읽기' }),
     el('label', {}, '내 메모 · 본문 일부'), notes,
-    el('button', { class: 'btn sub', style: 'margin-top:8px', onclick: ocrInto(notes), text: '📷 본문 사진에서 글자 읽기' }),
+    el('button', { class: 'btn sub', style: 'margin-top:8px', onclick: ocrInto(notes), icon: 'camera', text: '본문 사진에서 글자 읽기' }),
     el('label', {}, '공개 자료 더 찾기 (선택)'),
     el('div', { class: 'row' }, wq, el('button', { class: 'btn sub', style: 'flex:none', onclick: doWiki, text: '위키백과' })), wikiBox,
     (b.wiki || []).length ? el('p', { class: 'hint', text: `추가한 위키백과 자료: ${(b.wiki || []).map((w) => w.title).join(', ')}` }) : null,
@@ -893,21 +913,13 @@ async function openMenu({ lib = false, anchor = null } = {}) {
   const trashN = await DB.countTrash(b.id).catch(() => 0);
   const exN = (b.excerpts || []).length;
   const inBook = (fn) => async () => { if (lib) await openBookFromLibrary(b.id); fn(); }; // 책 화면에 결과가 보이는 일은 책을 연 뒤에
-  const then = (fn) => async () => { await fn(); if (lib) renderLibrary(); }; // 서재에서 고쳤으면 서재 목록도 다시 그린다
-  const items = await DB.listItems(b.id).catch(() => []);
-  const have = new Set(items.map((x) => x.id));
-  const deckIds = ((b.deck && b.deck.cards) || []).map((c) => c.itemId).filter((id) => id && have.has(id));
-  // 쓰는 순서대로: 모으기 → 만들기 → 책 정보. 책 화면이나 카드 편집기에 이미 있는 일은 여기 두지 않는다
+  // 다른 곳에 있는 일은 두지 않는다: 정보 수정은 책 화면 제목 옆 ✎, 폴더 이동은 책 카드를 꾹 눌러 끌기, 카드뉴스는 발췌한 문장에서
   dropMenu(anchor, [
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(b.id) },
     { label: ANALYSIS ? '분석 자료 입력' : '목차 · 메모', run: inBook(() => openMaterials()) },
     { label: '삭제한 사진', n: trashN, run: () => trashSheet(b.id) },
     null,
-    { label: '카드뉴스 만들기', n: deckIds.length, run: () => (exN ? deckSheet(b.id) : excerptsSheet(b.id)) },
     { label: 'PDF로 저장', run: () => exportSheet(b.id) },
-    null,
-    { label: '정보 수정', run: then(editBookInfo) },
-    { label: '폴더 이동', run: () => moveSheet(S.book, async () => { S.book = await DB.getBook(b.id); toast('폴더를 옮겼어요'); }) },
     null,
     { label: '책 삭제', danger: true, run: () => deleteBook() },
   ]);
@@ -937,11 +949,11 @@ async function toggleImageMenu() {
   if (!it || S.preview) return;
   const trashN = await DB.countTrash(S.book.id).catch(() => 0);
   const item = (icon, label, sub, fn, danger = false) => el('button', { role: 'menuitem', class: danger ? 'danger' : '', onclick: () => { closeAnalyzeMenu(); fn(); } },
-    el('span', {}, el('b', { text: `${icon} ${label}` }), sub ? el('small', { text: sub }) : null));
+    el('span', {}, el('b', { icon, text: label }), sub ? el('small', { text: sub }) : null));
   menu.replaceChildren(
-    item('⬇️', 'PNG로 저장', '파일로 내려받아요', () => downloadItem(it)),
-    item('📤', '사진 앱에 저장 · 공유', 'iPhone에서는 ‘이미지 저장’을 고르세요', () => shareItem(it)),
-    item('📸', '인스타로 보내기', '이 이미지를 스토리·피드로', () => instaSheet(S.book.id, { only: [it.id] })),
+    item('download', 'PNG로 저장', '파일로 내려받아요', () => downloadItem(it)),
+    item('share', '사진 앱에 저장 · 공유', 'iPhone에서는 ‘이미지 저장’을 고르세요', () => shareItem(it)),
+    item('insta', '인스타로 보내기', '이 이미지를 스토리·피드로', () => instaSheet(S.book.id, { only: [it.id] })),
     );
   const r = $('#fabBtn').getBoundingClientRect();
   menu.style.top = 'auto';
@@ -1040,7 +1052,7 @@ async function trashSheet(bookId) {
   trashUrls.splice(0).forEach((u) => URL.revokeObjectURL(u));
   const list = await DB.listTrash(bookId);
   const row = (x) => {
-    const th = el('div', { class: 'th' }, '🖼');
+    const th = el('div', { class: 'th' }, ico('photo'));
     const src = x.thumb || x.blob;
     if (src instanceof Blob && src.size) { const u = URL.createObjectURL(src); trashUrls.push(u); const img = el('img', { src: u, alt: '' }); img.onerror = () => img.remove(); th.replaceChildren(img); }
     return el('div', { class: 'trash-row', 'data-id': x.id },
@@ -1272,7 +1284,7 @@ async function addPhotos(files, kind) {
       lastId = rec.id;
     }
     await reloadItems(lastId); renderStage();
-    showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 4500, actions: [{ label: '✂︎ 문장 뽑기', main: true, fn: () => { hideStatus(); editPhoto(); } }] }); // 더 묻지 않는다: 방금 넣은 사진이 보이고, 이어서 찍거나 편집할 수 있다
+    showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 4500, actions: [{ label: '문장 뽑기', main: true, fn: () => { hideStatus(); editPhoto(); } }] }); // 더 묻지 않는다: 방금 넣은 사진이 보이고, 이어서 찍거나 편집할 수 있다
     // 확대 보기에서 추가했다면 방금 추가한 사진을 그 자리에서 바로 보여 준다
   } catch (e) { showStatus({ kind: 'err', title: '사진을 저장하지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
 }
@@ -1374,10 +1386,10 @@ async function renderLibrary() {
 
   if (active) {
     parts.push(el('div', { class: 'folder-nav' },
-      el('button', { id: 'folderBack', onclick: () => enterFolder(''), 'aria-label': '서재로' }, svgEl('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>'), '서재'),
+      el('button', { id: 'folderBack', 'data-drop': '__root', onclick: () => enterFolder(''), 'aria-label': '서재로' }, svgEl('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>'), '서재'),
       el('div', { class: 'icons' },
-        el('button', { id: 'folderRename', 'aria-label': '폴더 이름 바꾸기', onclick: () => renameFolder(active), text: '✎' }),
-        el('button', { id: 'folderDelete', class: 'del', 'aria-label': '폴더 지우기', onclick: () => removeFolder(active, inFolder(active.id).length), text: '🗑' }))));
+        el('button', { id: 'folderRename', 'aria-label': '폴더 이름 바꾸기', onclick: () => renameFolder(active), icon: 'write' }),
+        el('button', { id: 'folderDelete', class: 'del', 'aria-label': '폴더 지우기', onclick: () => removeFolder(active, inFolder(active.id).length), icon: 'trash' }))));
     const ttl = el('div', { class: 'ttl' }, svgEl(folderSvg(active.id, inFolder(active.id).length)), el('h1', { class: 'page-title', text: active.name }));
     parts.push(el('div', { class: 'lib-head' }, ttl, add));
   } else {
@@ -1394,8 +1406,8 @@ async function renderLibrary() {
 
   if (!shown.length) {
     parts.push(active
-      ? el('button', { class: 'empty-card', id: 'folderEmpty', onclick: () => startCapture() }, svgEl(folderSvg(active.id, 0).replace('<svg ', '<svg style="width:96px;height:96px;display:block;margin:0 auto 4px" ')), el('b', { text: '이 폴더는 비어 있어요' }), '여기를 눌러 책을 바로 추가하거나, 서재 첫 화면에서 책 카드의 ⋯ 메뉴로 옮겨 담아요.', el('span', { class: 'pill-add', text: '＋ 책 추가' }))
-      : (!books.length ? el('button', { class: 'empty-card', id: 'emptyAdd', onclick: () => startCapture() }, el('div', { class: 'big', text: '📚' }), el('b', { text: '아직 책이 없어요' }), '여기를 눌러 표지나 뒷면 바코드를 찍어 보세요.', el('span', { class: 'pill-add', text: '＋ 책 추가' })) : ''));
+      ? el('button', { class: 'empty-card', id: 'folderEmpty', onclick: () => startCapture() }, svgEl(folderSvg(active.id, 0).replace('<svg ', '<svg style="width:96px;height:96px;display:block;margin:0 auto 4px" ')), el('b', { text: '이 폴더는 비어 있어요' }), '여기를 눌러 책을 바로 추가하거나, 서재 첫 화면에서 책 카드를 꾹 눌러 이 폴더로 끌어다 놓아요.', el('span', { class: 'pill-add', text: '＋ 책 추가' }))
+      : (!books.length ? el('button', { class: 'empty-card', id: 'emptyAdd', onclick: () => startCapture() }, el('div', { class: 'big', icon: 'books' }), el('b', { text: '아직 책이 없어요' }), '여기를 눌러 표지나 뒷면 바코드를 찍어 보세요.', el('span', { class: 'pill-add', text: '＋ 책 추가' })) : ''));
   } else {
     const ul = el('ul', { class: 'book-list', id: 'bookList' });
     for (const b of shown) ul.append(await bookCard(b));
@@ -1474,20 +1486,20 @@ async function excerptsSheet(bookId) {
       excerptsSheet(bookId);
     } })) : null,
     el('div', { class: 'row' },
-      el('button', { class: 'btn accent', text: '🖼 카드뉴스', onclick: () => deckSheet(bookId, x.id) }),
+      el('button', { class: 'btn accent', icon: 'cards', text: '카드뉴스', onclick: () => deckSheet(bookId, x.id) }),
       el('button', { class: 'btn sub', text: '복사', onclick: async () => { try { await navigator.clipboard.writeText(x.source ? `${x.text}\n— ${x.source}` : x.text); toast('복사했어요'); } catch (e) { toast('복사하지 못했어요'); } } }),
       el('button', { class: 'btn sub', text: '삭제', onclick: async () => {
         const b = await DB.getBook(bookId); b.excerpts = (b.excerpts || []).filter((e) => e.id !== x.id); await DB.putBook(b);
         if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
         excerptsSheet(bookId);
       } })))) : [el('p', { class: 'hint', text: '아직 없어요. 책장을 찍고 ‘편집 → 문장 추출’을 누르면 읽은 문장이 여기에 모여요.' }),
-    !$('#bookView').hidden && canExtract(currentItem()) ? el('button', { class: 'btn accent', style: 'width:100%', text: '✂︎ 지금 보는 사진에서 문장 뽑기', onclick: () => { closeSheet(true); editPhoto(); } }) : null];
+    !$('#bookView').hidden && canExtract(currentItem()) ? el('button', { class: 'btn accent', style: 'width:100%', icon: 'scissors', text: '지금 보는 사진에서 문장 뽑기', onclick: () => { closeSheet(true); editPhoto(); } }) : null];
   openSheet([
     el('h2', { text: `발췌한 문장 (${list.length})` }),
     el('p', { class: 'hint', text: ANALYSIS ? '분석을 만들 때 내가 넣은 자료로 쓰이고, PDF에도 담겨요.' : '카드로 만들 수 있고, PDF에도 담겨요.' }),
     list.length ? el('div', { class: 'row', style: 'margin:4px 0 10px' },
-      el('button', { class: 'btn accent', style: 'flex:1.4', text: `🗂 카드뉴스 만들기 (${list.length + 2}장)`, onclick: () => deckSheet(bookId) }),
-      deckIds.length ? el('button', { class: 'btn sub', style: 'flex:1', text: '📸 인스타로', onclick: () => { closeSheet(true); instaSheet(bookId, { only: deckIds }); } }) : null) : null,
+      el('button', { class: 'btn accent', style: 'flex:1.4', icon: 'cards', text: `카드뉴스 만들기 (${list.length + 2}장)`, onclick: () => deckSheet(bookId) }),
+      deckIds.length ? el('button', { class: 'btn sub', style: 'flex:1', icon: 'insta', text: '인스타로', onclick: () => { closeSheet(true); instaSheet(bookId, { only: deckIds }); } }) : null) : null,
     ...rows,
     el('div', { class: 'row', style: 'margin-top:12px' },
       el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } })),
@@ -1616,7 +1628,7 @@ function instaReady(book, files, f, handle, back, cap) {
     try { await navigator.clipboard.writeText(capTa.value); await DB.setMeta('igPostNo', +noIn.value || cap.no); if (!quiet) toast('게시글 내용을 복사했어요'); return true; }
     catch (e) { if (!quiet) toast('복사하지 못했어요'); return false; }
   };
-  const again = aiReady(S.keys.ai) ? el('button', { class: 'btn sub', text: '✨ AI로 다시 쓰기', onclick: async (e) => {
+  const again = aiReady(S.keys.ai) ? el('button', { class: 'btn sub', icon: 'sparkle', text: 'AI로 다시 쓰기', onclick: async (e) => {
     const b = e.currentTarget; b.disabled = true; capNote.textContent = 'AI가 쓰는 중…';
     try { Object.assign(cap, await aiCaption(S.keys.ai, book, cap.src), { err: '' }); fill(); capNote.textContent = 'AI가 새로 썼어요. 고쳐서 써도 돼요.'; }
     catch (err) { capNote.textContent = '쓰지 못했어요: ' + (err.message || err); }
@@ -1627,20 +1639,20 @@ function instaReady(book, files, f, handle, back, cap) {
     el('p', { class: 'hint', text: isVideo ? `릴스 영상 1개 (${(files[0].size / 1048576).toFixed(1)}MB)` : `${f.name} 이미지 ${files.length}장 (${f.w}×${f.h})` }),
     el('div', { class: 'ig-prev-wrap' }, media),
     el('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' },
-      el('button', { class: 'btn accent', id: 'igShare', text: isNative ? '📤 공유하기' : '📤 공유 창 열기 (Instagram 선택)', onclick: async () => {
+      el('button', { class: 'btn accent', id: 'igShare', icon: 'share', text: isNative ? '공유하기' : '공유 창 열기 (Instagram 선택)', onclick: async () => {
         try {
           const copied = await copyCap(true);
           const r = await shareFiles(files, { title: book.title || '' });
           toast(r === 'shared' ? (copied ? '게시글 내용은 복사해 뒀어요. 인스타 문구 칸에 붙여넣기 하세요' : '공유 창을 닫았어요') : '파일로 내려받았어요. 인스타그램에서 사진·영상을 골라 올려 주세요');
         } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
       } }),
-      isNative ? null : el('a', { class: 'btn', id: 'igOpen', href: handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/', target: '_blank', rel: 'noopener', text: '📸 인스타그램 열기' }),
+      isNative ? null : el('a', { class: 'btn', id: 'igOpen', href: handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/', target: '_blank', rel: 'noopener', icon: 'insta', text: '인스타그램 열기' }),
       el('button', { class: 'btn sub', text: '다시 고르기', onclick: back })),
     el('p', { class: 'hint', style: 'margin-top:10px', text: '공유 창에서 Instagram → 스토리 / 릴스 / 피드를 고르면 돼요. 인스타그램 앱이 공유 창에 안 보이면 ‘더 보기’에서 켜 주세요.' }),
     el('h3', { class: 'menu-h', text: '게시글 내용 (공유하기를 누르면 복사돼요)' }),
     el('label', { class: 'ig-norow' }, '게시물 번호', noIn),
     capTa, capNote,
-    el('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, el('button', { class: 'btn', text: '📋 내용 복사', onclick: () => copyCap(false) }), again),
+    el('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, el('button', { class: 'btn', icon: 'copy', text: '내용 복사', onclick: () => copyCap(false) }), again),
   ]);
   // 아이폰 앱은 누르지 않아도 공유 창을 열 수 있다. ‘인스타그램 열기’(사진 없이 인스타만 여는 링크)는 공유로 잘못 누르기 쉬워 앱에서는 뺐다
   if (isNative) $('#igShare').click();
@@ -1756,14 +1768,14 @@ const isShot = (it) => okBlob(it) && !(it.meta && (it.meta.from === 'generated-c
 function coverSheet() {
   if (!S.book || S.busy || S.preview) return;
   const it = coverItem();
-  const item = (key, label, sub, fn) => el('button', { class: 'menu-item', 'data-cover': key, onclick: () => { closeSheet(true); fn(); } }, el('span', {}, label, el('small', { text: sub })));
+  const item = (key, label, sub, fn, ic) => el('button', { class: 'menu-item', 'data-cover': key, onclick: () => { closeSheet(true); fn(); } }, el('span', {}, el('b', { icon: ic, text: label }), el('small', { text: sub })));
   openSheet([
     el('h2', { text: '표지' }),
     el('div', { class: 'menu-list' },
-      item('shoot', '📷 다시 찍기', '새로 찍은 사진으로 표지를 바꿔요', () => $('#inReshoot').click()),
-      item('album', '🖼️ 앨범에서 고르기', '갖고 있는 사진으로 표지를 바꿔요', () => $('#inCoverAlbum').click()),
-      item('design', '🎨 표지 꾸미기', '카드 편집기에서 테마 · 색 · 사진을 골라요', () => designCover()),
-      isShot(it) ? item('crop', '✂️ 자르기 · 형광펜', '사진에서 표지만 남기고 잘라요', () => { goTo(S.items.indexOf(it)); editPhoto(); }) : null),
+      item('shoot', '다시 찍기', '새로 찍은 사진으로 표지를 바꿔요', () => $('#inReshoot').click(), 'camera'),
+      item('album', '앨범에서 고르기', '갖고 있는 사진으로 표지를 바꿔요', () => $('#inCoverAlbum').click(), 'photo'),
+      item('design', '표지 꾸미기', '카드 편집기에서 테마 · 색 · 사진을 골라요', () => designCover(), 'design'),
+      isShot(it) ? item('crop', '자르기 · 형광펜', '사진에서 표지만 남기고 잘라요', () => { goTo(S.items.indexOf(it)); editPhoto(); }, 'crop') : null),
   ]);
 }
 // 바꾸기 전의 표지 사진은 ‘삭제한 사진’에 남겨 두어 되돌릴 수 있게 한다
@@ -1800,9 +1812,9 @@ async function reshootCover(file) {
     el('h2', { text: '표지를 바꿨어요' }),
     el('p', { class: 'menu-note', text: '앞의 표지 사진은 메뉴 → 삭제한 사진에 30일 동안 남아 있어요.' }),
     el('div', { class: 'menu-list' },
-      el('button', { class: 'menu-item', 'data-cover': 'keep', onclick: () => closeSheet(true) }, el('span', {}, '✓ 이대로 쓰기')),
-      el('button', { class: 'menu-item', 'data-cover': 'crop', onclick: () => { closeSheet(true); editPhoto(); } }, el('span', {}, '✂️ 자르기', el('small', { text: '사진에서 표지만 남겨요' }))),
-      el('button', { class: 'menu-item', 'data-cover': 'design', onclick: () => { closeSheet(true); designCover(); } }, el('span', {}, '🎨 글씨 넣기', el('small', { text: '사진 위에 제목을 얹어요' })))),
+      el('button', { class: 'menu-item', 'data-cover': 'keep', onclick: () => closeSheet(true) }, el('span', {}, el('b', { icon: 'check', text: '이대로 쓰기' }))),
+      el('button', { class: 'menu-item', 'data-cover': 'crop', onclick: () => { closeSheet(true); editPhoto(); } }, el('span', {}, el('b', { icon: 'crop', text: '자르기' }), el('small', { text: '사진에서 표지만 남겨요' }))),
+      el('button', { class: 'menu-item', 'data-cover': 'design', onclick: () => { closeSheet(true); designCover(); } }, el('span', {}, el('b', { icon: 'design', text: '글씨 넣기' }), el('small', { text: '사진 위에 제목을 얹어요' })))),
   ]);
 }
 // 카드 편집기를 표지 모드로 연다. 꾸민 표지는 글 · 색 · 배경이 저장돼 있어 다시 고칠 수 있다
@@ -1863,8 +1875,8 @@ async function runExport(bookId) {
       el('h2', { text: 'PDF가 준비됐어요' }),
       el('p', { class: 'hint', text: `${res.pages}쪽 · ${mb}MB (정리 ${res.infoPages}쪽 + 이미지 ${res.pages - res.infoPages}장)${res.skipped ? ` · 읽지 못한 이미지 ${res.skipped}장 제외` : ''}` }),
       el('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' },
-        el('a', { class: 'btn accent', id: 'pdfDl', href: url, download: name, text: '📥 PDF 내려받기' }),
-        el('button', { class: 'btn', id: 'pdfShare', text: '📤 파일 앱·공유', onclick: async () => {
+        el('a', { class: 'btn accent', id: 'pdfDl', href: url, download: name, icon: 'download', text: 'PDF 내려받기' }),
+        el('button', { class: 'btn', id: 'pdfShare', icon: 'share', text: '파일 앱·공유', onclick: async () => {
           try {
             if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: book.title });
             else toast('이 브라우저는 공유를 지원하지 않아요. ‘PDF 내려받기’를 눌러 주세요');
@@ -1877,7 +1889,7 @@ async function runExport(bookId) {
 
 async function bookCard(b) {
   const [cnt, first] = await Promise.all([DB.countItems(b.id), DB.firstItem(b.id)]);
-  const th = el('div', { class: 'th' }, '📕');
+  const th = el('div', { class: 'th' }, ico('bookshut'));
   const src = first && (first.thumb || first.blob);
   if (src instanceof Blob && src.size) {
     const u = URL.createObjectURL(src); libUrls.push(u);
@@ -1925,7 +1937,7 @@ async function moveSheet(book, done) {
     el('h2', { text: '폴더로 이동' }),
     el('p', { class: 'hint', text: `「${book.title}」을(를) 담을 폴더를 골라요.` }),
     el('div', { class: 'list' },
-      ...folders.map((f) => el('button', { class: 'menu-item', 'data-folder': f.id, onclick: () => pick(f.id) }, el('span', {}, '📁 ' + f.name + (f.id === book.folderId ? '  ✓' : '')))),
+      ...folders.map((f) => el('button', { class: 'menu-item', 'data-folder': f.id, onclick: () => pick(f.id) }, el('span', {}, el('b', { icon: 'folder', text: f.name + (f.id === book.folderId ? '  ✓' : '') })))),
       book.folderId ? el('button', { class: 'menu-item', onclick: () => pick('') }, el('span', {}, '↩︎ 폴더에서 빼기')) : null,
       el('button', { class: 'menu-item', id: 'moveNew', onclick: async () => { closeSheet(true); const f = await newFolder(book.id); if (f && done) await done(); } }, el('span', {}, '＋ 새 폴더 만들어 옮기기'))),
   ]);
@@ -2031,10 +2043,9 @@ function bindStage() {
   st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
   st.addEventListener('wheel', (e) => { if ($('#stageImg').hidden) return; e.preventDefault(); const r = st.getBoundingClientRect(); zZoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
-  $('#dlBtn').onclick = () => toggleImageMenu();
+  $('#pageMore').onclick = (e) => pageMenu(e.currentTarget);
+  $('#bigMore').onclick = (e) => pageMenu(e.currentTarget);
   $('#turnBtn').onclick = () => turnCurrent();
-  $('#editBtn').onclick = () => editCurrent();
-  $('#delBtn').onclick = () => deleteCurrent();
   window.addEventListener('resize', () => zFit());
   window.addEventListener('keydown', (e) => {
     if (S.view !== 'book' || e.target.closest('input,textarea')) return;
@@ -2097,7 +2108,8 @@ async function init() {
   S.openFolder = hashFolder();
   // 서재: 책 카드를 꾹 눌러 폴더 아이콘으로 끌어 넣기(폴더를 연 화면에서는 폴더 아이콘이 없어 쓰지 않는다)
   enableBookDrag($('#libBody'), {
-    canDrag: () => S.view === 'library' && !S.openFolder,
+    canDrag: () => S.view === 'library',
+    idleText: () => (S.openFolder ? '‘서재’ 위에 놓으면 폴더에서 꺼내요' : '폴더 위에서 손을 떼세요'),
     info: (id) => {
       const b = libBooks.find((x) => x.id === id);
       const img = document.querySelector(`.book-card[data-book="${CSS.escape(id)}"] .th img`);
@@ -2108,6 +2120,12 @@ async function init() {
       const b = libBooks.find((x) => x.id === id);
       if (!b) return;
       if (to === '__new') { await newFolder(id); return; }
+      if (to === '__root') { // 폴더 안에서 ‘서재’로 끌어 꺼내기
+        if (!b.folderId) return;
+        try { await DB.patchBook(id, { folderId: '' }); } catch (e) { return toast('옮기지 못했어요'); }
+        await renderLibrary();
+        return toast(`「${(b.title || '').length > 24 ? b.title.slice(0, 24) + '…' : b.title}」을(를) 폴더에서 꺼냈어요`);
+      }
       const f = libFolders.find((x) => x.id === to);
       if (!f || b.folderId === to) return;
       try { await DB.patchBook(id, { folderId: to }); } catch (e) { return toast('폴더에 넣지 못했어요'); }

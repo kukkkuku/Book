@@ -19,19 +19,20 @@ export function enableBookDrag(root, o) {
 
   const targetAt = (x, y) => {
     const t = document.elementFromPoint(x, y);
-    const tile = t && t.closest('.folder-tile');
+    const tile = t && t.closest('.folder-tile, [data-drop]'); // data-drop: 폴더 안에서 ‘서재로’ 꺼내기
     if (!tile) return '';
+    if (tile.dataset.drop) return tile.dataset.drop;
     return tile.id === 'folderNew' ? '__new' : tile.dataset.folder || '';
   };
   const mark = (to) => {
     over = to;
-    root.querySelectorAll('.folder-tile.drop-over').forEach((n) => n.classList.remove('drop-over'));
+    root.querySelectorAll('.drop-over').forEach((n) => n.classList.remove('drop-over'));
     if (to) {
-      const n = to === '__new' ? root.querySelector('#folderNew') : root.querySelector(`.folder-tile[data-folder="${CSS.escape(to)}"]`);
+      const n = to === '__new' ? root.querySelector('#folderNew') : root.querySelector(`[data-drop="${CSS.escape(to)}"]`) || root.querySelector(`.folder-tile[data-folder="${CSS.escape(to)}"]`);
       if (n) n.classList.add('drop-over');
     }
     if (label) {
-      label.textContent = to === '__new' ? '새 폴더 만들어 넣기' : to ? `「${o.folderName(to)}」에 넣기` : '폴더 위에서 손을 떼세요';
+      label.textContent = to === '__new' ? '새 폴더 만들어 넣기' : to === '__root' ? '폴더에서 꺼내 서재로' : to ? `「${o.folderName(to)}」에 넣기` : (o.idleText ? o.idleText() : '폴더 위에서 손을 떼세요');
       label.classList.toggle('on', !!to);
     }
   };
@@ -74,7 +75,7 @@ export function enableBookDrag(root, o) {
     if (d) { clearTimeout(d.timer); clearInterval(d.scroller); }
     if (ghost) ghost.remove();
     if (srcEl) srcEl.classList.remove('dragging');
-    root.querySelectorAll('.folder-tile.drop-over').forEach((n) => n.classList.remove('drop-over'));
+    root.querySelectorAll('.drop-over').forEach((n) => n.classList.remove('drop-over'));
     ghost = label = srcEl = null;
     over = '';
     d = null;

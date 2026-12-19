@@ -324,8 +324,8 @@ export async function openEditor(item, ctx) {
         // 들어오면 영역이 먼저 보이고, 그 영역에 자르기 / 문장 추출을 한다
         const hl = hlFound();
         const opts = [];
-        if (strokes.length) opts.push(btn('🖍 내가 칠한 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height), { skipSplit: true })));
-        if (hl.length) opts.push(btn(`🟨 사진 속 형광 읽기 (${hl.length}곳)`, () => extract(hl, { skipSplit: true, isolate: true })));
+        if (strokes.length) opts.push(btn('내가 칠한 곳 읽기', () => extract(strokeRegions(strokes, base.width, base.height), { skipSplit: true }), { icon: 'brush' }));
+        if (hl.length) opts.push(btn(`사진 속 형광 읽기 (${hl.length}곳)`, () => extract(hl, { skipSplit: true, isolate: true }), { icon: 'highlight' }));
         bar.replaceChildren(
           ...(opts.length ? [el('div', { class: 'ed-row' }, ...opts)] : []),
           el('div', { class: 'ed-acts' },
@@ -433,8 +433,8 @@ export async function openEditor(item, ctx) {
       setPanel(
         el('p', { class: 'ed-hint', text: '어떻게 저장할까요?' }),
         el('div', { class: 'ed-col' },
-          btn('➕ 새 사진으로 저장 (원본은 그대로)', () => doSave('copy'), { class: 'ed-btn gold' }),
-          btn('✏️ 이 사진을 덮어쓰기', () => doSave('replace')),
+          btn('새 사진으로 저장 (원본은 그대로)', () => doSave('copy'), { class: 'ed-btn gold', icon: 'plus' }),
+          btn('이 사진을 덮어쓰기', () => doSave('replace'), { icon: 'write' }),
           btn('취소', () => { panel.hidden = true; })));
     }
     function close() {

@@ -1,3 +1,4 @@
+import { ico } from './icons.js';
 // 공용 유틸리티
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -6,6 +7,7 @@ export function el(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
+    if (k === 'icon') continue; // 선 아이콘은 글자 앞에 붙인다(아래)
     if (k === 'class') n.className = v;
     else if (k === 'text') n.textContent = v;
     else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2), v);
@@ -16,6 +18,7 @@ export function el(tag, attrs = {}, ...children) {
     if (c === null || c === undefined || c === false) continue;
     n.append(c.nodeType ? c : document.createTextNode(String(c)));
   }
+  if (attrs && attrs.icon) { n.prepend(ico(attrs.icon)); n.classList.add('has-ic'); }
   return n;
 }
 
