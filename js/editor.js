@@ -232,10 +232,10 @@ export async function openEditor(item, ctx) {
       const x = sel.x * k, y = sel.y * k, w = sel.w * k, h = sel.h * k;
       g.fillStyle = 'rgba(0,0,0,.55)';
       g.beginPath(); g.rect(0, 0, over.width, over.height); g.rect(x, y, w, h); g.fill('evenodd');
-      g.strokeStyle = '#e8d39a'; g.lineWidth = 2 * s; g.strokeRect(x, y, w, h);
-      g.strokeStyle = 'rgba(232,211,154,.35)'; g.lineWidth = 1 * s;
+      g.strokeStyle = '#f0655b'; g.lineWidth = 2 * s; g.strokeRect(x, y, w, h);
+      g.strokeStyle = 'rgba(240,101,91,.4)'; g.lineWidth = 1 * s;
       for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(x + (w * i) / 3, y); g.lineTo(x + (w * i) / 3, y + h); g.moveTo(x, y + (h * i) / 3); g.lineTo(x + w, y + (h * i) / 3); g.stroke(); }
-      g.fillStyle = '#e8d39a';
+      g.fillStyle = '#f0655b';
       for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { g.beginPath(); g.arc(cx, cy, 11 * s, 0, Math.PI * 2); g.fill(); }
     }
 

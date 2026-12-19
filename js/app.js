@@ -131,6 +131,23 @@ function askText(title, value = '', hint = '') {
   });
 }
 
+// 사진에서 읽은 문장: 고친 뒤 발췌에 담거나, 바로 카드로 만든다
+function askExcerpt(text, source = '') {
+  return new Promise((resolve) => {
+    const ta = el('textarea', { 'aria-label': '읽은 문장', style: 'min-height:120px' }); ta.value = text;
+    const src = el('input', { type: 'text', value: source || '', placeholder: '쪽수나 말한 사람 (없어도 돼요)', 'aria-label': '출처' });
+    let done = false;
+    const finish = (card) => { if (done) return; const t = card == null ? '' : ta.value.trim(); done = true; closeSheet(true); resolve(t ? { text: t, source: src.value.trim(), card } : null); };
+    openSheet([
+      el('h2', { text: '읽은 문장' }), el('p', { class: 'hint', style: 'padding-right:40px', text: '틀린 글자를 고쳐 주세요. 발췌에 모아 두었다가 한꺼번에 카드로 만들 수 있어요.' }),
+      ta, el('label', { text: '출처' }), src,
+      el('div', { class: 'row', style: 'margin-top:14px' },
+        el('button', { class: 'btn sub', style: 'flex:1', onclick: () => finish(false), text: '📌 발췌에 담기' }),
+        el('button', { class: 'btn accent', style: 'flex:1', onclick: () => finish(true), text: '🖼 카드 만들기' })),
+    ], { onClose: () => finish(null) });
+  });
+}
+
 // ───────────────────────── 이미지 주소 관리 ─────────────────────────
 function urlFor(item, key = 'blob') {
   const blob = item[key];
@@ -783,24 +800,32 @@ async function openMenu() {
   const exN = (b.excerpts || []).length;
   const tile = (icon, label, fn, { danger = false, badge = 0 } = {}) => el('button', { class: 'tile' + (danger ? ' danger' : ''), onclick: () => { closeSheet(true); fn(); } },
     el('span', { class: 'ic', text: icon }), el('span', { class: 'lb', text: label }), badge ? el('em', { text: String(badge) }) : null);
+  const items = await DB.listItems(b.id).catch(() => []);
+  const have = new Set(items.map((x) => x.id));
+  const deckIds = ((b.deck && b.deck.cards) || []).map((c) => c.itemId).filter((id) => id && have.has(id));
+  // 쓰는 순서대로: 모으기(사진 → 문장) → 만들고 보내기(카드 → 인스타 · PDF) → 책 정보 → 정리
   openSheet([
     el('h2', { text: '메뉴' }),
+    el('h3', { class: 'menu-h', text: '모으기' }),
+    el('div', { class: 'tiles c2' },
+      tile('🖼️', '사진 여러 장 추가', () => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true)),
+      tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
+      tile('📝', ANALYSIS ? '분석 자료 입력' : '목차 · 메모', () => openMaterials()),
+      canExtract(currentItem()) ? tile('✂️', '이 사진에서 문장 뽑기', () => editPhoto()) : tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
+    el('h3', { class: 'menu-h', text: '만들고 보내기' }),
+    el('div', { class: 'tiles' },
+      tile('🗂️', exN ? '카드뉴스 만들기' : '카드뉴스', () => (exN ? deckSheet(b.id) : excerptsSheet(b.id)), { badge: deckIds.length }),
+      tile('📸', '인스타 보내기', () => instaSheet(b.id, deckIds.length ? { only: deckIds } : {})),
+      tile('📄', 'PDF로 저장', () => exportSheet(b.id))),
     el('h3', { class: 'menu-h', text: '책 정보' }),
     el('div', { class: 'tiles c2' },
       tile('✏️', '정보 수정', editBookInfo),
       tile('📷', '표지 바꾸기', () => coverSheet()),
       tile('📁', '폴더 이동', () => moveSheet(S.book, async () => { S.book = await DB.getBook(S.book.id); toast('폴더를 옮겼어요'); })),
       tile('🔄', '공개 정보 다시 받기', () => refreshBookInfo())),
-    el('h3', { class: 'menu-h', text: '내 자료' }),
+    el('h3', { class: 'menu-h', text: '정리' }),
     el('div', { class: 'tiles c2' },
-      tile('🖼️', '사진 여러 장 추가', () => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true)),
-      tile('📝', ANALYSIS ? '분석 자료 입력' : '목차 · 메모', () => openMaterials()),
-      tile('📌', '발췌한 문장', () => excerptsSheet(b.id), { badge: exN }),
-      tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN })),
-    el('h3', { class: 'menu-h', text: '내보내기 · 정리' }),
-    el('div', { class: 'tiles' },
-      tile('📄', 'PDF로 저장', () => exportSheet(b.id)),
-      tile('📸', '인스타 보내기', () => instaSheet(b.id)),
+      canExtract(currentItem()) ? tile('♻️', '삭제한 사진', () => trashSheet(b.id), { badge: trashN }) : null,
       tile('🗑️', '책 삭제', () => deleteBook(), { danger: true })),
   ]);
 }
@@ -1148,7 +1173,7 @@ async function addPhotos(files, kind) {
       lastId = rec.id;
     }
     await reloadItems(lastId); renderStage();
-    showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 1800 }); // 더 묻지 않는다: 방금 넣은 사진이 보이고, 이어서 찍거나 편집할 수 있다
+    showStatus({ kind: 'ok', title: '보관 완료', sub: `‘${S.book.title}’에 사진 ${files.length}장을 추가했어요`, hideAfter: 4500, actions: [{ label: '✂︎ 문장 뽑기', main: true, fn: () => { hideStatus(); editPhoto(); } }] }); // 더 묻지 않는다: 방금 넣은 사진이 보이고, 이어서 찍거나 편집할 수 있다
     // 확대 보기에서 추가했다면 방금 추가한 사진을 그 자리에서 바로 보여 준다
   } catch (e) { showStatus({ kind: 'err', title: '사진을 저장하지 못했어요', sub: String(e.message || e) }); } finally { setBusy(false); }
 }
@@ -1282,6 +1307,7 @@ async function renderLibrary() {
 
 // ───────────────────────── 사진 편집 · 발췌 ─────────────────────────
 const EDITABLE = ['cover', 'photo', 'page', 'barcode'];
+const canExtract = (it) => !!it && ['photo', 'page'].includes(it.kind) && it.blob instanceof Blob && it.blob.size > 0; // 문장을 뽑을 수 있는 책장 사진
 async function addExcerpt(bookId, text, itemId = '', source = '') {
   const b = await DB.getBook(bookId);
   const id = uid();
@@ -1308,10 +1334,14 @@ async function editPhoto() {
     await openEditor(it, {
       toast,
       onExcerpt: (text, source) => addExcerpt(bookId, text, it.id, source),
-      onCard: async (text, source) => { // 읽은 문장을 고친 뒤 발췌로 담고, 묶음 편집기에서 그 카드를 연다
-        const t = await askText('카드로 만들 문장', String(text || '').replace(/\s*\n\s*/g, ' ').trim(), '읽은 글자를 고칠 수 있어요');
-        if (!t || !t.trim()) return false;
-        return deckSheet(bookId, await addExcerpt(bookId, t.trim(), it.id, source));
+      onCard: async (text, source) => { // 읽은 문장을 고친 뒤 발췌에 담는다. 바로 카드로 만들 수도 있다
+        const r = await askExcerpt(String(text || '').replace(/\s*\n\s*/g, ' ').trim(), source);
+        if (!r) return false;
+        const id = await addExcerpt(bookId, r.text, it.id, r.source);
+        if (r.card) return deckSheet(bookId, id);
+        const n = ((S.book && S.book.excerpts) || []).length;
+        toast(`발췌에 담았어요 · 모두 ${n}개`, 4200, { label: '카드 만들기', run: () => deckSheet(bookId, id) });
+        return false; // 같은 사진에서 문장을 더 뽑을 수 있게 편집 화면은 그대로 둔다
       },
       onSave: async (canvas, mode) => {
         if (mode === 'replace') {
@@ -1335,6 +1365,8 @@ async function excerptsSheet(bookId) {
   const book = await DB.getBook(bookId);
   if (!book) return;
   const list = book.excerpts || [];
+  const have = new Set((await DB.listItems(bookId)).map((x) => x.id));
+  const deckIds = ((book.deck && book.deck.cards) || []).map((c) => c.itemId).filter((id) => id && have.has(id)); // 만들어 둔 카드 페이지
   const rows = list.length ? list.map((x, i) => el('div', { class: 'ex-item' },
     el('p', { class: 'ex-text', text: x.text, style: 'white-space:pre-line' }),
     x.source ? el('p', { class: 'ex-source' }, `— ${x.source} `, el('button', { class: 'ex-x', 'aria-label': '화자·출처 지우기', text: '✕', onclick: async () => {
@@ -1349,11 +1381,14 @@ async function excerptsSheet(bookId) {
         const b = await DB.getBook(bookId); b.excerpts = (b.excerpts || []).filter((e) => e.id !== x.id); await DB.putBook(b);
         if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId);
         excerptsSheet(bookId);
-      } })))) : [el('p', { class: 'hint', text: '아직 없어요. 사진 편집 → 문장 추출에서 읽은 문장을 저장하면 여기에 모여요.' })];
+      } })))) : [el('p', { class: 'hint', text: '아직 없어요. 책장을 찍고 ‘편집 → 문장 추출’을 누르면 읽은 문장이 여기에 모여요.' }),
+    canExtract(currentItem()) ? el('button', { class: 'btn accent', style: 'width:100%', text: '✂︎ 지금 보는 사진에서 문장 뽑기', onclick: () => { closeSheet(true); editPhoto(); } }) : null];
   openSheet([
     el('h2', { text: `발췌한 문장 (${list.length})` }),
     el('p', { class: 'hint', text: ANALYSIS ? '분석을 만들 때 내가 넣은 자료로 쓰이고, PDF에도 담겨요.' : '카드로 만들 수 있고, PDF에도 담겨요.' }),
-    list.length ? el('button', { class: 'btn accent', style: 'width:100%;margin:4px 0 10px', text: `🗂 카드뉴스 묶음 편집 (${list.length + 2}장)`, onclick: () => deckSheet(bookId) }) : null,
+    list.length ? el('div', { class: 'row', style: 'margin:4px 0 10px' },
+      el('button', { class: 'btn accent', style: 'flex:1.4', text: `🗂 카드뉴스 만들기 (${list.length + 2}장)`, onclick: () => deckSheet(bookId) }),
+      deckIds.length ? el('button', { class: 'btn sub', style: 'flex:1', text: '📸 인스타로', onclick: () => { closeSheet(true); instaSheet(bookId, { only: deckIds }); } }) : null) : null,
     ...rows,
     el('div', { class: 'row', style: 'margin-top:12px' },
       el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } })),
@@ -1532,6 +1567,7 @@ async function deckSheet(bookId, startKey = null) {
   if (!r) return false;
   setBusy(true);
   let firstId = null;
+  const savedIds = [];
   try {
     for (let i = 0; i < r.cards.length; i++) {
       const c = r.cards[i];
@@ -1543,13 +1579,13 @@ async function deckSheet(bookId, startKey = null) {
         Object.assign(it, { blob, thumb, mime: blob.type, w: canvas.width, h: canvas.height, bg: c.bgBlob || null, status: 'ok', rev: (it.rev || 0) + 1, meta: { ...(it.meta || {}), ...meta } });
         await DB.putItem(it); dropUrls(it.id + ':');
       } else it = await DB.addItem(bookId, { kind: 'card', blob, thumb, bg: c.bgBlob || null, w: canvas.width, h: canvas.height, mime: blob.type, meta });
-      r.deck.cards[i].itemId = it.id;
+      r.deck.cards[i].itemId = it.id; savedIds.push(it.id);
       if (!firstId) firstId = it.id;
     }
     const b = await DB.getBook(bookId); b.deck = r.deck; await DB.putBook(b);
   } catch (e) { toast('카드를 저장하지 못했어요: ' + (e.message || e)); return false; } finally { setBusy(false); }
   if (S.book && S.book.id === bookId) { S.book = await DB.getBook(bookId); await reloadItems(firstId); renderStage(); }
-  toast(`카드 ${r.cards.length}장을 저장했어요`);
+  toast(`카드 ${r.cards.length}장을 저장했어요`, 5200, { label: '인스타로 보내기', run: () => instaSheet(bookId, { only: savedIds }) });
   return true;
 }
 async function cardSheet(bookId, text, { back = false, source = '', onExcerpt = null, reextract = false } = {}) {
