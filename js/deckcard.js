@@ -341,7 +341,7 @@ export function renderDeckCard(d, size) {
     let boxY, boxH;
     if (glass) {
       boxH = ch + (pad[0] + pad[2]) * k;
-      boxY = G.pos === 'top' ? (30 + st) * k : G.pos === 'bottom' ? H - (44 + sb) * k - boxH : (H - boxH) / 2;
+      boxY = G.pos === 'top' ? (30 + st) * k : G.pos === 'bottom' ? H - (14 + sb) * k - boxH : (H - boxH) / 2;
       // 뒤를 흐리게 비추는 유리 판
       const r = gBand ? 0 : 14 * k;
       const bl = softBlurCanvas(c, (G.blur || 14) * k);
