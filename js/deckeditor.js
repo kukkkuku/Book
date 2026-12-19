@@ -52,17 +52,12 @@ const CSS = `
 #deckEd .slot{flex:0 0 auto;scroll-snap-align:center;position:relative;overflow:hidden;border-radius:18px;box-shadow:0 0 0 1px rgba(60,40,25,.08),0 2px 6px rgba(60,40,25,.12),0 12px 26px rgba(60,40,25,.16);transition:opacity .25s;background:#E8E1D9}
 #deckEd .slot canvas{display:block;width:100%;height:100%}
 #deckEd .dots{display:flex;justify-content:center;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 20px}
-#deckEd .sheet{position:absolute;left:0;right:0;bottom:0;z-index:2;max-height:360px;overflow-y:auto;background:rgba(255,255,255,.96);border-radius:22px 22px 0 0;box-shadow:0 -8px 28px rgba(70,45,25,.14);padding:6px 0 calc(74px + var(--sab,0px))}
+#deckEd .sheet{position:absolute;left:0;right:0;bottom:0;z-index:2;max-height:min(440px,62dvh);overflow-y:auto;background:rgba(255,255,255,.96);border-radius:22px 22px 0 0;box-shadow:0 -8px 28px rgba(70,45,25,.14);padding:6px 0 calc(74px + var(--sab,0px))}
 #deckEd .nav{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:8px 16px calc(18px + var(--sab,0px))}
 #deckEd .floatbar{position:absolute;left:0;right:0;bottom:calc(80px + var(--sab,0px));z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
 #deckEd .floatbar>div{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px;border-radius:22px;background:rgba(42,39,35,.92);box-shadow:0 8px 24px rgba(30,20,10,.25)}
 #deckEd .grid{position:absolute;left:0;right:0;top:calc(48px + var(--sat,0px));bottom:0;z-index:5;overflow-y:auto;background:linear-gradient(180deg,#F6F2EF 0%,#F3EEEA 100%);padding:10px 18px 30px}
 #deckEd .big{position:absolute;inset:0;z-index:7;background:rgba(24,21,18,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
-#deckEd .txed{position:absolute;inset:0;z-index:8;background:rgba(30,26,22,.45);display:flex;align-items:flex-start;justify-content:center;padding:calc(70px + var(--sat,0px)) 16px 16px}
-#deckEd .txed .txbox{width:100%;max-width:520px;background:#fff;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 16px 40px rgba(0,0,0,.25)}
-#deckEd .txed textarea,#deckEd .txed input{-webkit-user-select:text;user-select:text;width:100%;box-sizing:border-box;border:1.5px solid #E2DCD3;border-radius:12px;padding:10px 12px;font:15px/1.55 "Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1E1C1A;background:#FBF9F6;outline:none}
-#deckEd .txed textarea{min-height:190px;resize:vertical}
-#deckEd .txed .tb{flex:1;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800}
 #deckEd .busy{position:absolute;inset:0;z-index:9;background:rgba(246,242,239,.7);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
 `;
 
@@ -248,7 +243,7 @@ export function openDeckEditor(opts) {
         if (Math.hypot(e.clientX - pickD.x, e.clientY - pickD.y) > 6) pickD.moved = true;
         if (!pickD.moved) return;
         const b = hitAt(i, e, pickD.hits); if (b == null) return;
-        const [lo, hi] = wordSpan(Math.min(pickD.a, b), Math.max(pickD.a, b) + 1);
+        const lo = Math.min(pickD.a, b), hi = Math.max(pickD.a, b) + 1; // 끌면 글자 단위 그대로
         if (pickD.lo !== lo || pickD.hi !== hi) { pickD.lo = lo; pickD.hi = hi; setEm(lo, hi, true); }
       });
       const end = () => {
@@ -257,7 +252,9 @@ export function openDeckEditor(opts) {
         if (d.moved) { refresh(); return; }
         // 누르기만 하면 그 낱말 하나 (이미 그 낱말만 강조돼 있으면 강조를 뺀다)
         const t = CARDS[s.sel].text; let a = d.a, b = d.a + 1;
-        while (a > 0 && !/\s/.test(t[a - 1])) a--; while (b < t.length && !/\s/.test(t[b])) b++;
+        const SEP = /[\s"'“”‘’「」『』()\[\].,!?…·:;]/; // 따옴표·문장부호에서도 끊는다
+        if (SEP.test(t[a])) return;
+        while (a > 0 && !SEP.test(t[a - 1])) a--; while (b < t.length && !SEP.test(t[b])) b++;
         const [x, y] = tidy(t, a, b), [cs, ce] = emOf(s.sel);
         if (cs === x && ce === y) change({ ems: { ...s.ems, [s.sel]: [0, 0] } }); else setEm(a, b, false);
       };
@@ -356,28 +353,43 @@ export function openDeckEditor(opts) {
       return h + '</div>';
     };
 
-    // 글 고치기: 지금 카드의 문장과 출처를 고친다 (저장하면 발췌한 문장에도 반영)
+    // 글 고치기: 카드 위 글 자리에 그대로 입력칸을 겹쳐 바로 고친다 (저장하면 발췌한 문장에도 반영)
+    let inl = null;
     const editText = (i) => {
-      const c = CARDS[i]; if (!c || c.kind !== 'quote') return;
-      const ov = document.createElement('div'); ov.className = 'txed'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '글 고치기');
-      ov.innerHTML = `<div class="txbox"><div style="font-size:16px;font-weight:800">글 고치기</div>
-        <textarea aria-label="카드 글"></textarea>
-        <input aria-label="출처 · 쪽수" placeholder="출처 · 쪽수 (없으면 비워 두세요)">
-        <div style="display:flex;gap:8px"><button class="tb" data-x="no" style="background:#F4F0EA;color:#1E1C1A">취소</button><button class="tb" data-x="ok" style="background:#D9533F;color:#fff">완료</button></div></div>`;
-      const ta = ov.querySelector('textarea'), si = ov.querySelector('input');
-      ta.value = c.text || ''; si.value = c.source || '';
-      ov.querySelector('[data-x="no"]').addEventListener('click', () => ov.remove());
-      ov.querySelector('[data-x="ok"]').addEventListener('click', () => {
-        const t = ta.value.replace(/\s+$/g, '').replace(/^\s+/g, ''), so = si.value.trim();
-        if (!t) { ta.focus(); return; }
-        ov.remove();
-        if (t === c.text && so === (c.source || '')) return;
-        const textChanged = t !== c.text;
-        c.text = t; c.source = so; c.edited = true; slots[i].sig = '';
-        const ems = { ...s.ems }; if (textChanged) delete ems[i];
-        change({ ems });
-      });
-      root.append(ov); setTimeout(() => ta.focus(), 50);
+      const c = CARDS[i]; if (!c || c.kind !== 'quote' || inl) return;
+      set({ tab: null, emphOpen: false });
+      const sl = slots[i], R = root.getBoundingClientRect(), r = sl.el.getBoundingClientRect();
+      const hs = sl.hits || [];
+      let y0 = 0.3, y1 = 0.7, lh = 0.05;
+      if (hs.length) { y0 = Math.min(...hs.map((h) => h.y)); y1 = Math.max(...hs.map((h) => h.y + h.h)); lh = hs.reduce((m, h) => m + h.h, 0) / hs.length; }
+      const lhPx = Math.max(18, lh * r.height * 0.92), fsPx = Math.max(13, lhPx / 1.8);
+      const top = Math.max(r.top - R.top + 8, r.top - R.top + y0 * r.height - 10), hgt = Math.max(lhPx * 4, (y1 - y0) * r.height + 20);
+      const col = colorAt(i), photo = col.bgk === 'photo' && col.img, cl = photo ? { bg: 'rgba(20,18,16,.6)', ink: '#FFFFFF' } : colorOf(palOf(col.pal), col.idx);
+      const ch = vhAt(i).split('-')[1];
+      const ta = document.createElement('textarea');
+      ta.setAttribute('aria-label', '카드 글 고치기'); ta.value = c.text || '';
+      Object.assign(ta.style, { position: 'absolute', zIndex: 6, left: (r.left - R.left + r.width * 0.07) + 'px', width: (r.width * 0.86) + 'px', top: top + 'px', height: Math.min(hgt, r.height * 0.8) + 'px',
+        background: cl.bg, color: cl.ink, border: '2px dashed ' + (cl.ink === '#FFFFFF' ? 'rgba(255,255,255,.6)' : 'rgba(30,28,26,.35)'), borderRadius: '10px', padding: '8px 10px', boxSizing: 'border-box',
+        font: `${fsPx}px/${lhPx}px "Gowun Batang","Noto Serif KR",serif`, textAlign: ch === 'left' ? 'left' : ch === 'right' ? 'right' : 'center', outline: 'none', resize: 'none', webkitUserSelect: 'text', userSelect: 'text' });
+      const saveBtn = root.querySelector('[data-k="save"]'), saveTx = saveBtn.textContent; saveBtn.textContent = '완료';
+      const done = document.createElement('button'); done.textContent = '완료'; done.setAttribute('aria-label', '글 고치기 완료');
+      Object.assign(done.style, { position: 'absolute', zIndex: 7, right: (R.right - r.right + r.width * 0.07) + 'px', height: '34px', padding: '0 16px', borderRadius: '17px', background: '#D9533F', color: '#fff', fontSize: '14px', fontWeight: '800', boxShadow: '0 4px 12px rgba(0,0,0,.18)' });
+      const outside = (e) => { if (e.target !== ta && !saveBtn.contains(e.target)) { if (done.contains(e.target)) e.preventDefault(); finish(); } };
+      const finish = () => {
+        if (!inl) return; inl = null;
+        root.removeEventListener('pointerdown', outside, true);
+        saveBtn.textContent = saveTx;
+        const t = ta.value.trim(); ta.remove(); done.remove();
+        if (t && t !== c.text) { c.text = t; c.edited = true; slots[i].sig = ''; const ems = { ...s.ems }; delete ems[i]; s.ems = ems; }
+        set({ tab: 'text' });
+      };
+      inl = { finish };
+      root.append(ta);
+      const maxH = r.bottom - R.top - 12 - top;
+      const fit = () => { ta.style.height = 'auto'; const h = Math.min(maxH, Math.max(hgt, ta.scrollHeight + 4)); ta.style.height = h + 'px'; done.style.top = (top + h + 8) + 'px'; };
+      root.append(done);
+      ta.addEventListener('input', fit); fit(); ta.scrollTop = 0;
+      setTimeout(() => { root.addEventListener('pointerdown', outside, true); ta.focus(); }, 60);
     };
     const sheetText = () => {
       const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), [cv, ch] = vhAt(s.sel).split('-');
@@ -388,7 +400,8 @@ export function openDeckEditor(opts) {
       const custom = s.emc && !base.some((c) => c.toLowerCase() === s.emc.toLowerCase()) ? s.emc : '';
       const dot = (css, on, aria, fn) => `<button class="dot" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:24px;height:24px;background:${css};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},inset 0 0 0 1px rgba(0,0,0,.08)"></button>`;
       const ec = s.emc;
-      const pickRow = CARDS[s.sel].kind === 'quote' && em !== 'none' ? '<div style="font-size:11px;font-weight:700;color:#8A837A">카드의 글을 손가락으로 끌어 강조할 부분을 골라요 · 누르면 낱말 하나</div>' : '';
+      const [es, ee] = (CARDS[s.sel].kind === 'quote' && emOf(s.sel)) || [0, 0], hasEm = ee > es;
+      const pickRow = CARDS[s.sel].kind === 'quote' && em !== 'none' ? `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-size:11px;font-weight:700;color:#8A837A">글을 손가락으로 끌어 강조할 부분을 골라요 · 누르면 낱말 하나</div>${hasEm ? `<button ${A(() => change({ ems: { ...s.ems, [s.sel]: [0, 0] } }))} style="flex-shrink:0;height:28px;padding:0 10px;border-radius:14px;background:#F4F0EA;font-size:11px;font-weight:800;color:#1E1C1A">강조 지우기</button>` : ''}</div>` : '';
       const canEdit = CARDS[s.sel].kind === 'quote';
       return `<div style="display:flex;flex-direction:column;gap:14px;padding:2px 20px 0">
         ${canEdit ? `<button ${A(() => editText(s.sel))} style="height:40px;border-radius:12px;background:#F4F0EA;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:800;color:#1E1C1A"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/><path d="M14 20h6" stroke="#F0655B"/></svg>글 고치기</button>` : ''}
@@ -399,7 +412,7 @@ export function openDeckEditor(opts) {
             <button class="icob" ${A(() => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch))} aria-label="위치 ${VN[cv]}, 눌러서 바꾸기">${svgL(LIC[cv], '#1E1C1A')}</button>
             <button class="icob" ${A(() => setL(cv + '-' + nx(['left', 'center', 'right'], ch)))} aria-label="정렬 ${HN[ch]}, 눌러서 바꾸기">${svgL(LIC[ch === 'center' ? 'hc' : ch], '#1E1C1A')}</button>
           </div></div>
-        <div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { const on = id === em; return `<button class="etile" ${A(() => setEmph(id))} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">가</span></button>`; }).join('')}</div></div>
+        <div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { const on = id === em; return `<button class="etile" ${A(() => setEmph(id))} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">${id === 'none' ? '<span style="font-family:inherit;font-size:12px;font-weight:800;color:#6E675E">없음</span>' : '가'}</span></button>`; }).join('')}</div></div>
         ${em !== 'none' ? `<div class="trow"><div style="display:flex;flex:1;justify-content:space-between;align-items:center">${dot(def, !s.emc, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (s.emc || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = s.emc || '#F6D860'; p.click(); })}</div></div>` : ''}
         ${pickRow}
       </div>`;
@@ -500,6 +513,7 @@ export function openDeckEditor(opts) {
     root.querySelector('[data-k="grid"]').addEventListener('click', () => set({ view: s.view === 'grid' ? 'edit' : 'grid', tab: null, emphOpen: false }));
     root.querySelector('[data-k="close"]').addEventListener('click', () => { if (s.view !== 'edit') return set({ view: 'edit' }); if (dirty && !confirm('저장하지 않고 나갈까요? 고친 내용은 사라져요.')) return; finish(null); });
     root.querySelector('[data-k="save"]').addEventListener('click', () => {
+      if (inl) { inl.finish(); return; }
       const deck = { v: 1, th: s.th, ratio: s.ratio, emph: s.emph, emc: s.emc,
         cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, ct: s.ct[i] || null, ce: s.ce[i] || null, fs: s.cs[i] || null, em: s.ems[i] || null, itemId: s.itemIds[i] || null }; }) };
       const cards = CARDS.map((c, i) => { const cc = colorAt(i), sp = specOf(i); return { key: c.key, kind: c.kind, itemId: s.itemIds[i] || null, text: c.text || '', source: c.source || '', spec: sp, bgBlob: cc.bgk === 'photo' && cc.img ? cc.img : null }; });
