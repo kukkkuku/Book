@@ -297,20 +297,45 @@ function bindTrack() {
 }
 // 모아보기: 모든 페이지를 바둑판으로
 let gridSel = null; // 모아보기에서 고르는 중이면 고른 이미지 id 모음
+let gridKind = 'all'; // 모아보기 종류 탭: 전체 · 사진 · 카드 · 분석 (편집 방법이 달라서 같은 종류끼리 고르게)
+const GRID_KINDS = [['all', '전체'], ['photo', '사진'], ['card', '카드'], ['analysis', '분석']];
+const kindGroup = (it) => (it.kind === 'card' ? 'card' : it.kind === 'analysis' ? 'analysis' : it.kind === 'cover' ? 'cover' : 'photo');
+// 고른 것들을 편집: 한 장이면 그 편집기, 여러 장이면 같은 종류일 때만 (사진은 차례로, 카드는 카드 묶음 편집기)
+function editPicked(ids) {
+  const its = ids.map((id) => S.items.find((x) => x.id === id)).filter(Boolean);
+  if (!its.length) return;
+  if (its.length === 1) { const i = S.items.indexOf(its[0]); S.idx = i; toggleGrid(false); hideStatus(); renderStage(); return requestAnimationFrame(() => { scrollTrackTo(i, false); editCurrent(); }); }
+  const gs = new Set(its.map(kindGroup));
+  if (gs.size > 1) return toast('사진 · 카드 · 표지는 편집 방법이 달라요 · 위 탭에서 한 종류를 골라 주세요');
+  const k = [...gs][0];
+  if (k === 'photo') { toggleGrid(false); hideStatus(); return editMany(ids); }
+  if (k === 'card') { toggleGrid(false); hideStatus(); return deckSheet(S.book.id, null, 'all'); }
+  return toast('분석 이미지는 고칠 수 없어요');
+}
 function toggleGrid(force) {
   const g = $('#pageGrid');
   const open = force != null ? force : g.hidden;
-  if (!open || !S.book) { gridSel = null; $('#bookView').classList.remove('selecting'); g.hidden = true; $('#btnGrid').classList.remove('on'); return; }
+  if (!open || !S.book) { gridSel = null; gridKind = 'all'; $('#bookView').classList.remove('selecting'); g.hidden = true; $('#btnGrid').classList.remove('on'); return; }
   const keep = g.hidden ? 0 : g.scrollTop;
   const sel = gridSel;
   $('#bookView').classList.toggle('selecting', !!sel);
+  const has = (k) => k === 'all' || S.items.some((x) => kindGroup(x) === k);
+  if (!has(gridKind)) gridKind = 'all';
+  const vis = S.items.filter((x) => gridKind === 'all' || kindGroup(x) === gridKind);
+  const tabs = GRID_KINDS.filter(([k]) => has(k));
+  const mixed = sel && sel.size > 1 && new Set(S.items.filter((x) => sel.has(x.id)).map(kindGroup)).size > 1;
   g.replaceChildren(
+    tabs.length > 2 ? el('div', { class: 'pg-seg', role: 'tablist' }, ...tabs.map(([k, name]) => el('button', { class: k === gridKind ? 'on' : '', role: 'tab', 'aria-selected': String(k === gridKind), onclick: () => {
+      gridKind = k;
+      if (sel && k !== 'all') for (const id of [...sel]) { const it = S.items.find((x) => x.id === id); if (!it || kindGroup(it) !== k) sel.delete(id); } // 다른 종류는 고른 것에서 뺀다
+      g.scrollTop = 0; toggleGrid(true);
+    } }, name, k === 'all' ? null : el('small', { text: String(S.items.filter((x) => kindGroup(x) === k).length) })))) : null,
     el('div', { class: 'pg-h' },
-      el('b', { text: `전체 ${S.items.length}장` }),
+      el('b', { text: `${gridKind === 'all' ? '전체' : GRID_KINDS.find(([k]) => k === gridKind)[1]} ${vis.length}장` }),
       sel && sel.size ? el('span', { class: 'pg-n', text: `${sel.size}장 선택` }) : null,
-      sel ? el('button', { class: 'pg-sel ghost', onclick: () => { gridSel = sel.size === S.items.length ? new Set() : new Set(S.items.map((x) => x.id)); toggleGrid(true); }, text: sel.size === S.items.length ? '모두 풀기' : '모두' }) : null,
+      sel ? (() => { const all = vis.length && vis.every((x) => sel.has(x.id)); return el('button', { class: 'pg-sel ghost', onclick: () => { gridSel = all ? new Set() : new Set(vis.map((x) => x.id)); toggleGrid(true); }, text: all ? '모두 풀기' : '모두' }); })() : null,
       el('button', { class: 'pg-sel', onclick: () => { gridSel = sel ? null : new Set(); toggleGrid(true); }, text: sel ? '취소' : '선택' })),
-    el('div', { class: 'pg-grid' + (sel ? ' selecting' : '') }, ...S.items.map((it, i) => {
+    el('div', { class: 'pg-grid' + (sel ? ' selecting' : '') }, ...S.items.map((it, i) => [it, i]).filter(([it]) => gridKind === 'all' || kindGroup(it) === gridKind).map(([it, i]) => {
       const u = urlFor(it, 'thumb') || urlFor(it);
       const on = sel && sel.has(it.id);
       return el('button', { class: 'pg-tile' + (!sel && i === S.idx ? ' on' : '') + (on ? ' picked' : ''), 'aria-pressed': sel ? String(!!on) : null, 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => {
@@ -320,9 +345,9 @@ function toggleGrid(force) {
         el('span', { class: 'pg-img' }, u ? el('img', { src: u, alt: '' }) : null, sel ? el('i', { class: 'pg-check', 'aria-hidden': 'true' }) : null),
         el('small', { text: `${i + 1} · ${itemLabel(it)}` }));
     }),
-    sel ? null : el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))),
+    sel || gridKind !== 'all' ? null : el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))),
     sel ? el('div', { class: 'pg-bar' },
-      el('button', { class: 'pg-act', 'aria-label': '편집', disabled: !sel.size, onclick: () => { const ids = pickedIds(sel); if (ids.length > 1) { toggleGrid(false); hideStatus(); return editMany(ids); } const id = ids[0], i = S.items.findIndex((x) => x.id === id); if (i < 0) return; S.idx = i; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => { scrollTrackTo(i, false); editCurrent(); }); } }, ico('write'), el('span', { text: '편집' })),
+      el('button', { class: 'pg-act' + (mixed ? ' off' : ''), 'aria-label': mixed ? '편집 (종류가 섞여 있어 할 수 없어요)' : '편집', disabled: !sel.size, onclick: () => editPicked(pickedIds(sel)) }, ico('write'), el('span', { text: '편집' })),
       el('button', { class: 'pg-act', 'aria-label': '공유', disabled: !sel.size, onclick: () => shareMany(pickedIds(sel)) }, ico('share'), el('span', { text: '공유' })),
       el('button', { class: 'pg-act', 'aria-label': '인스타로 보내기', disabled: !sel.size, onclick: () => { const ids = pickedIds(sel); toggleGrid(false); instaSheet(S.book.id, { only: ids }); } }, ico('insta'), el('span', { text: '인스타' })),
       el('button', { class: 'pg-act', 'aria-label': '카드뉴스 만들기', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스' })),

@@ -1046,3 +1046,11 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 #editor .ed-row.one .ed-chip { background: transparent; color: #E8E1D7; padding: 7px 10px; border-radius: 16px; }
 #editor .ed-row.one .ed-chip.on { background: #FFFFFF; color: #1E1C1A; }
 #editor .ed-row:not(.one) .ed-btn { min-height: 40px; padding: 0 16px; border-radius: 20px; font-size: 14px; }
+
+/* 모아보기 종류 탭: 전체 · 사진 · 카드 · 분석 */
+.pg-seg { display: flex; gap: 2px; padding: 3px; margin: 0 2px 12px; border-radius: 14px; background: rgba(30, 28, 26, .06); }
+.pg-seg button { flex: 1; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 15px; font-weight: 700; color: var(--ink-2, #6E675E); }
+.pg-seg button small { font-size: 12px; font-weight: 700; opacity: .6; }
+.pg-seg button.on { background: #2A2723; color: #fff; box-shadow: 0 2px 6px rgba(30, 28, 26, .18); }
+.pg-seg button.on small { opacity: .75; }
+.pg-bar .pg-act.off { opacity: .4; }
