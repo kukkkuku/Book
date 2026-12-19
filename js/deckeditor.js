@@ -420,18 +420,18 @@ export function openDeckEditor(opts) {
       const ec = s.emc;
       const [es, ee] = (CARDS[s.sel].kind === 'quote' && emOf(s.sel)) || [0, 0], hasEm = ee > es;
       const pickRow = CARDS[s.sel].kind === 'quote' && em !== 'none' ? `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-size:11px;font-weight:700;color:#8A837A">글을 손가락으로 끌어 강조할 부분을 골라요 · 누르면 낱말 하나</div>${hasEm ? `<button ${A(() => change({ ems: { ...s.ems, [s.sel]: [0, 0] } }))} style="flex-shrink:0;height:28px;padding:0 10px;border-radius:14px;background:#F4F0EA;font-size:11px;font-weight:800;color:#1E1C1A">강조 지우기</button>` : ''}</div>` : '';
-      const sub = s.tsub || 'font', ST = '#1E1C1A', RD = '#F0655B';
+      const sub = s.tsub === 'em' ? 'em' : 'font', ST = '#1E1C1A', RD = '#F0655B';
       const TIC = {
         font: `<path d="M3.5 19L8.5 5l5 14M5.4 14h6.2" stroke="${ST}"/><circle cx="18" cy="15.6" r="3" stroke="${RD}"/><path d="M21 12.6V19" stroke="${RD}"/>`,
         em: `<path d="M14.5 4.5l5 5-8.5 8.5H6v-5z" stroke="${ST}"/><path d="M12 7l5 5" stroke="${ST}"/><path d="M4 21h10" stroke="${RD}" stroke-width="3"/>`,
         size: `<path d="M3 7.5V5h10v2.5M8 5v14M6 19h4" stroke="${ST}"/><path d="M14 12.5V11h7v1.5M17.5 11v8M16 19h3" stroke="${RD}"/>`,
         edit: `<path d="M4 20h4L19 9l-4-4L4 16z" stroke="${ST}"/><path d="M13.5 6.5l4 4" stroke="${ST}"/><path d="M14 20h6" stroke="${RD}"/>`,
       };
-      const SUBS = [['font', '글꼴'], ['em', '하이라이트'], ['size', '크기'], ['edit', '편집']].filter(([id]) => id !== 'edit' || CARDS[s.sel].kind === 'quote');
+      const SUBS = [['font', '글꼴·크기'], ['em', '하이라이트'], ['edit', '편집']].filter(([id]) => id !== 'edit' || CARDS[s.sel].kind === 'quote');
       const segBar = `<div style="display:flex;justify-content:space-around">${SUBS.map(([id, name]) => { const on = id === sub; return `<button class="look" ${A(() => id === 'edit' ? editText(s.sel) : set({ tsub: id }))} aria-pressed="${on}" aria-label="${name}"><span aria-hidden="true" style="width:42px;height:42px;border-radius:14px;background:${on ? '#FFFFFF' : '#F4F0EA'};display:flex;align-items:center;justify-content:center;box-shadow:${on ? '0 0 0 1.5px #1E1C1A,0 4px 10px rgba(60,40,20,.12)' : 'none'}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TIC[id]}</svg></span><span style="font-size:10px;font-weight:700;color:${on ? '#1E1C1A' : '#6E675E'}">${name}</span></button>`; }).join('')}</div>`;
       const groups = {
-        font: `<div style="display:flex;gap:6px;justify-content:space-between">${FONT_CH.map(([id, name]) => { const on = fontAt(s.sel) === id; return `<button ${A(() => setFont(id))} aria-pressed="${on}" aria-label="글꼴 ${name}" style="flex:1;min-width:0;height:40px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:12px;background:${on ? '#FFFFFF' : '#F4F0EA'};box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};font-family:${DFONTS[id].replace(/"/g, "'")};font-size:${id === 'hand' ? 17 : 14}px;color:#1E1C1A">${name}</button>`; }).join('')}</div>`,
-        size: `<div style="display:flex;align-items:center;justify-content:space-between">
+        font: `<div style="display:flex;gap:6px;justify-content:space-between">${FONT_CH.map(([id, name]) => { const on = fontAt(s.sel) === id; return `<button ${A(() => setFont(id))} aria-pressed="${on}" aria-label="글꼴 ${name}" style="flex:1;min-width:0;height:40px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:12px;background:${on ? '#FFFFFF' : '#F4F0EA'};box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};font-family:${DFONTS[id].replace(/"/g, "'")};font-size:${id === 'hand' ? 17 : 14}px;color:#1E1C1A">${name}</button>`; }).join('')}</div>
+<div style="display:flex;align-items:center;justify-content:space-between">
 <div style="flex:1;display:flex;align-items:center;gap:8px;margin-right:14px"><span aria-hidden="true" style="font-size:11px;font-weight:700;color:#8A837A">가</span>
 <input class="rng" type="range" min="0.6" max="2" step="0.05" value="${fsv}" ${I((v) => setFs(v))} aria-label="글자 크기" style="flex:1;--p:${pct(fsv, 0.6, 2)}"><span aria-hidden="true" style="font-size:17px;font-weight:700;color:#8A837A">가</span></div>
 <div style="display:flex;gap:8px">
