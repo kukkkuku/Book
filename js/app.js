@@ -1651,6 +1651,13 @@ async function instaSheet(bookId, { only = null } = {}) {
   const grid = el('div', { class: 'ig-grid' });
   const count = el('p', { class: 'hint', style: 'margin:8px 0' });
   const fmtRow = el('div', { class: 'card-chips' });
+  // 릴스: 한 장이 머무는 시간 (글을 읽을 수 있게 기본 6초)
+  const PERS = [4000, 6000, 8000];
+  let per = 6000;
+  try { per = +(await DB.getMeta('igPer', 6000)) || 6000; } catch (e) { /* 기본값 */ }
+  if (!PERS.includes(per)) per = 6000;
+  const perRow = el('div', { class: 'card-chips' });
+  const drawPer = () => { perRow.hidden = fmt !== 'reel'; perRow.replaceChildren(...PERS.map((v) => el('button', { class: 'chip' + (v === per ? ' on' : ''), 'aria-pressed': String(v === per), onclick: () => { per = v; drawPer(); } }, `한 장 ${v / 1000}초`))); };
   const tiles = all.map((it) => {
     const u = URL.createObjectURL(it.thumb instanceof Blob && it.thumb.size ? it.thumb : it.blob); urls.push(u);
     // 아이폰은 여러 장을 빠르게 연달아 누르면 click을 빠뜨려서, 손을 뗄 때 바로 고른다 (click은 키보드·음성 안내용)
@@ -1665,8 +1672,8 @@ async function instaSheet(bookId, { only = null } = {}) {
     for (const t of tiles) { const n = order.indexOf(t.dataset.id) + 1; t.classList.toggle('on', n > 0); t.setAttribute('aria-pressed', String(n > 0)); t.querySelector('.ig-n').textContent = n || ''; }
     count.textContent = sel.size ? `${sel.size}장 · 번호 순서대로 올라가요` : '올리고 싶은 순서대로 눌러 주세요';
   };
-  const drawFmt = () => fmtRow.replaceChildren(...IG_FORMATS.map((f) => el('button', { class: 'chip' + (f.id === fmt ? ' on' : ''), 'data-fmt': f.id, onclick: () => { fmt = f.id; drawFmt(); } }, `${f.name} `, el('small', { text: f.sub }))));
-  drawGrid(); drawFmt();
+  const drawFmt = () => fmtRow.replaceChildren(...IG_FORMATS.map((f) => el('button', { class: 'chip' + (f.id === fmt ? ' on' : ''), 'data-fmt': f.id, onclick: () => { fmt = f.id; drawFmt(); drawPer(); } }, `${f.name} `, el('small', { text: f.sub }))));
+  drawGrid(); drawFmt(); drawPer();
   const idIn = el('input', { type: 'text', class: 'card-source', value: handle, placeholder: '인스타그램 아이디 (예: reading_atlas)', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': '인스타그램 아이디' });
   const mark = el('input', { type: 'checkbox', id: 'igMark', checked: true });
   const fill = el('input', { type: 'checkbox', id: 'igFill' });
@@ -1693,7 +1700,7 @@ async function instaSheet(bookId, { only = null } = {}) {
     if (!chosen.length) return toast('보낼 이미지를 골라 주세요');
     building = true; stop = false;
     const h = cleanHandle(idIn.value);
-    try { await DB.setMeta('igHandle', h); await DB.setMeta('igFormat', fmt); await DB.setMeta('igCover', cv); } catch (e) { /* 무시 */ }
+    try { await DB.setMeta('igHandle', h); await DB.setMeta('igFormat', fmt); await DB.setMeta('igCover', cv); await DB.setMeta('igPer', per); } catch (e) { /* 무시 */ }
     const f = IG_FORMATS.find((x) => x.id === fmt);
     makeBtn.disabled = true; makeBtn.textContent = '만드는 중…';
     const files = []; let canvases = [];
@@ -1709,7 +1716,6 @@ async function instaSheet(bookId, { only = null } = {}) {
         else files.push(await slideFile(c, `${safeFileName(book.title || 'book')}-${f.name}-${String(i + 1).padStart(2, '0')}.jpg`));
       }
       if (fmt === 'reel') {
-        const per = window.__igPerSlide || 3000;
         status.textContent = `영상을 녹화하는 중… (약 ${Math.ceil((canvases.length * per) / 1000)}초 · 이 화면을 켜 두세요)`;
         const stopBtn = el('button', { class: 'btn sub', text: '중단', onclick: () => { stop = true; } });
         status.append(' ', stopBtn);
@@ -1733,7 +1739,7 @@ async function instaSheet(bookId, { only = null } = {}) {
     el('div', { class: 'row', style: 'margin:0 0 6px' },
       el('button', { class: 'btn sub', text: '전체 선택', onclick: () => { all.forEach((x) => sel.add(x.id)); drawGrid(); } }),
       el('button', { class: 'btn sub', text: '선택 해제', onclick: () => { sel.clear(); drawGrid(); } })),
-    el('h3', { class: 'menu-h', text: '비율 (모두 한 번에 바뀌어요)' }), fmtRow,
+    el('h3', { class: 'menu-h', text: '비율 (모두 한 번에 바뀌어요)' }), fmtRow, perRow,
     el('label', { class: 'ig-check', for: 'igFill' }, fill, ' 사진을 여백 없이 꽉 채우기 (가장자리가 잘려요)'),
     ...(hasCover ? [el('h3', { class: 'menu-h', text: '책 표지 꾸미기' }), cvRow, bgRow, lineIn] : []),
     el('h3', { class: 'menu-h', text: '내 인스타그램 아이디 (선택)' }), idIn,

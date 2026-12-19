@@ -99,7 +99,7 @@ export function pickVideoType() {
 }
 
 // 슬라이드(캔버스) 여러 장을 한 장씩 보여 주며 부드럽게 넘어가는 영상으로 녹화한다 (녹화는 실제 시간만큼 걸린다)
-export async function buildReel(slides, { perSlide = 3000, fade = 450, fps = 30, onProgress = () => {}, shouldStop = () => false } = {}) {
+export async function buildReel(slides, { perSlide = 6000, fade = 700, fps = 30, onProgress = () => {}, shouldStop = () => false } = {}) {
   const type = pickVideoType();
   if (!type || !slides.length) throw new Error('이 브라우저는 영상 만들기를 지원하지 않아요');
   const W = slides[0].width, H = slides[0].height;

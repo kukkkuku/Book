@@ -477,7 +477,11 @@ export function openDeckEditor(opts) {
     };
 
     // 글 고치기: 카드 위 글 자리에 그대로 입력칸을 겹쳐 바로 고친다 (저장하면 발췌한 문장에도 반영)
-    let inl = null, finAt = 0, tipT = 0;
+    let inl = null, finAt = 0, tipT = 0, snap = null;
+    // 하이라이트·제목·서브를 켤 때 그 전 상태를 기억했다가 취소하면 되돌린다
+    const takeSnap = () => { if (s.tsub !== 'em' && s.tsub !== 'role') snap = { st: { emph: s.emph, emc: s.emc, ce: s.ce, ces: s.ces, ems: s.ems, cr: s.cr }, dirty }; };
+    const pickDone = () => { snap = null; set({ tsub: null, emcOpen: false, emTool: 'pen' }); };
+    const pickCancel = () => { const p = snap; snap = null; if (p) dirty = p.dirty; set({ ...(p ? p.st : {}), tsub: null, emcOpen: false, emTool: 'pen' }); };
     // 잠깐 떠서 무엇이 켜졌는지 알려 주는 말풍선 (다시 그리지 않고 스스로 사라진다)
     const tip = (t) => { s.tip = t; clearTimeout(tipT); tipT = setTimeout(() => { s.tip = null; const e = layer.querySelector('[data-k="tip"]'); if (e) e.remove(); }, 1800); };
     const editText = (i) => {
@@ -505,22 +509,24 @@ export function openDeckEditor(opts) {
       const saveBtn = root.querySelector('[data-k="save"]'), saveTx = saveBtn.textContent; saveBtn.textContent = '완료';
       const done = document.createElement('button'); done.textContent = '완료'; done.setAttribute('aria-label', '글 고치기 완료');
       Object.assign(done.style, { position: 'absolute', zIndex: 7, right: (R.right - r.right + 14) + 'px', height: '34px', padding: '0 16px', borderRadius: '17px', background: '#D9533F', color: '#fff', fontSize: '14px', fontWeight: '800', boxShadow: '0 4px 12px rgba(0,0,0,.18)' });
-      const outside = (e) => { if (e.target !== ta && !saveBtn.contains(e.target)) { if (done.contains(e.target)) e.preventDefault(); finish(); } };
-      const finish = () => {
+      const cancel = document.createElement('button'); cancel.textContent = '취소'; cancel.setAttribute('aria-label', '글 고치기 취소');
+      Object.assign(cancel.style, { position: 'absolute', zIndex: 7, height: '34px', padding: '0 16px', borderRadius: '17px', background: '#FFFFFF', color: '#2A2723', fontSize: '14px', fontWeight: '800', boxShadow: '0 4px 12px rgba(0,0,0,.18)' });
+      const outside = (e) => { if (e.target !== ta && !saveBtn.contains(e.target)) { if (cancel.contains(e.target)) { e.preventDefault(); return finish(false); } if (done.contains(e.target)) e.preventDefault(); finish(); } };
+      const finish = (keep = true) => {
         if (!inl) return; inl = null; finAt = Date.now();
         root.removeEventListener('pointerdown', outside, true);
         saveBtn.textContent = saveTx;
-        const t = ta.value.trim(); ta.remove(); done.remove();
+        const t = keep ? ta.value.trim() : ''; ta.remove(); done.remove(); cancel.remove();
         if (t && t !== c.text) { c.text = t; c.edited = true; const ems = { ...s.ems }; delete ems[i]; s.ems = ems; const cr = { ...s.cr }; delete cr[i]; s.cr = cr; dirty = true; }
         slots[i].sig = '';
         set({ tab: 'text', tsub: null, ghost: null });
       };
       inl = { finish };
-      root.append(ta, done);
+      root.append(ta, cancel, done);
       const fb = layer.querySelector('.floatbar'), fbTop = fb && fb.firstElementChild ? fb.firstElementChild.getBoundingClientRect().top : r.bottom;
       // 입력칸은 카드 안에만: 글이 길면 위로 넓히고, 그래도 넘치면 칸 안에서 밀어 본다 (아래 완료 단추 자리는 남김)
       const lim = Math.min(r.bottom, fbTop) - R.top - 56, cTop = r.top - R.top + 0.03 * r.height;
-      const fit = () => { ta.style.height = 'auto'; const need = Math.max(hgt, ta.scrollHeight + 2); const t = Math.max(cTop, Math.min(top, lim - need)), h = Math.min(need, lim - t); ta.style.top = t + 'px'; ta.style.height = h + 'px'; ta.style.overflow = ta.scrollHeight > h + 2 ? 'auto' : 'hidden'; done.style.top = (t + h + 10) + 'px'; if (ta.style.overflow === 'hidden') ta.scrollTop = 0; };
+      const fit = () => { ta.style.height = 'auto'; const need = Math.max(hgt, ta.scrollHeight + 2); const t = Math.max(cTop, Math.min(top, lim - need)), h = Math.min(need, lim - t); ta.style.top = t + 'px'; ta.style.height = h + 'px'; ta.style.overflow = ta.scrollHeight > h + 2 ? 'auto' : 'hidden'; done.style.top = cancel.style.top = (t + h + 10) + 'px'; cancel.style.right = (parseFloat(done.style.right) + done.offsetWidth + 8) + 'px'; if (ta.style.overflow === 'hidden') ta.scrollTop = 0; };
       ta.addEventListener('input', fit); fit(); ta.scrollTop = 0;
       setTimeout(() => { root.addEventListener('pointerdown', outside, true); ta.focus({ preventScroll: true }); fit(); }, 60);
       if (document.fonts) document.fonts.ready.then(() => { if (inl) fit(); });
@@ -551,9 +557,9 @@ ${btn(false, '글자 작게', fsDown, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M
 ${btn(false, `위치 ${VN[cv]}, 눌러서 바꾸기`, () => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch), ico(LIC[cv]))}
 ${btn(false, `정렬 ${HN[ch]}, 눌러서 바꾸기`, () => setL(cv + '-' + nx(['left', 'center', 'right'], ch)), ico(LIC[ch === 'center' ? 'hc' : ch]))}
 ${btn(false, `줄 간격 ${LHN[lhv]}, 눌러서 바꾸기`, () => setLh(nx(LHS, lhv)), ico(LHI[lhv], '<path d="M3 7l2-2.5L7 7M3 17l2 2.5L7 17M5 5v14"/>'))}
-${quote ? SEP + btn(sub === 'em', '하이라이트', () => { if (sub === 'em') { tip('하이라이트 끝'); set({ tsub: null, emcOpen: false }); } else { tip('하이라이트 · 강조할 글을 끌어서 칠해요'); set({ tsub: 'em', emcOpen: false }); } }, ico('M7 9h10l-1.5 4h-7zM8.5 13h7v8h-7z', '<path d="M9.5 3.5h5V9h-5z" fill="#F6D860" stroke="#F6D860"/>'))
- + btn(sub === 'role' && rt === 'title', '제목 고르기', () => { if (sub === 'role' && rt === 'title') { tip('제목 고르기 끝'); set({ tsub: null }); } else { tip('제목 · 제목으로 쓸 글을 끌어서 골라요'); set({ tsub: 'role', rTool: 'title', emcOpen: false }); } }, ico('M4 12h16M4 17h11', `<path d="M4 6h16" stroke="${RD}" stroke-width="3.2"/>`))
- + btn(sub === 'role' && rt === 'sub', '서브 고르기', () => { if (sub === 'role' && rt === 'sub') { tip('서브 고르기 끝'); set({ tsub: null }); } else { tip('서브 · 출처나 말한 사람으로 쓸 글을 끌어서 골라요'); set({ tsub: 'role', rTool: 'sub', emcOpen: false }); } }, ico('M4 6h16M4 11h16', `<path d="M4 17.5h8" stroke="${RD}" stroke-width="1.6"/>`))
+${quote ? SEP + btn(sub === 'em', '하이라이트', () => { if (sub === 'em') { tip('하이라이트 끝'); pickDone(); } else { tip('하이라이트 · 강조할 글을 끌어서 칠해요'); takeSnap(); set({ tsub: 'em', emcOpen: false }); } }, ico('M7 9h10l-1.5 4h-7zM8.5 13h7v8h-7z', '<path d="M9.5 3.5h5V9h-5z" fill="#F6D860" stroke="#F6D860"/>'))
+ + btn(sub === 'role' && rt === 'title', '제목 고르기', () => { if (sub === 'role' && rt === 'title') { tip('제목 고르기 끝'); pickDone(); } else { tip('제목 · 제목으로 쓸 글을 끌어서 골라요'); takeSnap(); set({ tsub: 'role', rTool: 'title', emcOpen: false }); } }, ico('M4 12h16M4 17h11', `<path d="M4 6h16" stroke="${RD}" stroke-width="3.2"/>`))
+ + btn(sub === 'role' && rt === 'sub', '서브 고르기', () => { if (sub === 'role' && rt === 'sub') { tip('서브 고르기 끝'); pickDone(); } else { tip('서브 · 출처나 말한 사람으로 쓸 글을 끌어서 골라요'); takeSnap(); set({ tsub: 'role', rTool: 'sub', emcOpen: false }); } }, ico('M4 6h16M4 11h16', `<path d="M4 17.5h8" stroke="${RD}" stroke-width="1.6"/>`))
  + btn(s.tsub === 'edit', '글 고치기', () => { if (inl) { inl.finish(); return; } if (Date.now() - finAt < 500) return; tip('글 고치기 · 다 고치면 다시 눌러 끝내요'); editText(s.sel); }, ico('M8.5 8.5h7M12 8.5v8', '<rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3 2.6"/>')) : ''}</div>`;
       // 하이라이트를 고르면 위에 열리는 줄: 지우개 · 강조 모양 · 강조 색
       const row2 = sub === 'em' ? `<div>${btn(s.emTool === 'erase', '지우개: 끌어서 강조 지우기', () => set({ emTool: 'erase' }), ERASE)}${SEP}
@@ -571,7 +577,9 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
         row0 = `<div style="gap:0;padding:2px 6px">${dot(def, !ec, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (ec || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = ec || '#F6D860'; p.click(); })}</div>`;
       }
       const tipRow = s.tip ? `<div data-k="tip" role="status" style="pointer-events:none;padding:6px 14px;font-size:12px;font-weight:600;color:#FFFFFF;background:rgba(42,39,35,.82)">${s.tip}</div>` : '';
-      return `<div class="floatbar" role="dialog" aria-label="글">${tipRow}${row0}${row2}${row1}</div>`;
+      // 고르는 도구가 켜져 있으면 맨 위에 취소 · 완료
+      const actRow = sub === 'em' || sub === 'role' ? `<div style="gap:6px;padding:4px"><button class="pop" ${A(pickCancel)} aria-label="취소, 켜기 전으로 되돌리기" style="background:transparent;color:${LT};padding:0 16px">취소</button><button class="pop" ${A(pickDone)} aria-label="완료" style="background:#FFFFFF;color:${DK};padding:0 16px">완료</button></div>` : '';
+      return `<div class="floatbar" role="dialog" aria-label="글">${tipRow}${actRow}${row0}${row2}${row1}</div>`;
     };
 
     const sheet = () => {
