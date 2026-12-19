@@ -1009,7 +1009,7 @@ async function openMenu({ lib = false, anchor = null } = {}) {
   dropMenu(anchor, [
     { label: '카드 전체 편집', run: () => deckSheet(b.id, null, 'all') },
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(b.id) },
-    { label: ANALYSIS ? '분석 자료 입력' : '목차 · 메모', run: inBook(() => openMaterials()) },
+    ...(ANALYSIS ? [{ label: '분석 자료 입력', run: inBook(() => openMaterials()) }] : []), // 분석이 꺼져 있으면 목차·메모는 쓸 곳이 없어 숨긴다
     { label: '삭제한 사진', n: trashN, run: () => trashSheet(b.id) },
     null,
     { label: 'PDF로 저장', run: () => exportSheet(b.id) },
