@@ -205,6 +205,7 @@ export function renderDeckCard(d, size) {
   const G = ph && ph.glass.tone ? ph.glass : null, F = ph && ph.fade.kind ? ph.fade : null;
   const [sx, st, sb] = SAFE[ratio], ex = Math.max(0, sx + 6 - 30), gBand = !!(G && G.shape === 'band'), gx = gBand ? 0 : 34 + ex;
   const fs = d.fs || 1;
+  let usedFs = fs; // 글이 길어 카드에 맞춰 줄인 실제 크기
   const hits = [];
 
   // ── 바탕 ──
@@ -316,7 +317,7 @@ export function renderDeckCard(d, size) {
       if (lay === 'quote') items.push({ kind: 'mark', h: 34 * k });
       if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
       const txt = String(d.text || ''), spans = on ? emSpans(d.em, txt.length) : [];
-      const base = 19 * f * k, em = on ? base * 1.12 : base;
+      const base = 19 * f * k, em = on ? base * 1.12 * Math.max(0.5, Math.min(3, +d.emSize || 1)) : base;
       const nf = font(base, 400, fam), ef = font(em, on ? 700 : 400, fam);
       const segs = [];
       let at = 0;
@@ -332,6 +333,7 @@ export function renderDeckCard(d, size) {
     const contentH = (b) => b.items.reduce((a, it) => a + it.h, 0) + b.gap * Math.max(0, b.items.length - 1);
     const availH = glass ? H - (30 + st + 44 + sb) * k - (pad[0] + pad[2]) * k : H - (st + sb) * k - (pad[0] + pad[2]) * k;
     while (contentH(B) > availH && fsK > 0.4) { fsK *= 0.93; B = build(fsK); }
+    usedFs = fsK;
     const ch = contentH(B);
     let boxY, boxH;
     if (glass) {
@@ -364,6 +366,7 @@ export function renderDeckCard(d, size) {
     g.textAlign = 'left';
   }
 
+  c.__fs = usedFs;
   c.__hits = hits.map((h) => ({ i: h.i, x: h.x / W, y: h.y / H, w: h.w / W, h: h.h / H })); // 글자마다 자리(0~1): 편집 화면에서 끌어 고르기에 쓴다
   // ── 안전 영역 표시(편집 화면에서만) ──
   if (d.guide) {

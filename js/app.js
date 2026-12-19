@@ -200,7 +200,7 @@ function renderStage0() {
     broken.replaceChildren(
       el('h3', { text: '이미지를 열 수 없어요' }),
       el('p', { text: `${itemLabel(it)} · ${it.status === 'missing' ? '보관된 파일이 비어 있어요' : '파일이 손상되었거나 읽을 수 없어요'}.\n같은 페이지에 원본 사진을 다시 넣을 수 있어요.` , style: 'white-space:pre-line' }),
-      el('button', { onclick: () => $('#inReplace').click(), text: '원본 사진 다시 넣기' }),
+      el('button', { onclick: () => openAlbum($('#inReplace'), (f) => replaceCurrent(f[0])), text: '원본 사진 다시 넣기' }),
       ...(ANALYSIS && it.kind === 'analysis' ? [el('button', { class: 'btn sub', onclick: () => regenerateAnalysis(it), text: '분석 다시 만들기' })] : []),
     );
     pgTools(false);
@@ -1934,7 +1934,7 @@ function coverSheet() {
     el('h2', { text: '표지' }),
     el('div', { class: 'menu-list' },
       item('shoot', '다시 찍기', '새로 찍은 사진으로 표지를 바꿔요', () => $('#inReshoot').click(), 'camera'),
-      item('album', '앨범에서 고르기', '갖고 있는 사진으로 표지를 바꿔요', () => $('#inCoverAlbum').click(), 'photo'),
+      item('album', '앨범에서 고르기', '갖고 있는 사진으로 표지를 바꿔요', () => openAlbum($('#inCoverAlbum'), (f) => reshootCover(f[0])), 'photo'),
       item('design', '표지 꾸미기', '카드 편집기에서 테마 · 색 · 사진을 골라요', () => designCover(), 'design'),
       isShot(it) ? item('crop', '자르기 · 형광펜', '사진에서 표지만 남기고 잘라요', () => { goTo(S.items.indexOf(it)); editPhoto(); }, 'crop') : null),
   ]);
