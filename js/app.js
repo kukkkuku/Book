@@ -319,9 +319,9 @@ function toggleGrid(force) {
     }),
     sel ? null : el('button', { class: 'pg-tile add', 'aria-label': '앨범에서 사진 넣기', onclick: () => { toggleGrid(false); $('#actAdd').click(); } }, el('span', { class: 'pg-img', text: '＋' }), el('small', { text: '사진 넣기' }))),
     sel ? el('div', { class: 'pg-bar' },
-      el('button', { class: 'pg-act', disabled: !sel.size, onclick: () => shareMany(pickedIds(sel)) }, ico('share'), el('span', { text: '공유' })),
-      el('button', { class: 'pg-act', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스 만들기' })),
-      el('button', { class: 'pg-act danger', disabled: !sel.size, onclick: () => deleteMany(pickedIds(sel)) }, ico('trash'), el('span', { text: sel.size ? `${sel.size}장 삭제` : '삭제' }))) : null);
+      el('button', { class: 'pg-act', 'aria-label': '공유', disabled: !sel.size, onclick: () => shareMany(pickedIds(sel)) }, ico('share'), el('span', { text: '공유' })),
+      el('button', { class: 'pg-act', 'aria-label': '카드뉴스 만들기', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스 만들기' })),
+      el('button', { class: 'pg-act danger', 'aria-label': sel.size ? `${sel.size}장 삭제` : '삭제', disabled: !sel.size, onclick: () => deleteMany(pickedIds(sel)) }, ico('trash'), el('span', { text: sel.size ? `${sel.size}장 삭제` : '삭제' }))) : null);
   g.hidden = false; g.scrollTop = keep; $('#btnGrid').classList.add('on');
 }
 // 고른 순서가 아니라 페이지 순서대로

@@ -980,3 +980,13 @@ svg.ln .ac { stroke: #F0655B; }
 .pg-bar .pg-act.danger { background: var(--danger); color: #fff; }
 .pg-bar .pg-act.danger svg { stroke: #fff; } .pg-bar .pg-act.danger svg .ac { stroke: #fff; }
 .pg-bar .pg-act:disabled { opacity: .45; }
+/* 모아보기 선택 기능 줄: 카드 편집기 아래 탭처럼 화면 맨 아래 아이콘 줄 */
+.pg-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; display: flex; justify-content: space-around; align-items: center; gap: 0;
+  padding: 8px 28px calc(18px + var(--sab)); background: linear-gradient(180deg, rgba(243,238,234,.88), #F3EEEA 40%); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.pg-bar .pg-act { flex: 0 0 auto; width: 64px; height: 44px; border-radius: 14px; background: transparent; box-shadow: none; flex-direction: row; gap: 0; color: var(--ink); }
+.pg-bar .pg-act span { display: none; }
+.pg-bar .pg-act svg { width: 24px; height: 24px; }
+.pg-bar .pg-act:active { background: rgba(234,226,220,.8); }
+.pg-bar .pg-act.danger { background: transparent; color: var(--danger); }
+.pg-bar .pg-act.danger svg, .pg-bar .pg-act.danger svg .ac { stroke: var(--danger); }
+#bookView.selecting #pageGrid { padding-bottom: calc(96px + var(--sab)); }
