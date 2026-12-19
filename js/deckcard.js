@@ -214,6 +214,8 @@ export function renderDeckCard(d, size) {
   const layout = d.layout || T.layout;
   const [sx, st, sb] = SAFE[ratio], ex = Math.max(0, sx + 6 - 30), gBand = !!(G && G.shape === 'band'), gx = gBand ? 0 : 34 + ex;
   const fs = d.fs || 1;
+  // 글 카드 아래 책 정보 줄: 선 · 굵은 책 제목 · 저자 · 오른쪽 아래 독서 아틀라스
+  const foot = kind === 'quote' && d.series !== false && !!(d.title || d.author), fh = foot ? 78 : 0;
   let usedFs = fs; // 글이 길어 카드에 맞춰 줄인 실제 크기
   const hits = [];
 
@@ -261,7 +263,23 @@ export function renderDeckCard(d, size) {
   if (d.series !== false) {
   g.fillStyle = (photo ? T : T0).sub; g.font = font(9 * k, 700, FONT_UI); // 상자 밖 글씨는 바탕 색에 맞춘다
   spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), Math.max(22, sx + 6) * k, (18 + st + 9) * k, 1.6 * k, 'left');
-  if (d.handle) { g.font = font(9 * k, 400, FONT_UI); spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
+  if (d.handle) { g.font = font(9 * k, 400, FONT_UI); if (foot) spaced(g, '@' + d.handle, W - Math.max(22, sx + 6) * k, (18 + st + 9) * k, 1 * k, 'right'); else spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
+  }
+  if (foot) {
+    const P = photo ? T : T0, mx = Math.max(22, sx + 6) * k, fw = W - 2 * mx, yb = H - (sb + 16) * k;
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = font(8.5 * k, 500, FONT_UI); g.fillStyle = P.sub; g.textAlign = 'right'; g.fillText('독서 아틀라스', W - mx, yb); g.textAlign = 'left';
+    const au = String(d.author || '');
+    let ay = yb - 15 * k;
+    if (au) { g.font = font(10.5 * k, 400, FONT_UI); g.fillStyle = P.sub; let a = au; while (a.length > 1 && g.measureText(a).width > fw) a = a.slice(0, -2) + '…'; g.fillText(a, mx, ay); }
+    else ay += 6 * k;
+    let tz = 15, tt = String(d.title || '');
+    g.font = font(tz * k, 800, FONT_UI);
+    while (tz > 10 && g.measureText(tt).width > fw) { tz -= 0.5; g.font = font(tz * k, 800, FONT_UI); }
+    while (tt.length > 1 && g.measureText(tt).width > fw) tt = tt.slice(0, -2) + '…';
+    const ty = ay - (au ? 17 : 4) * k;
+    g.fillStyle = P.ink; if (tt) g.fillText(tt, mx, ty);
+    g.save(); g.globalAlpha = 0.35; g.fillStyle = P.sub; g.fillRect(mx, ty - (tz + 11) * k, fw, Math.max(1, 0.6 * k)); g.restore();
   }
 
   // ── 강조 모양 ──
@@ -360,7 +378,7 @@ export function renderDeckCard(d, size) {
         items.push({ kind: 'rich', lines, lhK: blh, h: lines.reduce((a, l) => a + l.size * blh, 0) });
       }
       // 맨 아래 작은 글: 서브로 고른 글 + 출처·책 제목·저자
-      const ssz = 11 * f * k, sf = font(ssz, 400, fam), tail = [d.source, d.title ? '《' + d.title + '》' : '', d.author].filter(Boolean).join(', ');
+      const ssz = 11 * f * k, sf = font(ssz, 400, fam), tail = [d.source, ...(foot ? [] : [d.title ? '《' + d.title + '》' : '', d.author])].filter(Boolean).join(', '); // 책 정보 줄이 있으면 제목·저자는 아래 줄에만
       if (sp.length) {
         const lines = layoutRich(g, [{ t: '— ', font: sf, size: ssz, nohit: true }, ...segsOf(sp, sf, sf, ssz, ssz, false), ...(tail ? [{ t: ', ' + tail, font: sf, size: ssz, nohit: true }] : [])], innerW);
         items.push({ kind: 'rich', lines, lhK: 1.5, ink: T.sub, h: lines.reduce((a, l) => a + l.size * 1.5, 0) });
@@ -369,14 +387,14 @@ export function renderDeckCard(d, size) {
     };
     let B = build(fsK);
     const contentH = (b) => b.items.reduce((a, it) => a + it.h, 0) + b.gap * Math.max(0, b.items.length - 1);
-    const availH = glass ? H - (30 + st + 44 + sb) * k - (pad[0] + pad[2]) * k : H - (st + sb) * k - (pad[0] + pad[2]) * k;
+    const availH = glass ? H - (30 + st + 44 + sb + fh) * k - (pad[0] + pad[2]) * k : H - (st + sb + fh) * k - (pad[0] + pad[2]) * k;
     while (contentH(B) > availH && fsK > 0.4) { fsK *= 0.93; B = build(fsK); }
     usedFs = fsK;
     const ch = contentH(B);
     let boxY, boxH;
     if (glass) {
       boxH = ch + (pad[0] + pad[2]) * k;
-      boxY = G.pos === 'top' ? (30 + st) * k : G.pos === 'bottom' ? H - (14 + sb) * k - boxH : (H - boxH) / 2;
+      boxY = G.pos === 'top' ? (30 + st) * k : G.pos === 'bottom' ? H - (14 + sb + fh) * k - boxH : (H - boxH) / 2;
       // 뒤를 흐리게 비추는 유리 판
       const r = gBand ? 0 : 14 * k;
       const bl = softBlurCanvas(c, (G.blur || 14) * k);
@@ -388,7 +406,7 @@ export function renderDeckCard(d, size) {
       const sh = g.createLinearGradient(0, boxY, 0, boxY + boxH); sh.addColorStop(0, 'rgba(255,255,255,.22)'); sh.addColorStop(0.45, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(boxX, boxY, boxW, boxH); // 위쪽 반짝임
       g.restore();
       if (!gBand) { g.save(); rrect(g, boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1, r); g.strokeStyle = G.tone === 'dark' ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.5)'; g.lineWidth = (G.tone === 'dark' ? 1 : 1.5) * k; g.stroke(); g.restore(); }
-    } else { boxY = st * k; boxH = H - (st + sb) * k; }
+    } else { boxY = st * k; boxH = H - (st + sb + fh) * k; }
     const inX = boxX + pad[3] * k, inTop = boxY + pad[0] * k, inH = boxH - (pad[0] + pad[2]) * k;
     let y = glass ? inTop : vj === 'top' ? inTop : vj === 'bottom' ? inTop + inH - ch : inTop + (inH - ch) / 2;
     const ix = (w) => (align === 'center' ? inX + (innerW - w) / 2 : align === 'right' ? inX + innerW - w : inX);
