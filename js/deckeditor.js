@@ -390,8 +390,8 @@ export function openDeckEditor(opts) {
       }
       if (step === 'box') {
         const lite = ph.glass.tone !== 'dark', pos = ph.glass.pos || 'center', PN = { top: '위', center: '가운데', bottom: '아래' };
-        up += `<div>${pills([['box', '박스'], ['band', '가로 띠']], ph.glass.shape || 'box', (id) => setGlass({ shape: id }))}${SEP}${tbI(lite ? '밝은 상자, 눌러서 어둡게' : '어두운 상자, 눌러서 밝게', () => setGlass({ tone: lite ? 'dark' : 'light' }), lite ? 'M12 8a4 4 0 1 0 0.01 0zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4' : 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z')}${tbI(`자리 ${PN[pos]}, 눌러서 바꾸기`, () => setGlass({ pos: pos === 'top' ? 'center' : pos === 'center' ? 'bottom' : 'top' }), LIC[pos])}</div>`;
-        up += dsl('진하기', 0.05, 0.7, 0.02, ph.glass.op, (v) => setGlass({ op: v }));
+        const band = ph.glass.shape === 'band';
+        up += `<div style="width:min(340px,calc(100vw - 32px));padding:4px 10px">${tbI(band ? '가로 띠, 눌러서 박스로' : '박스, 눌러서 가로 띠로', () => setGlass({ shape: band ? 'box' : 'band' }), band ? 'M2 9h20v6H2z' : 'M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z')}${tbI(lite ? '밝은 상자, 눌러서 어둡게' : '어두운 상자, 눌러서 밝게', () => setGlass({ tone: lite ? 'dark' : 'light' }), lite ? 'M12 8a4 4 0 1 0 0.01 0zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4' : 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z')}${tbI(`자리 ${PN[pos]}, 눌러서 바꾸기`, () => setGlass({ pos: pos === 'top' ? 'center' : pos === 'center' ? 'bottom' : 'top' }), LIC[pos])}${SEP}<input class="rng" type="range" min="0.05" max="0.7" step="0.02" value="${ph.glass.op}" ${I((v) => setGlass({ op: v }))} aria-label="진하기" style="--p:${pct(ph.glass.op, 0.05, 0.7)};flex:1;min-width:0;margin:0 6px"></div>`;
       }
       return `<div class="floatbar" role="dialog" aria-label="사진">${up}${main}</div>`;
     };
