@@ -264,12 +264,11 @@ function renderTrack() {
     if (u && img.getAttribute('src') !== u) img.src = u;
     slot.classList.toggle('on', i === S.idx);
   });
-  const n = S.items.length, W = 9;
-  let a0 = Math.max(0, Math.min(S.idx - 4, n - W)); const a1 = Math.min(n, a0 + W);
-  $('#trackDots').replaceChildren(...Array.from({ length: a1 - a0 }, (_, k) => {
-    const i = a0 + k, edge = n > W && ((k === 0 && a0 > 0) || (k === a1 - a0 - 1 && a1 < n));
-    return el('i', { class: (i === S.idx ? 'on' : '') + (edge ? ' far' : '') });
-  }));
+  // 몇 쪽 중 몇 쪽: 편집기와 같은 ‹ 3 / 22 › (점은 쪽이 많으면 맞지 않아서 숫자로)
+  const n = S.items.length, dots = $('#trackDots');
+  dots.removeAttribute('aria-hidden'); dots.hidden = n < 2;
+  const arrow = (d) => { const j = S.idx + d, ok = j >= 0 && j < n; const b = el('button', { class: 'td-b', type: 'button', 'aria-label': d < 0 ? '앞 쪽' : '다음 쪽', disabled: !ok, onclick: () => ok && tapSlot(j) }); b.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`; return b; };
+  dots.replaceChildren(arrow(-1), el('span', { 'aria-label': `${n}쪽 중 ${S.idx + 1}쪽` }, el('b', { text: String(S.idx + 1) }), ` / ${n}`), arrow(1));
   const it = currentItem();
   $('#trackInfo').textContent = it ? `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}` : '';
   if (!trackLock) scrollTrackTo(S.idx, true);
