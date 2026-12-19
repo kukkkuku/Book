@@ -244,6 +244,7 @@ export function openDeckEditor(opts) {
       if (ems.length && emphOf(s.sel) === 'none') { const t = thAt(s.sel).emph; o.ce = { ...s.ce, [s.sel]: t && t !== 'none' ? t : 'underline' }; } // 강조 모양이 꺼진 카드에서 고르면 다시 켠다
       hold = !!live; try { change(o); } finally { hold = false; }
     };
+    const cutEms = (list, a, b) => list.flatMap(([x, y]) => (y <= a || x >= b) ? [[x, y]] : [[x, Math.min(y, a)], [Math.max(x, b), y]].filter(([p, q]) => q > p)); // 지우개: 끈 부분만 강조에서 뺀다
     const setEm = (a, b, live, base) => { const t = CARDS[s.sel].text; let [x, y] = tidy(t, a, b); if (y <= x) [x, y] = [a, b]; putEms([...(base || emOf(s.sel)), [x, y]], live); }; // 있던 강조는 두고 하나 더한다
     slots.forEach((sl, i) => {
       // 아이폰은 touch-action만으로는 옆 넘김이 멈추지 않아서, 글 메뉴가 열린 지금 카드에서는 손가락 넘김을 직접 막는다
@@ -262,15 +263,16 @@ export function openDeckEditor(opts) {
         if (!pickD.moved) return;
         const b = hitAt(i, e, pickD.hits); if (b == null) return;
         const lo = Math.min(pickD.a, b), hi = Math.max(pickD.a, b) + 1; // 끌면 글자 단위 그대로
-        if (pickD.lo !== lo || pickD.hi !== hi) { pickD.lo = lo; pickD.hi = hi; setEm(lo, hi, true, pickD.base); }
+        if (pickD.lo !== lo || pickD.hi !== hi) { pickD.lo = lo; pickD.hi = hi; if (s.emTool === 'erase') putEms(cutEms(pickD.base, lo, hi), true); else setEm(lo, hi, true, pickD.base); }
       });
       const end = () => {
         if (!pickD || pickD.i !== i) return;
         const d = pickD; pickD = null; swallow = true; setTimeout(() => { swallow = false; }, 400);
         if (d.moved) { refresh(); return; }
-        // 누르기만 하면 그 낱말 하나를 더한다 (이미 강조된 곳을 누르면 그 강조만 뺀다)
+        // 누르기만 하면 그 낱말 하나를 더한다 (이미 강조된 곳을 누르면 그 강조만 뺀다 · 지우개일 때는 빼기만)
         const cur = emOf(s.sel), hit = cur.findIndex(([x, y]) => d.a >= x && d.a < y);
         if (hit >= 0) { putEms(cur.filter((_, k) => k !== hit), false); return; }
+        if (s.emTool === 'erase') return;
         const t = CARDS[s.sel].text; let a = d.a, b = d.a + 1;
         const SEP = /[\s"'“”‘’「」『』()\[\].,!?…·:;]/; // 따옴표·문장부호에서도 끊는다
         if (SEP.test(t[a])) return;
@@ -443,7 +445,7 @@ export function openDeckEditor(opts) {
 <button class="icob" ${A(() => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch))} aria-label="위치 ${VN[cv]}, 눌러서 바꾸기">${svgL(LIC[cv], '#1E1C1A')}</button>
 <button class="icob" ${A(() => setL(cv + '-' + nx(['left', 'center', 'right'], ch)))} aria-label="정렬 ${HN[ch]}, 눌러서 바꾸기">${svgL(LIC[ch === 'center' ? 'hc' : ch], '#1E1C1A')}</button>
 </div></div>`,
-        em: `<div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { if (id === 'none') { const off = em === 'none' || !hasEm; return `<button class="etile" ${A(() => change({ ems: { ...s.ems, [s.sel]: [] } }))} aria-pressed="${off}" aria-label="강조 없음" style="box-shadow:${off ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${off ? '#FFFFFF' : '#F4F0EA'}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2.8 2.8a2 2 0 0 1 0 2.8L12 18.4H8.4z" stroke="#1E1C1A"/><path d="M9.4 9.8l5.6 5.6" stroke="#1E1C1A"/><path d="M13 20h7" stroke="#F0655B"/></svg></button>`; } const on = id === em && hasEm; return `<button class="etile" ${A(() => { if (!hasEm) { const ems = { ...s.ems }; delete ems[s.sel]; s.ems = ems; dirty = true; } setEmph(id); })} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">${id === 'none' ? '<span style="font-family:inherit;font-size:12px;font-weight:800;color:#6E675E">없음</span>' : '가'}</span></button>`; }).join('')}</div></div>
+        em: `<div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { if (id === 'none') { const off = s.emTool === 'erase'; return `<button class="etile" ${A(() => set({ emTool: 'erase' }))} aria-pressed="${off}" aria-label="지우개: 끌어서 강조 지우기" style="box-shadow:${off ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${off ? '#FFFFFF' : '#F4F0EA'}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2.8 2.8a2 2 0 0 1 0 2.8L12 18.4H8.4z" stroke="#1E1C1A"/><path d="M9.4 9.8l5.6 5.6" stroke="#1E1C1A"/><path d="M13 20h7" stroke="#F0655B"/></svg></button>`; } const on = id === em && s.emTool !== 'erase'; return `<button class="etile" ${A(() => { s.emTool = 'pen'; setEmph(id); })} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">${id === 'none' ? '<span style="font-family:inherit;font-size:12px;font-weight:800;color:#6E675E">없음</span>' : '가'}</span></button>`; }).join('')}</div></div>
 ${em !== 'none' ? `<div class="trow"><div style="display:flex;flex:1;justify-content:space-between;align-items:center">${dot(def, !s.emc, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (s.emc || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = s.emc || '#F6D860'; p.click(); })}</div></div>` : ''}`,
       };
       return `<div style="display:flex;flex-direction:column;gap:14px;padding:2px 20px 0">${segBar}<div style="display:flex;flex-direction:column;gap:14px;min-height:96px">${groups[sub]}</div></div>`;
