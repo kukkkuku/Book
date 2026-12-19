@@ -46,3 +46,20 @@ export function buildPdf(pages, { title = '' } = {}) {
   push(xref + `trailer\n<< /Size ${total} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`);
   return new Blob(chunks, { type: 'application/pdf' });
 }
+
+// 이미지(PNG 등) 여러 장 → 한 장이 한 쪽인 PDF. 투명한 곳은 흰 바탕으로 채운다.
+export async function imagesToPdf(blobs, { title = '', maxSide = 2400 } = {}) {
+  const pages = [];
+  for (const b of blobs) {
+    const bm = await createImageBitmap(b);
+    const k = Math.min(1, maxSide / Math.max(bm.width, bm.height));
+    const w = Math.max(1, Math.round(bm.width * k)), h = Math.max(1, Math.round(bm.height * k));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bm, 0, 0, w, h);
+    if (bm.close) bm.close();
+    const jb = await new Promise((ok, no) => cv.toBlob((x) => (x ? ok(x) : no(new Error('이미지를 바꾸지 못했어요'))), 'image/jpeg', 0.92));
+    pages.push({ jpeg: new Uint8Array(await jb.arrayBuffer()), w, h });
+    cv.width = cv.height = 0;
+  }
+  return buildPdf(pages, { title });
+}

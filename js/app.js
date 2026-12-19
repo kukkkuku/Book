@@ -11,6 +11,8 @@ import { renderAnalysis, renderCoverCard, coverCardColors } from './render.js';
 import { parseToc, tocToText, materialsHash } from './textproc.js';
 import { prettyIsbn } from './isbn.js';
 import { exportBookPdf } from './export.js';
+import { imagesToPdf } from './pdf.js';
+import { pickFormat } from './fmtpick.js';
 import { openEditor } from './editor.js';
 import { THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
@@ -332,6 +334,9 @@ const pickedIds = (sel) => S.items.filter((x) => sel.has(x.id)).map((x) => x.id)
 // 고른 이미지 여러 장을 한 번에 공유(사진 앱 저장 · 메시지 · 인스타 등)
 async function shareMany(ids) {
   if (!ids.length || S.busy) return;
+  const fmt = await pickFormat({ n: ids.length, title: `${ids.length}장 공유` });
+  if (!fmt) return;
+  if (fmt === 'pdf') return sharePdf(ids.map((id) => S.items.find((x) => x.id === id)).filter(Boolean));
   setBusy(true);
   let files = [];
   try {
@@ -411,6 +416,7 @@ function pageMenu(anchor) {
     { label: '사진 앱에 저장 · 공유', run: () => shareItem(it) },
     { label: '인스타로 보내기', run: () => instaSheet(S.book.id, { only: [it.id] }) },
     { label: 'PNG로 저장', run: () => downloadItem(it) },
+    { label: 'PDF로 저장 · 공유', run: () => sharePdf([it]) },
     null,
     { label: '이 페이지 삭제', danger: true, run: () => deleteCurrent() },
   ]);
@@ -1047,6 +1053,7 @@ async function toggleImageMenu() {
     el('span', {}, el('b', { icon, text: label }), sub ? el('small', { text: sub }) : null));
   menu.replaceChildren(
     item('download', 'PNG로 저장', '파일로 내려받아요', () => downloadItem(it)),
+    item('book', 'PDF로 저장 · 공유', '파일 앱에 저장하거나 문서로 보내요', () => sharePdf([it])),
     item('share', '사진 앱에 저장 · 공유', 'iPhone에서는 ‘이미지 저장’을 고르세요', () => shareItem(it)),
     item('insta', '인스타로 보내기', '이 이미지를 스토리·피드로', () => instaSheet(S.book.id, { only: [it.id] })),
     );
@@ -1355,6 +1362,24 @@ async function downloadItem(it) {
     setTimeout(() => URL.revokeObjectURL(a.href), 20000);
     if (!isNative) toast('PNG로 저장했어요 (다운로드 폴더/파일 앱)');
   } catch (e) { toast('PNG를 만들지 못했어요: ' + (e.message || e)); }
+}
+// 고른 페이지들을 PDF 한 파일로 만들어 공유 (파일 앱에 저장도 여기서)
+async function sharePdf(items) {
+  if (!items.length || S.busy) return;
+  setBusy(true);
+  let file = null;
+  try {
+    toast(`PDF ${items.length}쪽을 만드는 중이에요`);
+    const blobs = []; for (const it of items) blobs.push(await itemPngBlob(it));
+    const title = S.book ? S.book.title : '독서 아틀라스';
+    const pdf = await imagesToPdf(blobs, { title });
+    const name = items.length === 1 ? itemFileName(items[0]).replace(/\.png$/, '.pdf') : `${safeFileName(title || 'book')}-${items.length}쪽.pdf`;
+    file = new File([pdf], name, { type: 'application/pdf' });
+  } catch (e) { toast('PDF를 만들지 못했어요: ' + (e.message || e)); }
+  finally { setBusy(false); }
+  if (!file) return;
+  try { await shareFiles([file], { title: S.book ? S.book.title : '' }); }
+  catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
 }
 async function shareItem(it) {
   try {

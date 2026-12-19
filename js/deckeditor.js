@@ -4,6 +4,8 @@ import { openAlbum } from './native.js';
 import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, pickEm, emSpans, SAFE, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
 import { newCanvas } from './draw.js';
 import { icon } from './icons.js';
+import { imagesToPdf } from './pdf.js';
+import { pickFormat } from './fmtpick.js';
 
 const ICONS = { src: [['M3 5h13v14H3z', 'none', '#1E1C1A'], ['M3 15l4-4 3 3 2-2 4 4', 'none', '#1E1C1A'], ['M17 3v6M14 6h6', 'none', '#F0655B']], filter: [['M12 4a8 8 0 0 1 0 16z', '#F0655B', 'none'], ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z', 'none', '#1E1C1A']], orig: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 16l5-5 4 4 2.5-2.5L21 19', 'none', '#1E1C1A'], ['M16 6.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], dark: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 4h18v16H3z', 'rgba(30,28,26,.55)', 'none'], ['M15 7.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], blurall: [['M4 8c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A'], ['M4 12c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#F0655B'], ['M4 16c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A']], fade: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M6 14h2M11 14h2M16 14h2M6 17h12', 'none', '#F0655B']], box: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M7 9h10v6H7z', '#F0655B', 'none'], ['M9 12h6', 'none', '#FFFFFF']] };
 const toolSvg = (id) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[id].map(([d, f, s]) => `<path d="${d}" fill="${f}" stroke="${s}"/>`).join('')}</svg>`;
@@ -916,10 +918,15 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     const pickEdit = () => { const i = [...(s.pick || [])].sort((a, b) => a - b)[0]; if (i == null) return; s.sel = i; set({ view: 'edit', pick: null }); requestAnimationFrame(() => to(i, false)); };
     const pickShare = async () => {
       const list = [...(s.pick || [])].sort((a, b) => a - b); if (!list.length) return;
-      toast(`카드 ${list.length}장을 이미지로 만드는 중이에요`);
+      const fmt = await pickFormat({ n: list.length, title: `카드 ${list.length}장 공유` }); if (!fmt) return;
+      const bt = (opts.book && opts.book.title) || 'card';
+      toast(fmt === 'pdf' ? `카드 ${list.length}장을 PDF로 만드는 중이에요` : `카드 ${list.length}장을 이미지로 만드는 중이에요`);
       try {
-        const files = [];
-        for (const i of list) { const cv = await draw(i, null, false); const b = await new Promise((ok) => cv.toBlob(ok, 'image/png')); files.push(new File([b], `${(opts.book && opts.book.title) || 'card'}-${String(i + 1).padStart(2, '0')}.png`, { type: 'image/png' })); }
+        const blobs = [];
+        for (const i of list) { const cv = await draw(i, null, false); blobs.push(await new Promise((ok) => cv.toBlob(ok, 'image/png'))); }
+        const files = fmt === 'pdf'
+          ? [new File([await imagesToPdf(blobs, { title: bt })], `${bt}-카드${list.length}장.pdf`, { type: 'application/pdf' })]
+          : blobs.map((b, k) => new File([b], `${bt}-${String(list[k] + 1).padStart(2, '0')}.png`, { type: 'image/png' }));
         if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files });
         else toast('이 기기에서는 공유할 수 없어요');
       } catch (e) { if (e && e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
