@@ -392,6 +392,24 @@ export function openDeckEditor(opts) {
         <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 22px 4px">${curPal.c.map((c, i) => { const on = cur.bgk !== 'photo' && !cur.hex && i === cur.idx, nb = curPal.c[i + 1] || curPal.c[i - 1]; return `<button class="dot5" ${A(() => setOne({ bgk: grad ? 'grad' : 'flat', idx: i, hex: '' }))} aria-pressed="${on}" aria-label="이 카드 색 ${i + 1}" style="background:${grad ? `linear-gradient(135deg,${c},${nb})` : c};box-shadow:0 0 0 3px #FFFFFF,0 0 0 5px ${on ? '#1E1C1A' : 'transparent'},0 3px 8px rgba(60,40,20,.16)"></button>`; }).join('')}${(() => { const on = cur.bgk !== 'photo' && !!cur.hex; return `<button class="dot5" ${A(() => { const p = root.querySelector('[data-f="bgpicker"]'); p.value = cur.hex || curPal.c[cur.idx] || '#FFFFFF'; p.click(); })} aria-pressed="${on}" aria-label="바탕색 직접 고르기" style="background:${on ? cur.hex : 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)'};box-shadow:0 0 0 3px #FFFFFF,0 0 0 5px ${on ? '#1E1C1A' : 'transparent'},0 3px 8px rgba(60,40,20,.16)"></button>`; })()}</div></div>`;
     };
 
+    // 테마·색도 효과·사진과 같은 떠 있는 어두운 툴바
+    const themeBar = () => `<div class="floatbar" role="dialog" aria-label="테마"><div data-keep="themes" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:10px;padding:8px 12px 6px;scrollbar-width:none">${THEMES.map((t) => { const on = t.id === thAt(s.sel).id; return `<button ${A(() => pickTheme(t))} aria-pressed="${on}" aria-label="${t.name}" style="flex-shrink:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px"><span aria-hidden="true" style="width:40px;height:50px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'}"><canvas data-tt="${t.id}" style="display:block;width:40px;height:50px"></canvas></span><span style="font-size:9px;font-weight:700;white-space:nowrap;color:${on ? '#FFFFFF' : '#A89F94'};font-family:${DFONTS[t.font].replace(/"/g, "'")}">${t.name}</span></button>`; }).join('')}</div></div>`;
+    const colorBar = () => {
+      const cur = colorAt(s.sel), curPal = palOf(cur.pal), grad = cur.bgk === 'grad', LT = '#E8E1D7', DK = '#2A2723';
+      const SEP = '<span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>';
+      const strip = (p, w, h) => `<span aria-hidden="true" style="display:flex;width:${w}px;height:${h}px;border-radius:${h / 2}px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)">${p.c.map((c) => `<span style="flex:1;background:${c}"></span>`).join('')}</span>`;
+      const ring = (on) => `0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'},inset 0 0 0 1px rgba(255,255,255,.15)`;
+      // 팔레트 단추를 누르면 위에 팔레트 줄이 열린다
+      const up = s.palOpen ? `<div data-keep="pals" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:8px;padding:8px 10px;scrollbar-width:none">${PALS.map((p) => { const on = p.id === cur.pal; return `<button ${A(() => { if (WHOLE) shuffleAll(p); else setOne({ pal: p.id, hex: '' }); })} aria-pressed="${on}" aria-label="팔레트 ${p.name}" style="flex-shrink:0;padding:3px;border-radius:12px;background:${on ? '#FFFFFF' : 'transparent'}">${strip(p, 46, 18)}</button>`; }).join('')}</div>` : '';
+      const dots = curPal.c.map((c, i) => { const on = cur.bgk !== 'photo' && !cur.hex && i === cur.idx, nb = curPal.c[i + 1] || curPal.c[i - 1]; return `<button ${A(() => setOne({ bgk: grad ? 'grad' : 'flat', idx: i, hex: '' }))} aria-pressed="${on}" aria-label="이 카드 색 ${i + 1}" style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:22px;height:22px;border-radius:11px;background:${grad ? `linear-gradient(135deg,${c},${nb})` : c};box-shadow:${ring(on)}"></span></button>`; }).join('');
+      const hon = cur.bgk !== 'photo' && !!cur.hex;
+      const custom = `<button ${A(() => { const p = root.querySelector('[data-f="bgpicker"]'); p.value = cur.hex || curPal.c[cur.idx] || '#FFFFFF'; p.click(); })} aria-pressed="${hon}" aria-label="바탕색 직접 고르기" style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:22px;height:22px;border-radius:11px;background:${hon ? cur.hex : 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)'};box-shadow:${ring(hon)}"></span></button>`;
+      const palBtn = `<button class="tb" ${A(() => set({ palOpen: !s.palOpen }))} aria-label="팔레트 고르기" aria-expanded="${!!s.palOpen}" style="width:50px;background:${s.palOpen ? '#FFFFFF' : 'transparent'}">${strip(curPal, 34, 14)}</button>`;
+      const gradBtn = `<button class="tb" ${A(() => setOne({ bgk: grad ? 'flat' : 'grad' }))} aria-pressed="${grad}" aria-label="그라데이션" style="width:38px;background:${grad ? '#FFFFFF' : 'transparent'}"><span aria-hidden="true" style="width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,${curPal.c[0]},${curPal.c[2] || curPal.c[1]});box-shadow:0 0 0 1.5px ${grad ? DK : LT}"></span></button>`;
+      const mix = WHOLE ? `<button class="tb" ${A(() => shuffleAll(curPal))} aria-label="카드 색 다시 섞기" style="width:38px;background:transparent;color:${LT}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c4 0 6 10 10 10h4"/><path d="M3 17h4c1.5 0 2.7-1.4 3.7-3.2M13.3 10.2C14.3 8.4 15.5 7 17 7h4"/><path d="M18 4l3 3-3 3" stroke="#F0655B"/><path d="M18 14l3 3-3 3" stroke="#F0655B"/></svg></button>` : '';
+      return `<div class="floatbar" role="dialog" aria-label="색">${up}<div>${palBtn}${SEP}${dots}${custom}${SEP}${gradBtn}${mix}</div></div>`;
+    };
+
     // 사진 도구: 글 도구와 같은 떠 있는 어두운 툴바
     const photoBar = (mode) => {
       const fxm = mode === 'fx';
@@ -409,12 +427,13 @@ export function openDeckEditor(opts) {
       const dsl = (name, min, max, st, val, fn) => `<div style="width:min(300px,calc(100vw - 48px));gap:10px;padding:0 16px"><span style="flex-shrink:0;font-size:12px;font-weight:700;color:${LT}">${name}</span><input class="rng" type="range" min="${min}" max="${max}" step="${st}" value="${val}" ${I((v) => fn(v))} aria-label="${name}" style="--p:${pct(val, min, max)}"></div>`;
       // 맨 아래 줄: 도구들
       const MINE = ['filter', 'dark', 'blurall', 'fade', 'box']; // 사진을 꾸미는 것은 모두 효과 탭에
-      const main = `<div>${TOOLS.filter(([id]) => MINE.includes(id)).map(([id, name, p], k) => {
+      const SHOW = MINE.filter((id) => hasP || ['fade', 'box'].includes(id)); // 지금 못 쓰는 도구는 아예 띄우지 않는다
+      const main = `<div>${TOOLS.filter(([id]) => SHOW.includes(id)).map(([id, name, p], k) => {
         const on = id === step || (!!p && id === pLook);
         const off = !hasP && !['fade', 'box'].includes(id);
         // 효과는 한 번 누르면 켜고 조절 줄을 열고, 켜진 효과를 한 번 더 누르면 끈다(원본으로)
         const fn = () => { if (off) return toast(fxm ? '사진이 있을 때만 써요' : '먼저 사진을 넣어 주세요'); if (!p) return set({ pstep: step === id ? null : id, showBook: false }); if (id === pLook && step === id) { setPh({ ...NOFX }); return set({ pstep: null }); } if (id !== pLook) setPh(p); set({ pstep: id, showBook: false }); };
-        return (k === 3 ? SEP : '') + `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`;
+        return (id === 'fade' && k > 0 ? SEP : '') + `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${name}" style="width:38px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};opacity:${off ? 0.35 : 1}">${icoL(id)}</button>`;
       }).join('')}</div>`;
       // 위로 펼쳐지는 줄
       let up = '';
@@ -454,11 +473,13 @@ export function openDeckEditor(opts) {
     };
 
     // 글 고치기: 카드 위 글 자리에 그대로 입력칸을 겹쳐 바로 고친다 (저장하면 발췌한 문장에도 반영)
-    let inl = null;
+    let inl = null, finAt = 0, tipT = 0;
+    // 잠깐 떠서 무엇이 켜졌는지 알려 주는 말풍선 (다시 그리지 않고 스스로 사라진다)
+    const tip = (t) => { s.tip = t; clearTimeout(tipT); tipT = setTimeout(() => { s.tip = null; const e = layer.querySelector('[data-k="tip"]'); if (e) e.remove(); }, 1800); };
     const editText = (i) => {
-      const c = CARDS[i]; if (!c || c.kind !== 'quote' || inl) return;
+      const c = CARDS[i]; if (!c || c.kind !== 'quote' || inl || Date.now() - finAt < 500) return; // 끝내려고 누른 손가락이 다시 열지 않게
       const sl = slots[i], hs = sl.hits || [];
-      set({ tab: null, emphOpen: false, ghost: i }); // 카드의 글은 감추고 그 자리에 입력칸을 겹친다
+      set({ tab: 'text', tsub: 'edit', emphOpen: false, ghost: i }); // 카드의 글은 감추고 그 자리에 입력칸을 겹친다. 글 툴바는 그대로 두고 글 고치기 단추가 켜진다
       const R = root.getBoundingClientRect(), r = sl.el.getBoundingClientRect();
       let x0 = 0.1, x1 = 0.9, y0 = 0.35, y1 = 0.65, lhN = 0.05;
       if (hs.length) {
@@ -481,17 +502,18 @@ export function openDeckEditor(opts) {
       Object.assign(done.style, { position: 'absolute', zIndex: 7, right: (R.right - r.right + 14) + 'px', height: '34px', padding: '0 16px', borderRadius: '17px', background: '#D9533F', color: '#fff', fontSize: '14px', fontWeight: '800', boxShadow: '0 4px 12px rgba(0,0,0,.18)' });
       const outside = (e) => { if (e.target !== ta && !saveBtn.contains(e.target)) { if (done.contains(e.target)) e.preventDefault(); finish(); } };
       const finish = () => {
-        if (!inl) return; inl = null;
+        if (!inl) return; inl = null; finAt = Date.now();
         root.removeEventListener('pointerdown', outside, true);
         saveBtn.textContent = saveTx;
         const t = ta.value.trim(); ta.remove(); done.remove();
         if (t && t !== c.text) { c.text = t; c.edited = true; const ems = { ...s.ems }; delete ems[i]; s.ems = ems; const cr = { ...s.cr }; delete cr[i]; s.cr = cr; dirty = true; }
         slots[i].sig = '';
-        set({ tab: 'text', ghost: null });
+        set({ tab: 'text', tsub: null, ghost: null });
       };
       inl = { finish };
       root.append(ta, done);
-      const maxH = r.bottom - R.top - 56 - top;
+      const fb = layer.querySelector('.floatbar'), fbTop = fb && fb.firstElementChild ? fb.firstElementChild.getBoundingClientRect().top : r.bottom;
+      const maxH = Math.min(r.bottom, fbTop) - R.top - 56 - top; // 아래 툴바에 가리지 않게
       const fit = () => { ta.style.height = 'auto'; const h = Math.min(maxH, Math.max(hgt, ta.scrollHeight + 2)); ta.style.height = h + 'px'; ta.style.overflow = ta.scrollHeight > h + 2 ? 'auto' : 'hidden'; done.style.top = (top + h + 10) + 'px'; };
       ta.addEventListener('input', fit); fit(); ta.scrollTop = 0;
       setTimeout(() => { root.addEventListener('pointerdown', outside, true); ta.focus(); }, 60);
@@ -506,22 +528,26 @@ export function openDeckEditor(opts) {
       const LHS = [1.75, 2.1, 1.45], lhv = LHS.includes(s.clh[s.sel]) ? s.clh[s.sel] : 1.75, LHN = { 1.75: '보통', 2.1: '넓게', 1.45: '좁게' };
       const LHI = { 1.75: 'M11 7h10M11 12h10M11 17h10', 2.1: 'M11 5h10M11 12h10M11 19h10', 1.45: 'M11 9h10M11 12h10M11 15h10' };
       const VN = { top: '위', center: '가운데', bottom: '아래' }, HN = { left: '왼쪽', center: '가운데', right: '오른쪽' };
+      const rt = s.rTool === 'sub' ? 'sub' : 'title';
       const def = tOf(s.sel).accent, ec = s.emc, sub = s.tsub === 'font' || ((s.tsub === 'em' || s.tsub === 'role') && quote) ? s.tsub : null;
       const LT = '#E8E1D7', DK = '#2A2723', RD = '#F0655B';
-      const btn = (on, aria, fn, inner, w = 36) => `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:${w}px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${inner}</button>`;
+      const btn = (on, aria, fn, inner, w = 33) => `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:${w}px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${inner}</button>`;
       const ico = (d, extra = '') => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${extra}</svg>`;
       const SEP = '<span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>';
       const ERASE = ico('M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2.8 2.8a2 2 0 0 1 0 2.8L12 18.4H8.4zM9.4 9.8l5.6 5.6', `<path d="M13 20h7" stroke="${RD}"/>`);
       const emc = ec || def;
       const prev = (id) => `<span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:700;line-height:1.1;color:${id === 'gold' ? (ec || '#F0655B') : id === 'box' ? '#1E1C1A' : 'currentColor'};background:${id === 'marker' ? `linear-gradient(transparent 52%,${ec || '#F6D860'} 52%)` : id === 'box' ? (ec || '#FFFFFF') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || RD}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || RD} 1.5px` : 'none'};padding:${id === 'box' ? '0 3px' : '0 1px'};border-radius:2px">가</span>`;
       // 맨 아래 줄: 글꼴 · 크기 · 위치 · 정렬 · 하이라이트 · 편집
-      const row1 = `<div>${btn(sub === 'font', '글꼴', () => set({ tsub: sub === 'font' ? null : 'font', emcOpen: false }), '<span style="font-family:\'Gowun Batang\',serif;font-size:15px;font-weight:700">Aa</span>')}${SEP}
+      const row1 = `<div style="gap:0;padding:4px 6px;max-width:calc(100vw - 8px)">${btn(sub === 'font', '글꼴', () => set({ tsub: sub === 'font' ? null : 'font', emcOpen: false }), '<span style="font-family:\'Gowun Batang\',serif;font-size:15px;font-weight:700">Aa</span>')}${SEP}
 ${btn(false, '글자 크게', fsUp, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M18 3.5v6M15 6.5h6"/>'))}
 ${btn(false, '글자 작게', fsDown, ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M15 6.5h6"/>'))}${SEP}
 ${btn(false, `위치 ${VN[cv]}, 눌러서 바꾸기`, () => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch), ico(LIC[cv]))}
 ${btn(false, `정렬 ${HN[ch]}, 눌러서 바꾸기`, () => setL(cv + '-' + nx(['left', 'center', 'right'], ch)), ico(LIC[ch === 'center' ? 'hc' : ch]))}
 ${btn(false, `줄 간격 ${LHN[lhv]}, 눌러서 바꾸기`, () => setLh(nx(LHS, lhv)), ico(LHI[lhv], '<path d="M3 7l2-2.5L7 7M3 17l2 2.5L7 17M5 5v14"/>'))}
-${quote ? SEP + btn(sub === 'em', '하이라이트', () => set({ tsub: sub === 'em' ? null : 'em', emcOpen: false }), ico('M7 9h10l-1.5 4h-7zM8.5 13h7v8h-7z', '<path d="M9.5 3.5h5V9h-5z" fill="#F6D860" stroke="#F6D860"/>')) + (sub === 'role' ? `<button class="tb" ${A(() => (s.rTool === 'sub' ? set({ tsub: null }) : set({ rTool: 'sub' })))} aria-pressed="true" aria-label="${s.rTool === 'sub' ? '서브' : '제목'} 고르는 중, 눌러서 바꾸기" style="width:46px;background:#FFFFFF;color:${DK};font-size:${s.rTool === 'sub' ? 11 : 14}px;font-weight:${s.rTool === 'sub' ? 500 : 800}">${s.rTool === 'sub' ? '서브' : '제목'}</button>` : btn(false, '제목·서브 고르기', () => set({ tsub: 'role', rTool: 'title', emcOpen: false }), ico('M4 12h11M4 18h7', `<path d="M4 6h16" stroke="${RD}" stroke-width="3"/>`))) + btn(false, '글 고치기', () => editText(s.sel), ico('M8.5 8.5h7M12 8.5v8', '<rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3 2.6"/>')) : ''}</div>`;
+${quote ? SEP + btn(sub === 'em', '하이라이트', () => { if (sub === 'em') { tip('하이라이트 끝'); set({ tsub: null, emcOpen: false }); } else { tip('하이라이트 · 강조할 글을 끌어서 칠해요'); set({ tsub: 'em', emcOpen: false }); } }, ico('M7 9h10l-1.5 4h-7zM8.5 13h7v8h-7z', '<path d="M9.5 3.5h5V9h-5z" fill="#F6D860" stroke="#F6D860"/>'))
+ + btn(sub === 'role' && rt === 'title', '제목 고르기', () => { if (sub === 'role' && rt === 'title') { tip('제목 고르기 끝'); set({ tsub: null }); } else { tip('제목 · 제목으로 쓸 글을 끌어서 골라요'); set({ tsub: 'role', rTool: 'title', emcOpen: false }); } }, ico('M4 12h16M4 17h11', `<path d="M4 6h16" stroke="${RD}" stroke-width="3.2"/>`))
+ + btn(sub === 'role' && rt === 'sub', '서브 고르기', () => { if (sub === 'role' && rt === 'sub') { tip('서브 고르기 끝'); set({ tsub: null }); } else { tip('서브 · 출처나 말한 사람으로 쓸 글을 끌어서 골라요'); set({ tsub: 'role', rTool: 'sub', emcOpen: false }); } }, ico('M4 6h16M4 11h16', `<path d="M4 17.5h8" stroke="${RD}" stroke-width="1.6"/>`))
+ + btn(s.tsub === 'edit', '글 고치기', () => { if (inl) { inl.finish(); return; } if (Date.now() - finAt < 500) return; tip('글 고치기 · 다 고치면 다시 눌러 끝내요'); editText(s.sel); }, ico('M8.5 8.5h7M12 8.5v8', '<rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="3 2.6"/>')) : ''}</div>`;
       // 하이라이트를 고르면 위에 열리는 줄: 지우개 · 강조 모양 · 강조 색
       const row2 = sub === 'em' ? `<div>${btn(s.emTool === 'erase', '지우개: 끌어서 강조 지우기', () => set({ emTool: 'erase' }), ERASE)}${SEP}
 ${EMPHS.filter(([id]) => id !== 'none').map(([id, name]) => btn(id === em && s.emTool !== 'erase', name, () => { s.emTool = 'pen'; setEmph(id); }, prev(id))).join('')}${SEP}
@@ -537,7 +563,8 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
         const dot = (css, on, aria, fn) => `<button ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:20px;height:20px;border-radius:10px;background:${css};box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'},inset 0 0 0 1px rgba(255,255,255,.15)"></span></button>`;
         row0 = `<div style="gap:0;padding:2px 6px">${dot(def, !ec, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (ec || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = ec || '#F6D860'; p.click(); })}</div>`;
       }
-      return `<div class="floatbar" role="dialog" aria-label="글">${row0}${row2}${row1}</div>`;
+      const tipRow = s.tip ? `<div data-k="tip" role="status" style="pointer-events:none;padding:6px 14px;font-size:12px;font-weight:600;color:#FFFFFF;background:rgba(42,39,35,.82)">${s.tip}</div>` : '';
+      return `<div class="floatbar" role="dialog" aria-label="글">${tipRow}${row0}${row2}${row1}</div>`;
     };
 
     const sheet = () => {
@@ -598,7 +625,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       if (s.emphOpen && !s.tab) h += emphPop();
       if (s.tab === 'text') h += textBar();
       else if (s.tab === 'photo' || s.tab === 'fx') h += photoBar(s.tab);
-      else if (s.tab) h += sheet();
+      else if (s.tab === 'theme') h += themeBar(); else if (s.tab === 'color') h += colorBar(); else if (s.tab) h += sheet();
       if (s.view === 'grid') h += grid();
       if (s.view === 'big') h += big();
       h += nav();
