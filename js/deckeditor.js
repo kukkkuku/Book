@@ -809,7 +809,19 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       fillMinis();
       pump();
     }
-    layer.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && layer.contains(b)) { e.stopPropagation(); const f = acts[+b.dataset.a]; if (f) f(e); } });
+    // 글자 없는 아이콘 단추를 누르면 그 위에 이름을 잠깐 띄운다 (따로 안내를 띄우는 단추는 그 안내만)
+    const bub = document.createElement('div'); bub.setAttribute('role', 'status');
+    Object.assign(bub.style, { position: 'fixed', zIndex: 60, pointerEvents: 'none', padding: '5px 11px', borderRadius: '12px', background: 'rgba(30,28,26,.92)', color: '#FFFFFF', fontSize: '12px', fontWeight: '700', whiteSpace: 'nowrap', opacity: '0', transition: 'opacity .18s', boxShadow: '0 4px 12px rgba(0,0,0,.2)' });
+    document.body.append(bub); let bubT = 0;
+    const showBub = (txt, rc) => {
+      bub.textContent = txt; bub.style.opacity = '1';
+      const w = bub.offsetWidth; bub.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, rc.left + rc.width / 2 - w / 2)) + 'px'; bub.style.top = Math.max(6, rc.top - 34) + 'px';
+      clearTimeout(bubT); bubT = setTimeout(() => { bub.style.opacity = '0'; }, 1300);
+    };
+    layer.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && layer.contains(b)) { e.stopPropagation(); const f = acts[+b.dataset.a];
+      const lab = (b.getAttribute('aria-label') || '').split(/[,:]/)[0].trim(), iconOnly = lab && b.textContent.trim().length <= 2, rc = b.getBoundingClientRect(), tip0 = s.tip;
+      if (f) f(e);
+      if (iconOnly && s.tip === tip0) showBub(lab, rc); } });
     // 끌개: 끄는 동안에는 판을 다시 만들지 않고 값과 카드만 바꾼다
     layer.addEventListener('input', (e) => {
       const r = e.target.closest('[data-in]'); if (!r) return;
@@ -864,7 +876,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     function finish(r, quiet) {
       if (closed) return; closed = true;
       window.removeEventListener('resize', onResize);
-      root.remove(); style.remove(); document.body.classList.remove('ce-open');
+      root.remove(); style.remove(); bub.remove(); document.body.classList.remove('ce-open');
       if (appEl) appEl.inert = wasInert;
       layer.querySelectorAll('img[data-bp]').forEach((im) => im.src && URL.revokeObjectURL(im.src));
       if (!quiet) resolve(r);
