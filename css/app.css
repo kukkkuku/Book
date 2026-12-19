@@ -990,3 +990,11 @@ svg.ln .ac { stroke: #F0655B; }
 .pg-bar .pg-act.danger { background: transparent; color: var(--danger); }
 .pg-bar .pg-act.danger svg, .pg-bar .pg-act.danger svg .ac { stroke: var(--danger); }
 #bookView.selecting #pageGrid { padding-bottom: calc(96px + var(--sab)); }
+/* 발췌 문장 골라 카드 한 장으로 */
+.ex-item.ex-pick { display: block; width: 100%; text-align: left; position: relative; padding-right: 44px; cursor: pointer; }
+.ex-item.ex-pick .pg-check { position: absolute; right: 12px; top: 14px; }
+.ex-item.ex-pick.on { box-shadow: 0 0 0 2.5px var(--coral); }
+.ex-item.ex-pick.on .pg-check { background: var(--coral) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center/16px no-repeat; box-shadow: none; }
+.ex-pickbar { position: sticky; bottom: 0; padding: 12px 0 4px; margin-top: 10px; background: linear-gradient(180deg, rgba(255,255,255,0), #fff 30%); }
+#sheet .ex-pickbar { background: var(--paper); margin: 10px -16px calc(-16px - var(--sab)); padding: 12px 16px calc(16px + var(--sab)); box-shadow: 0 -8px 16px var(--paper); }
+#sheet .ex-pickbar .btn:disabled { opacity: .45; }

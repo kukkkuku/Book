@@ -1564,10 +1564,11 @@ async function editPhoto() {
     });
   } catch (e) { toast('편집을 열지 못했어요: ' + (e.message || e)); } finally { setBusy(false); }
 }
-async function excerptsSheet(bookId) {
+async function excerptsSheet(bookId, { pick = false } = {}) {
   const book = await DB.getBook(bookId);
   if (!book) return;
   const list = book.excerpts || [];
+  if (pick) return excerptsPickSheet(bookId, list);
   const have = new Set((await DB.listItems(bookId)).map((x) => x.id));
   const deckIds = ((book.deck && book.deck.cards) || []).map((c) => c.itemId).filter((id) => id && have.has(id)); // 만들어 둔 카드 페이지
   const rows = list.length ? list.map((x, i) => el('div', { class: 'ex-item' },
@@ -1592,9 +1593,38 @@ async function excerptsSheet(bookId) {
     list.length ? el('div', { class: 'row', style: 'margin:4px 0 10px' },
       el('button', { class: 'btn accent', style: 'flex:1.4', icon: 'cards', text: `카드뉴스 만들기 (${list.length + 2}장)`, onclick: () => deckSheet(bookId) }),
       deckIds.length ? el('button', { class: 'btn sub', style: 'flex:1', icon: 'insta', text: '인스타로', onclick: () => { closeSheet(true); instaSheet(bookId, { only: deckIds }); } }) : null) : null,
+    list.length > 1 ? el('button', { class: 'btn sub', style: 'width:100%;margin:0 0 10px', icon: 'check', text: '여러 문장을 골라 카드 한 장으로', onclick: () => excerptsSheet(bookId, { pick: true }) }) : null,
     ...rows,
     el('div', { class: 'row', style: 'margin-top:12px' },
       el('button', { class: 'btn accent', text: '＋ 직접 추가', onclick: async () => { const t = await askText('발췌할 문장', '', '책에서 기억하고 싶은 문장을 적어요'); if (t && t.trim()) { await addExcerpt(bookId, t.trim()); } excerptsSheet(bookId); } })),
+  ]);
+}
+
+// 발췌 문장 여러 개를 골라 카드 한 장으로: 고른 문장을 목록 순서대로 이어 새 발췌로 담고, 그 카드를 카드 편집기에서 연다
+function excerptsPickSheet(bookId, list) {
+  const sel = new Set();
+  const go = el('button', { class: 'btn accent', style: 'flex:1.6', icon: 'cards', disabled: true, text: '카드 한 장으로', onclick: async () => {
+    const picked = list.filter((x) => sel.has(x.id));
+    if (picked.length < 2) return;
+    const text = picked.map((x) => String(x.text || '').trim()).filter(Boolean).join('\n');
+    const source = [...new Set(picked.map((x) => String(x.source || '').trim()).filter(Boolean))].join(' · ');
+    const id = await addExcerpt(bookId, text, '', source);
+    closeSheet(true);
+    deckSheet(bookId, id, 'one');
+  } });
+  const head = el('b', { text: '두 개 이상 골라 주세요' });
+  const sync = () => { go.disabled = sel.size < 2; go.lastChild.textContent = sel.size >= 2 ? `${sel.size}개를 카드 한 장으로` : '카드 한 장으로'; head.textContent = sel.size ? `${sel.size}개 골랐어요` : '두 개 이상 골라 주세요'; };
+  openSheet([
+    el('h2', { text: '카드 한 장에 넣을 문장' }),
+    el('p', { class: 'hint' }, head, ' · 고른 문장은 목록 순서대로 이어져요'),
+    ...list.map((x) => {
+      const row = el('button', { class: 'ex-item ex-pick', 'aria-pressed': 'false', onclick: () => {
+        sel.has(x.id) ? sel.delete(x.id) : sel.add(x.id);
+        const on = sel.has(x.id); row.classList.toggle('on', on); row.setAttribute('aria-pressed', String(on)); sync();
+      } }, el('i', { class: 'pg-check', 'aria-hidden': 'true' }), el('p', { class: 'ex-text', text: x.text, style: 'white-space:pre-line' }), x.source ? el('p', { class: 'ex-source', text: `— ${x.source}` }) : null);
+      return row;
+    }),
+    el('div', { class: 'row ex-pickbar' }, el('button', { class: 'btn sub', style: 'flex:1', text: '취소', onclick: () => excerptsSheet(bookId) }), go),
   ]);
 }
 
