@@ -936,3 +936,4 @@ svg.ln .ac { stroke: #F0655B; }
 .page-more { width: 40px; height: 34px; border-radius: 17px; font-size: 20px; font-weight: 800; line-height: 1; color: var(--ink); letter-spacing: 1px; }
 .page-more:active { background: rgba(234,226,220,.85); }
 .big-x.more { left: auto; right: 14px; font-size: 20px; font-weight: 800; letter-spacing: 1px; }
+

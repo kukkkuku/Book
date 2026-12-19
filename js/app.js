@@ -237,8 +237,6 @@ function renderTrack() {
   $('#bookView').classList.toggle('trackmode', on);
   $('#bookView').classList.toggle('bigmode', !!S.big && !!S.book && !S.preview);
   $('#track').hidden = !on;
-  $('#bigClose').hidden = !(S.big && S.book && !S.preview);
-  $('#bigMore').hidden = $('#bigClose').hidden || !S.pgOn;
   $('#pageMore').hidden = !S.pgOn;
   if (!on) return;
   const row = $('#trackRow');
@@ -273,10 +271,8 @@ function scrollTrackTo(i, smooth) {
 }
 function tapSlot(i) {
   if (S.busy) return;
-  if (i !== S.idx) { S.idx = i; hideStatus(); renderStage(); return; }
-  S.big = true; renderStage(); requestAnimationFrame(() => zFit()); // 지금 카드를 누르면 크게 보기
+  if (i !== S.idx) { S.idx = i; hideStatus(); renderStage(); } // 옆 카드를 누르면 그 페이지로
 }
-function closeBig() { if (!S.big) return; S.big = false; renderStage(); requestAnimationFrame(() => scrollTrackTo(S.idx, false)); }
 function bindTrack() {
   const row = $('#trackRow');
   row.addEventListener('scroll', () => {
@@ -288,7 +284,6 @@ function bindTrack() {
       if (best !== S.idx) { S.idx = best; hideStatus(); trackLock = true; renderStage(); trackLock = false; }
     }, 90);
   }, { passive: true });
-  $('#bigClose').onclick = () => closeBig();
 }
 // 모아보기: 모든 페이지를 바둑판으로
 function toggleGrid(force) {
@@ -2044,7 +2039,6 @@ function bindStage() {
   st.addEventListener('wheel', (e) => { if ($('#stageImg').hidden) return; e.preventDefault(); const r = st.getBoundingClientRect(); zZoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
   $('#pageMore').onclick = (e) => pageMenu(e.currentTarget);
-  $('#bigMore').onclick = (e) => pageMenu(e.currentTarget);
   $('#turnBtn').onclick = () => turnCurrent();
   window.addEventListener('resize', () => zFit());
   window.addEventListener('keydown', (e) => {
@@ -2085,7 +2079,7 @@ function bindInputs() {
   $('#actAnalyze').hidden = !ANALYSIS; $('#bookView').classList.toggle('no-analysis', !ANALYSIS);
   $('#menuBack').onclick = () => closeAnalyzeMenu();
   $('#btnSettings').onclick = openSettings;
-  $('#btnBack').onclick = () => { if (!$('#pageGrid').hidden) return toggleGrid(false); if (S.big) return closeBig(); leaveBook(); }; // 모아보기 · 크게 보기 → 카드 줄 → 서재
+  $('#btnBack').onclick = () => { if (!$('#pageGrid').hidden) return toggleGrid(false); leaveBook(); }; // 모아보기 · 크게 보기 → 카드 줄 → 서재
   $('#btnGrid').onclick = () => toggleGrid();
 }
 
