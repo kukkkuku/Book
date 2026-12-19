@@ -947,6 +947,7 @@ async function openMenu({ lib = false, anchor = null } = {}) {
   const inBook = (fn) => async () => { if (lib) await openBookFromLibrary(b.id); fn(); }; // 책 화면에 결과가 보이는 일은 책을 연 뒤에
   // 다른 곳에 있는 일은 두지 않는다: 정보 수정은 책 화면 제목 옆 ✎, 폴더 이동은 책 카드를 꾹 눌러 끌기, 카드뉴스는 발췌한 문장에서
   dropMenu(anchor, [
+    { label: '카드 전체 편집', run: () => deckSheet(b.id, null, 'all') },
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(b.id) },
     { label: ANALYSIS ? '분석 자료 입력' : '목차 · 메모', run: inBook(() => openMaterials()) },
     { label: '삭제한 사진', n: trashN, run: () => trashSheet(b.id) },
@@ -1692,7 +1693,7 @@ function instaReady(book, files, f, handle, back, cap) {
 
 // ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────
 // 카드뉴스 묶음: 표지 · 발췌 문장마다 한 장 · 마무리 카드를 한 화면에서 꾸미고, 저장하면 카드마다 페이지 한 장으로 담는다
-async function deckSheet(bookId, startKey = null) {
+async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all') {
   const book = await DB.getBook(bookId);
   if (!book) return;
   const items = await DB.listItems(bookId);
@@ -1703,7 +1704,7 @@ async function deckSheet(bookId, startKey = null) {
   try { const all = (await DB.listBooks()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); no = Math.max(1, all.findIndex((b) => b.id === bookId) + 1); } catch (e) { /* 1 */ }
   closeSheet(true);
   const r = await openDeckEditor({
-    book, excerpts: book.excerpts || [], saved: book.deck || null, startKey, handle, no, toast,
+    book, excerpts: book.excerpts || [], saved: book.deck || null, startKey, mode, handle, no, toast,
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
     bookPhotos: await bookPhotoList(bookId), coverBlob: coverIt ? coverIt.blob : null,
   });
