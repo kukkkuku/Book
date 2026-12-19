@@ -294,6 +294,27 @@ export function openDeckEditor(opts) {
       const custom = s.emc && !base.some((c) => c.toLowerCase() === s.emc.toLowerCase()) ? s.emc : '';
       const dot = (css, on, aria, fn) => `<button class="dot" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:24px;height:24px;background:${css};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},inset 0 0 0 1px rgba(0,0,0,.08)"></button>`;
       const ec = s.emc;
+      // 강조할 부분 고르기: 문장의 낱말을 눌러서 고른다 (문장 카드에서만)
+      let pickRow = '';
+      const card = CARDS[s.sel];
+      if (card.kind === 'quote' && em !== 'none' && String(card.text || '').trim()) {
+        const t = card.text, words = []; const re = /\S+/g; let m;
+        while ((m = re.exec(t))) words.push([m.index, m.index + m[0].length]);
+        const [rs, re2] = emOf(s.sel), selW = words.map((w, k) => (w[0] < re2 && w[1] > rs ? k : -1)).filter((k) => k >= 0);
+        const setRange = (a, b) => { // 앞뒤 문장부호는 빼고 강조한다
+          let x = words[a][0], y = words[b][1];
+          while (y > x && /[.,!?。…"'”’)\]]/.test(t[y - 1])) y--;
+          while (x < y && /["'“‘(\[]/.test(t[x])) x++;
+          change({ ems: { ...s.ems, [s.sel]: y > x ? [x, y] : [words[a][0], words[b][1]] } });
+        };
+        const tapW = (k) => {
+          if (selW.includes(k)) { if (selW.length === 1) change({ ems: { ...s.ems, [s.sel]: [0, 0] } }); else setRange(k, k); }
+          else if (!selW.length) setRange(k, k);
+          else setRange(Math.min(selW[0], k), Math.max(selW[selW.length - 1], k));
+        };
+        pickRow = `<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:11px;font-weight:700;color:#8A837A">강조할 부분 · 낱말을 눌러 늘리고, 고른 낱말을 다시 누르면 줄여요</span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;max-height:132px;overflow-y:auto">${words.map((w, k) => { const on = selW.includes(k); return `<button ${A(() => tapW(k))} aria-pressed="${on}" style="height:28px;padding:0 8px;border-radius:8px;font-size:13px;font-weight:${on ? 700 : 500};display:inline-flex;align-items:center;background:${on ? '#1E1C1A' : '#F4F0EA'};color:${on ? '#FFFFFF' : '#2A2723'}">${esc(t.slice(w[0], w[1]))}</button>`; }).join('')}</div></div>`;
+      }
       return `<div style="display:flex;flex-direction:column;gap:14px;padding:2px 20px 0">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <div style="flex:1;display:flex;align-items:center;gap:8px;margin-right:14px"><span aria-hidden="true" style="font-size:11px;font-weight:700;color:#8A837A">가</span>
@@ -304,6 +325,7 @@ export function openDeckEditor(opts) {
           </div></div>
         <div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { const on = id === em; return `<button class="etile" ${A(() => change({ emph: id }))} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">가</span></button>`; }).join('')}</div></div>
         ${em !== 'none' ? `<div class="trow"><div style="display:flex;flex:1;justify-content:space-between;align-items:center">${dot(def, !s.emc, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (s.emc || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = s.emc || '#F6D860'; p.click(); })}</div></div>` : ''}
+        ${pickRow}
       </div>`;
     };
 
