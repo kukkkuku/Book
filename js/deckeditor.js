@@ -602,7 +602,9 @@ export function openDeckEditor(opts) {
       const del = mk('빼기', '이 글 상자 빼기', '#FFFFFF', '#D9533F'), cancel = mk('취소', '글 상자 고치기 취소', '#FFFFFF', '#2A2723'), ok = mk('완료', '글 상자 완료', '#D9533F', '#FFFFFF');
       bar.append(...(isNew ? [] : [del]), cancel, ok);
       // 카드에 그릴 때와 같은 방식으로 글자 크기를 맞춘다: 상자 높이에 맞춰 시작해서 넘치면 줄인다
-      const fitFont = () => { const hh = bx.h * r.height; let fs = Math.min(44 * kk, hh * 0.85); ta.style.fontSize = fs + 'px'; let n = 0; while (n++ < 40 && fs > 8 && (ta.scrollHeight > ta.clientHeight + 1 || ta.scrollWidth > ta.clientWidth + 1)) { fs *= 0.93; ta.style.fontSize = fs + 'px'; } };
+      const fitFont = () => { const hh = bx.h * r.height; ta.style.padding = '4px'; let fs = Math.min(44 * kk, hh * 0.85); ta.style.fontSize = fs + 'px'; let n = 0; while (n++ < 40 && fs > 8 && (ta.scrollHeight > ta.clientHeight + 1 || ta.scrollWidth > ta.clientWidth + 1)) { fs *= 0.93; ta.style.fontSize = fs + 'px'; }
+        // 카드에 그릴 때처럼 글을 상자 위아래 가운데에 둔다
+        const H0 = ta.clientHeight; ta.style.height = '0px'; const ch = ta.scrollHeight; ta.style.height = '100%'; ta.style.paddingTop = (4 + Math.max(0, (H0 - ch) / 2)) + 'px'; };
       const place = () => {
         Object.assign(wrap.style, { left: (ox + bx.x * r.width - P) + 'px', top: (oy + bx.y * r.height - P) + 'px', width: (bx.w * r.width + 2 * P) + 'px', height: (bx.h * r.height + 2 * P) + 'px' });
         const below = oy + (bx.y + bx.h) * r.height + 12; bar.style.top = (below + 44 > oy + r.height ? Math.max(oy + 6, oy + bx.y * r.height - 46) : below) + 'px';
@@ -776,11 +778,13 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
         const chk = pk ? `<span aria-hidden="true" style="position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:${on ? '#D9533F' : 'rgba(255,255,255,.85)'};box-shadow:0 0 0 1.5px ${on ? '#FFFFFF' : 'rgba(60,40,25,.25)'}">${on ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span>` : '';
         return `<button class="thumb" ${A(fn)} aria-pressed="${pk ? on : false}" aria-label="${i + 1}번째 카드 ${pk ? (on ? '고름, 눌러서 풀기' : '고르기') : '크게 보기'}"><span style="display:block;width:100%;aspect-ratio:300/${RATIO_H[s.ratio]};position:relative;overflow:hidden;border-radius:8px;box-shadow:0 0 0 1px rgba(60,40,25,.08),0 2px 6px rgba(60,40,25,.12),0 8px 18px rgba(60,40,25,.12);outline:2px solid ${on ? '#D9533F' : 'transparent'};outline-offset:3px"><canvas data-th="${i}" style="width:100%;height:100%;display:block;opacity:${pk && !on ? 0.75 : 1}"></canvas>${chk}</span><span style="font-family:'Gowun Batang',serif;font-size:12px;font-weight:700;color:${on ? '#2A2723' : '#A39B90'}">${String(i + 1).padStart(2, '0')}</span></button>`;
       }).join('');
+      // 첫 화면 카드가 없으면 맨 앞에 만들기 칸을 둔다
+      const addCell = introAt() < 0 ? `<button class="thumb" ${A(() => addIntro())} aria-label="첫 화면 카드 만들기"><span style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;aspect-ratio:300/${RATIO_H[s.ratio]};border-radius:8px;border:1.5px dashed #C9BFB2;color:#8A7F72;font-size:12px;font-weight:700;box-sizing:border-box"><span aria-hidden="true" style="font-size:24px;line-height:1">+</span>첫 화면</span><span style="display:block;margin-top:6px;font-size:12px;color:transparent">0</span></button>` : '';
       const ic = (d) => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
       const ab = (t, d, fn, ok, red) => `<button ${A(fn)} ${ok ? '' : 'aria-disabled="true"'} aria-label="${t}" style="display:flex;flex-direction:column;align-items:center;gap:3px;min-width:58px;padding:6px 8px;border-radius:14px;color:${red ? '#FF8A7A' : '#E8E1D7'};opacity:${ok ? 1 : 0.35};font-size:11px;font-weight:700">${ic(d)}${t}</button>`;
       const bar = pk ? `<div style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;gap:2px;padding:6px 8px;border-radius:24px;background:rgba(42,39,35,.96);box-shadow:0 10px 28px rgba(0,0,0,.25)">
         ${ab('편집', 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', pickEdit, n > 0)}${ab('공유', 'M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v7h14v-7', pickShare, n > 0)}${ab('인스타', 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8.5a3.5 3.5 0 1 0 0.01 0zM17.3 6.7h.01', pickInsta, n > 0)}${ab('빼기', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pickDel, n > 0, true)}</div>` : '';
-      return `<div class="grid" style="padding-bottom:${pk ? 110 : 30}px">${head}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px">${cells}</div>${bar}</div>`;
+      return `<div class="grid" style="padding-bottom:${pk ? 110 : 30}px">${head}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px">${addCell}${cells}</div>${bar}</div>`;
     };
     const big = () => {
       const bi = s.big, H = RATIO_H[s.ratio], bigS = Math.min((root.clientWidth - 94) / 300, (root.clientHeight - 224) / H);
@@ -847,7 +851,10 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     layer.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && layer.contains(b)) { e.stopPropagation(); const f = acts[+b.dataset.a];
       const lab = (b.getAttribute('aria-label') || '').split(/[,:]/)[0].trim(), iconOnly = lab && b.textContent.trim().length <= 2 && !/[가-힣]/.test(b.textContent) && !b.closest('.nav, .grid, .big'), rc = b.getBoundingClientRect(), tip0 = s.tip;
       if (f) f(e);
-      if (iconOnly && s.tip === tip0) showBub(lab, rc); } });
+      if (iconOnly && s.tip === tip0) { // 누른 뒤 위에 조절 줄이 새로 생기면 그 줄을 가리지 않게 떠 있는 툴바 맨 위에 띄운다
+        const fb = layer.querySelector('.floatbar'), ft = fb ? fb.getBoundingClientRect().top : rc.top;
+        showBub(lab, { left: rc.left, width: rc.width, top: Math.min(rc.top, ft) });
+      } } });
     // 끌개: 끄는 동안에는 판을 다시 만들지 않고 값과 카드만 바꾼다
     layer.addEventListener('input', (e) => {
       const r = e.target.closest('[data-in]'); if (!r) return;
