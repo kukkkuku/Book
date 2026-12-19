@@ -1,7 +1,7 @@
 // 카드 묶음 편집기: 책 한 권의 표지 · 발췌 문장 카드들 · 마무리 카드를 옆으로 넘기며 한꺼번에 꾸민다.
 // 화면 구성은 설계 시안(휴대폰 카드 편집 화면)과 같다: 위 줄(뒤로 · 카드 편집 · 모아보기 · 저장), 넘기는 카드, 점, 아래 메뉴(비율 · 테마 · 색 · 사진 · 글)
 import { openAlbum } from './native.js';
-import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, pickEm, emSpans, SAFE, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
+import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, setPart, pickEm, emSpans, SAFE, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
 import { newCanvas } from './draw.js';
 import { icon } from './icons.js';
 import { imagesToPdf } from './pdf.js';
@@ -172,7 +172,7 @@ export function openDeckEditor(opts) {
     const thAt = (i) => themeOf(s.ct[i] || s.th); // 카드마다 따로 고른 테마가 있으면 그것
     const emphOf = (i = s.sel) => s.ce[i] || (s.ct[i] ? thAt(i).emph : s.emph || th().emph);
     const colorAt = (i) => s.cc[i] || { bgk: 'flat', pal: thAt(i).pal, idx: flowIdx(thAt(i), N)[i] };
-    const layoutAt = (i) => s.cl[i] || thAt(i).layout;
+    const layoutAt = (i) => s.cl[i] || setPart(thAt(i), i, CARDS[i].kind).layout; // 묶음 테마는 카드마다 글 위치도 바뀐다
     // 강조 모양: 전체 적용이면 모든 카드, 아니면 지금 카드만
     const setEmph = (id) => { if (all()) return change({ emph: id, ce: {} }); const ce = { ...s.ce }; for (const i of tgs()) ce[i] = id; change({ ce }); };
     // 테마: 전체 적용이면 모든 카드, 아니면 지금 카드만 바꾼다
@@ -856,7 +856,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
         const t = themeOf(cv.dataset.tt), key = t.id + s.ratio;
         if (!themeCache.has(key)) {
           const pal = palOf(t.pal), idxs = flowIdx(t, 3);
-          const one = (pg) => renderDeckCard({ kind: 'quote', series: false, T: { ...colorOf(pal, idxs[pg - 1]), font: t.font, emph: t.emph, layout: t.layout, texture: !!t.texture, deco: t.deco || '', soft: !!t.soft }, layout: t.layout, pg, bgk: 'flat', fs: 1, ratio: '4:5', text: SAMPLE, em: pickEm(SAMPLE), title: '', author: '' }, [150, 188]);
+          const one = (pg) => renderDeckCard({ kind: 'quote', series: false, T: { ...colorOf(pal, idxs[pg - 1]), font: t.font, emph: t.emph, layout: setPart(t, pg).layout, texture: !!t.texture, deco: t.deco || '', soft: !!t.soft }, layout: setPart(t, pg).layout, pg, bgk: 'flat', fs: 1, ratio: '4:5', text: SAMPLE, em: pickEm(SAMPLE), title: '', author: '' }, [150, 188]);
           if (!t.set) themeCache.set(key, one(1));
           else { // 세트: 세 장을 겹쳐 놓아 레이아웃이 바뀌는 걸 보여 준다
             const cv2 = document.createElement('canvas'); cv2.width = 270; cv2.height = 188; const cg = cv2.getContext('2d');

@@ -25,39 +25,41 @@ export const PALS = [
   { id: 'blush', name: '블러시', c: ['#FFFFFF', '#FDF1F4', '#F7C9D5', '#E46A8A', '#2A2326'], accent: '#E05C80' },
 ];
 export const DFONTS = { batang: `"Gowun Batang",${FONT_UI}`, sans: FONT_UI, dodum: `"Gowun Dodum",${FONT_UI}`, yeon: `"Yeon Sung",${FONT_UI}`, hand: `"Gamja Flower",${FONT_UI}` };
+// 테마 = 비슷한 느낌의 레이아웃 묶음. 색 · 글꼴 · 포인트는 같고, 카드 순서대로 모양(deco)과 글 위치(| 뒤)가 번갈아 바뀐다
+// 'grid+frost|center' = 격자 바탕 위에 반투명 판, 글은 가운데
 export const THEMES = [
-  // ── 세트 테마: 한 묶음 안에서 어울리는 레이아웃을 카드 순서대로 번갈아 쓴다 (색 · 글꼴 · 포인트는 같고 배치만 바뀜) ──
+  { id: 'mini', name: '미니멀', set: true, pal: 'neutral', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang',
+    deco: ['|center', '|left', 'number|top-left', '|quote'] },
   { id: 'pinkdiary', name: '핑크 다이어리', set: true, soft: true, pal: 'blush', idx: 0, flow: 'one', layout: 'top-left', emph: 'marker', font: 'sans',
-    deco: ['vsplit+pill', 'frost+number', 'vsplit2+bignum', 'band+pill'] },
+    deco: ['vsplit+pill|top-left', 'frost+number|top-left', 'vsplit2+bignum|top-left', 'band+pill|top-left'] },
+  { id: 'paper', name: '종이 노트', set: true, pal: 'mustard', idx: 4, flow: 'one', layout: 'top-left', emph: 'marker', font: 'dodum', texture: true,
+    deco: ['paper|top-left', 'grid|center-left', 'ticket|top-left', 'lined|top-left'] },
+  { id: 'night', name: '밤바다', set: true, pal: 'ocean', idx: 0, flow: 'one', layout: 'quote', emph: 'gold', font: 'batang',
+    deco: ['|quote', 'frost|center', 'bignum|top-left', '|bottom-left'] },
+  { id: 'classic', name: '클래식 액자', set: true, pal: 'lavender', idx: 4, flow: 'one', layout: 'center', emph: 'underline', font: 'batang',
+    deco: ['frame|center', 'corner|center', 'stamp|center', 'frame+number|center'] },
   { id: 'winegrid', name: '와인 격자', set: true, pal: 'berry', idx: 0, flow: 'one', layout: 'center', emph: 'gold', font: 'sans',
-    deco: ['grid', 'grid+frost+number', 'grid+bignum'] },
-  { id: 'desk', name: '책상 위 노트', set: true, pal: 'mocha', idx: 2, flow: 'one', layout: 'top-left', emph: 'marker', font: 'hand',
-    deco: ['notebook', 'paper', 'notebook'] },
-  { id: 'navy', name: '네이비 매거진', set: true, pal: 'blue', idx: 4, flow: 'one', layout: 'top-left', emph: 'gold', font: 'sans',
-    deco: ['number', 'split', 'vsplit+number'] },
-  { id: 'classic', name: '클래식 액자', set: true, pal: 'neutral', idx: 4, flow: 'one', layout: 'center', emph: 'underline', font: 'batang', texture: true,
-    deco: ['frame', 'corner', 'frame+number'] },
+    deco: ['grid|center', 'grid+frost+number|center', 'grid+bignum|top-left', 'grid|bottom-left'] },
+  { id: 'mag', name: '매거진', set: true, pal: 'blue', idx: 4, flow: 'one', layout: 'top-left', emph: 'gold', font: 'sans',
+    deco: ['number|top-left', 'split|top-left', 'vsplit+number|top-left', '|bottom-left'] },
+  { id: 'berry', name: '베리 포스터', set: true, pal: 'berry', idx: 1, flow: 'pal', layout: 'bottom', emph: 'box', font: 'sans',
+    deco: ['|bottom', 'sun|bottom-left', 'split|top-left', 'bignum|top-left'] },
+  { id: 'garden', name: '정원 손글씨', set: true, pal: 'sage', idx: 3, flow: 'alt', layout: 'center', emph: 'wavy', font: 'hand',
+    deco: ['|center', 'arch|center', 'bubbles|center', 'frost|top-left'] },
   { id: 'pastel', name: '파스텔 낙서', set: true, pal: 'cocoa', idx: 0, flow: 'pal', layout: 'center', emph: 'underline', font: 'hand',
-    deco: ['', 'bubbles', 'frost'] },
-  // ── 한 가지 모양 테마 ──
-  { id: 'mini', name: '미니멀', pal: 'neutral', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang' },
-  { id: 'paper', name: '종이 노트', pal: 'mustard', idx: 4, flow: 'pal', layout: 'left', emph: 'marker', font: 'batang', texture: true },
-  { id: 'night', name: '밤바다', pal: 'ocean', idx: 0, flow: 'alt', layout: 'quote', emph: 'gold', font: 'batang' },
-  { id: 'berry', name: '베리 포스터', pal: 'berry', idx: 1, flow: 'pal', layout: 'bottom', emph: 'box', font: 'sans' },
-  { id: 'garden', name: '정원 손글씨', pal: 'sage', idx: 3, flow: 'alt', layout: 'center', emph: 'wavy', font: 'hand' },
-  { id: 'dusk', name: '해질녘', pal: 'dusk', idx: 4, flow: 'pal', layout: 'left', emph: 'underline', font: 'batang' },
-  { id: 'frame', name: '액자', pal: 'lavender', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang', deco: 'frame' },
-  { id: 'memo', name: '메모지', pal: 'peach', idx: 1, flow: 'pal', layout: 'top-left', emph: 'marker', font: 'dodum', deco: 'paper' },
-  { id: 'mag', name: '매거진', pal: 'blue', idx: 4, flow: 'alt', layout: 'top-left', emph: 'gold', font: 'sans', deco: 'number' },
-  { id: 'split', name: '투톤', pal: 'forest', idx: 3, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'batang', deco: 'split' },
-  { id: 'arch', name: '아치', pal: 'berry', idx: 4, flow: 'alt', layout: 'center', emph: 'box', font: 'yeon', deco: 'arch' },
-  { id: 'grid', name: '원고지', pal: 'arctic', idx: 4, flow: 'alt', layout: 'center-left', emph: 'marker', font: 'batang', deco: 'grid' },
-  { id: 'lined', name: '줄노트', pal: 'sunset', idx: 4, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'hand', deco: 'lined' },
-  { id: 'ticket', name: '영수증', pal: 'teal', idx: 1, flow: 'alt', layout: 'top-left', emph: 'box', font: 'sans', deco: 'ticket' },
-  { id: 'corner', name: '코너', pal: 'dusk', idx: 0, flow: 'alt', layout: 'center', emph: 'gold', font: 'batang', deco: 'corner' },
-  { id: 'sun', name: '동그라미', pal: 'vivid', idx: 2, flow: 'alt', layout: 'bottom-left', emph: 'box', font: 'sans', deco: 'sun' },
-  { id: 'stamp', name: '우표', pal: 'lagoon', idx: 3, flow: 'alt', layout: 'center', emph: 'underline', font: 'dodum', deco: 'stamp' },
+    deco: ['|center', 'bubbles|center', 'frost|top-left', '|top-left'] },
+  { id: 'dusk', name: '해질녘', set: true, pal: 'dusk', idx: 4, flow: 'pal', layout: 'left', emph: 'underline', font: 'batang',
+    deco: ['|left', 'sun|bottom-left', 'band|top-left', 'number|top-left'] },
+  { id: 'desk', name: '책상 위 노트', set: true, pal: 'mocha', idx: 2, flow: 'one', layout: 'top-left', emph: 'marker', font: 'hand',
+    deco: ['notebook|top-left', 'paper|top-left', 'notebook|top-left'] },
 ];
+// 카드 한 장(pg번째)에 쓸 모양과 글 위치. 표지·끝 카드는 묶음의 첫 모양을 쓴다
+export function setPart(t, pg, kind = 'quote') {
+  const dd = t && t.deco;
+  if (!Array.isArray(dd)) return { deco: (dd || '').split('|')[0], layout: t ? t.layout : 'center' };
+  const e = String(dd[(kind === 'quote' ? Math.max(0, (pg || 1) - 1) : 0) % dd.length] || ''), [dc, ly] = e.split('|');
+  return { deco: dc || '', layout: ly || t.layout };
+}
 export const RATIO_H = { '4:5': 375, '1:1': 300, '9:16': 533.33 };
 export const RATIO_PX = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] };
 export const SAFE = { '4:5': [10, 0, 0], '1:1': [38, 0, 0], '9:16': [0, 70, 70] }; // [좌우, 위, 아래]
@@ -69,7 +71,8 @@ const satOf = (h) => { const v = rgbA(h); return Math.max(...v) - Math.min(...v)
 export const rgba = (h, a) => 'rgba(' + rgbA(h).join(',') + ',' + a + ')';
 const mixHex = (a, b, t) => '#' + rgbA(a).map((v, i) => Math.round(v + (rgbA(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 export const palOf = (id) => PALS.find((p) => p.id === id) || PALS[0];
-export const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES.find((t) => t.id === 'mini'); // 없는 테마(예전에 지운 것)는 미니멀로
+const THEME_ALIAS = { frame: 'classic', corner: 'classic', stamp: 'classic', memo: 'paper', ticket: 'paper', grid: 'paper', lined: 'paper', split: 'berry', sun: 'berry', arch: 'garden', navy: 'mag' };
+export const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES.find((t) => t.id === THEME_ALIAS[id]) || THEMES[0]; // 예전 한 장짜리 테마는 비슷한 묶음으로
 
 // 팔레트의 i번째 색을 바탕으로 쓸 때의 글자색·강조색·짝 색
 export function colorOf(pal, i) {
@@ -290,7 +293,7 @@ export function renderDeckCard(d, size) {
 
   // ── 테마 모양(deco): 액자 · 메모지 · 투톤 · 아치 · 매거진 번호 ──
   const dd = d.deco !== undefined ? d.deco : T0.deco, ddI = kind === 'quote' ? Math.max(0, (d.pg || 1) - 1) : 0;
-  const deco0 = kind === 'intro' ? '' : String((Array.isArray(dd) ? dd[ddI % dd.length] : dd) || '');
+  const deco0 = kind === 'intro' ? '' : String((Array.isArray(dd) ? dd[ddI % dd.length] : dd) || '').split('|')[0];
   // 바탕에만 그리는 모양은 글 상자와 함께 써도 되고, 표지에는 테두리·바탕 무늬만
   // 'grid+frost'처럼 + 로 이으면 바탕 무늬 위에 배치를 겹친다 (세트 테마)
   const okD = (x) => kind === 'cover' ? ['frame', 'corner', 'grid', 'sun', 'bubbles'].includes(x) : G && !['frame', 'number', 'bignum', 'pill', 'corner', 'grid', 'lined', 'sun', 'bubbles', 'frost'].includes(x) ? false : !(kind === 'end' && ['number', 'bignum', 'pill'].includes(x));
