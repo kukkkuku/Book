@@ -87,7 +87,7 @@ function setHeader({ title, sub = '', tag = '', tagKind = '', hint = false }) {
 
 function headerForBook() {
   const b = S.book;
-  $('#btnGrid').hidden = !b; // 책 메뉴는 서재의 책 카드 ⋯ 에서 연다. 책 화면 오른쪽 위는 모아보기
+  $('#pageMore').hidden = !b; // 책 메뉴는 서재의 책 카드 ⋯ 에서 연다. 책 화면 오른쪽 위 ⋯ 는 지금 페이지 메뉴
   if (!b) return setHeader({ title: MODES[S.mode].top, hint: true });
   queueMicrotask(() => { const t = $('#bookTitle'); if (S.book === b && t) t.append(el('button', { class: 'title-ed', 'aria-label': '책 정보 수정', icon: 'write', onclick: (e) => { e.stopPropagation(); editBookInfo(); } })); });
   setHeader({ title: b.title, sub: [(b.authors || []).slice(0, 2).join(', '), b.publisher, b.isbn ? 'ISBN ' + b.isbn : ''].filter(Boolean).join(' · ') });
@@ -237,7 +237,7 @@ function renderTrack() {
   $('#bookView').classList.toggle('trackmode', on);
   $('#bookView').classList.toggle('bigmode', !!S.big && !!S.book && !S.preview);
   $('#track').hidden = !on;
-  $('#pageMore').hidden = !S.pgOn;
+  $('#pageMore').style.visibility = S.pgOn ? '' : 'hidden';
   if (!on) return;
   const row = $('#trackRow');
   const sig = S.items.map((x) => x.id + ':' + (x.rev || 0)).join(',');
@@ -260,6 +260,12 @@ function renderTrack() {
     if (u && img.getAttribute('src') !== u) img.src = u;
     slot.classList.toggle('on', i === S.idx);
   });
+  const n = S.items.length, W = 9;
+  let a0 = Math.max(0, Math.min(S.idx - 4, n - W)); const a1 = Math.min(n, a0 + W);
+  $('#trackDots').replaceChildren(...Array.from({ length: a1 - a0 }, (_, k) => {
+    const i = a0 + k, edge = n > W && ((k === 0 && a0 > 0) || (k === a1 - a0 - 1 && a1 < n));
+    return el('i', { class: (i === S.idx ? 'on' : '') + (edge ? ' far' : '') });
+  }));
   const it = currentItem();
   $('#trackInfo').textContent = it ? `${S.idx + 1} / ${S.items.length} · ${itemLabel(it)}` : '';
   if (!trackLock) scrollTrackTo(S.idx, true);

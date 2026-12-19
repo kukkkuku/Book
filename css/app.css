@@ -937,3 +937,14 @@ svg.ln .ac { stroke: #F0655B; }
 .page-more:active { background: rgba(234,226,220,.85); }
 .big-x.more { left: auto; right: 14px; font-size: 20px; font-weight: 800; letter-spacing: 1px; }
 
+/* 카드 밑 줄: 왼쪽 모아보기 · 가운데 점 표시 (카드 편집기와 같은 산호색 막대) */
+#trackBar { position: relative; justify-content: center; padding: 0 18px; min-height: 44px; }
+#trackBar .grid-btn { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--ink); }
+#trackBar .grid-btn:active, #trackBar .grid-btn.on { background: rgba(234,226,220,.85); }
+#trackDots { display: flex; align-items: center; gap: 6px; }
+#trackDots i { width: 6px; height: 6px; border-radius: 3px; background: #d6cdc4; transition: width .2s, background .2s; }
+#trackDots i.on { width: 22px; background: var(--coral); }
+#trackDots i.far { transform: scale(.65); }
+.sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#bookView #pageMore[hidden] { display: block !important; visibility: hidden; }
+#bookView.hasbook #dock { right: 20px; }
