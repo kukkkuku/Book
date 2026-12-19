@@ -56,6 +56,7 @@ const CSS = `
 #deckEd .sheet{position:absolute;left:0;right:0;bottom:0;z-index:2;max-height:min(500px,66dvh);overflow-y:auto;background:rgba(255,255,255,.96);border-radius:22px 22px 0 0;box-shadow:0 -8px 28px rgba(70,45,25,.14);padding:6px 0 calc(74px + var(--sab,0px))}
 #deckEd .nav{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:8px 16px calc(18px + var(--sab,0px))}
 #deckEd .floatbar{position:absolute;left:0;right:0;bottom:calc(80px + var(--sab,0px));z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#deckEd .tb{height:34px;padding:0;border-radius:17px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 #deckEd .floatbar>div{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px;border-radius:22px;background:rgba(42,39,35,.92);box-shadow:0 8px 24px rgba(30,20,10,.25)}
 #deckEd .grid{position:absolute;left:0;right:0;top:calc(48px + var(--sat,0px));bottom:0;z-index:5;overflow-y:auto;background:linear-gradient(180deg,#F6F2EF 0%,#F3EEEA 100%);padding:10px 18px 30px}
 #deckEd .big{position:absolute;inset:0;z-index:7;background:rgba(24,21,18,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
@@ -226,7 +227,7 @@ export function openDeckEditor(opts) {
     function tap(i) { if (swallow) { swallow = false; return; } if (i !== s.sel) { s.sel = i; to(i, true); set({ emphOpen: false }); } else set({ emphOpen: !s.emphOpen, tab: null }); }
 
     // ── 강조할 부분: 글 메뉴가 열려 있을 때 카드의 글을 손가락으로 끌어 고른다 ──
-    const canPickEm = () => s.tab === 'text' && s.tsub === 'em' && CARDS[s.sel].kind === 'quote' && !!String(CARDS[s.sel].text || '').trim();
+    const canPickEm = () => s.tab === 'text' && CARDS[s.sel].kind === 'quote' && !!String(CARDS[s.sel].text || '').trim();
     let pickD = null, swallow = false;
     const hitAt = (i, e, list) => {
       const sl = slots[i], r = sl.el.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
@@ -417,44 +418,46 @@ export function openDeckEditor(opts) {
       ta.addEventListener('input', fit); fit(); ta.scrollTop = 0;
       setTimeout(() => { root.addEventListener('pointerdown', outside, true); ta.focus(); }, 60);
     };
-    const sheetText = () => {
-      const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), [cv, ch] = vhAt(s.sel).split('-');
+    // 글 도구: 카드 아래쪽에 떠 있는 어두운 툴바 (비율 바와 같은 모양)
+    const textBar = () => {
+      const fsv = s.cs[s.sel] || 1, em = emphOf(s.sel), [cv, ch] = vhAt(s.sel).split('-'), quote = CARDS[s.sel].kind === 'quote';
       const nx = (list, c) => list[(list.indexOf(c) + 1) % list.length];
       const VN = { top: '위', center: '가운데', bottom: '아래' }, HN = { left: '왼쪽', center: '가운데', right: '오른쪽' };
-      const def = tOf(s.sel).accent;
-      const base = ['#F6D860', '#FF6B5B', '#FFFFFF', '#1E1C1A', ...palOf(colorAt(s.sel).pal).c].filter((c, k, a) => a.findIndex((y) => y.toLowerCase() === c.toLowerCase()) === k).slice(0, 7);
-      const custom = s.emc && !base.some((c) => c.toLowerCase() === s.emc.toLowerCase()) ? s.emc : '';
-      const dot = (css, on, aria, fn) => `<button class="dot" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:24px;height:24px;background:${css};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},inset 0 0 0 1px rgba(0,0,0,.08)"></button>`;
-      const ec = s.emc;
-      const hasEm = CARDS[s.sel].kind === 'quote' && emOf(s.sel).length > 0;
-      const sub = s.tsub === 'em' ? 'em' : 'font', ST = '#1E1C1A', RD = '#F0655B';
-      const TIC = {
-        font: `<path d="M3.5 19L8.5 5l5 14M5.4 14h6.2" stroke="${ST}"/><circle cx="18" cy="15.6" r="3" stroke="${RD}"/><path d="M21 12.6V19" stroke="${RD}"/>`,
-        em: `<path d="M14.5 4.5l5 5-8.5 8.5H6v-5z" stroke="${ST}"/><path d="M12 7l5 5" stroke="${ST}"/><path d="M4 21h10" stroke="${RD}" stroke-width="3"/>`,
-        size: `<path d="M3 7.5V5h10v2.5M8 5v14M6 19h4" stroke="${ST}"/><path d="M14 12.5V11h7v1.5M17.5 11v8M16 19h3" stroke="${RD}"/>`,
-        edit: `<path d="M4 20h4L19 9l-4-4L4 16z" stroke="${ST}"/><path d="M13.5 6.5l4 4" stroke="${ST}"/><path d="M14 20h6" stroke="${RD}"/>`,
-      };
-      const SUBS = [['font', '글꼴·크기'], ['em', '하이라이트'], ['edit', '편집']].filter(([id]) => id !== 'edit' || CARDS[s.sel].kind === 'quote');
-      const segBar = `<div style="display:flex;justify-content:space-around">${SUBS.map(([id, name]) => { const on = id === sub; return `<button class="look" ${A(() => id === 'edit' ? editText(s.sel) : set({ tsub: id }))} aria-pressed="${on}" aria-label="${name}"><span aria-hidden="true" style="width:42px;height:42px;border-radius:14px;background:${on ? '#FFFFFF' : '#F4F0EA'};display:flex;align-items:center;justify-content:center;box-shadow:${on ? '0 0 0 1.5px #1E1C1A,0 4px 10px rgba(60,40,20,.12)' : 'none'}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TIC[id]}</svg></span><span style="font-size:10px;font-weight:700;color:${on ? '#1E1C1A' : '#6E675E'}">${name}</span></button>`; }).join('')}</div>`;
-      const groups = {
-        font: `<div style="display:flex;gap:6px;justify-content:space-between">${FONT_CH.map(([id, name]) => { const on = fontAt(s.sel) === id; return `<button ${A(() => setFont(id))} aria-pressed="${on}" aria-label="글꼴 ${name}" style="flex:1;min-width:0;height:40px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:12px;background:${on ? '#FFFFFF' : '#F4F0EA'};box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};font-family:${DFONTS[id].replace(/"/g, "'")};font-size:${id === 'hand' ? 17 : 14}px;color:#1E1C1A">${name}</button>`; }).join('')}</div>
-<div style="display:flex;align-items:center;justify-content:space-between">
-<div style="flex:1;display:flex;align-items:center;gap:8px;margin-right:14px"><span aria-hidden="true" style="font-size:11px;font-weight:700;color:#8A837A">가</span>
-<input class="rng" type="range" min="0.6" max="2" step="0.05" value="${fsv}" ${I((v) => setFs(v))} aria-label="글자 크기" style="flex:1;--p:${pct(fsv, 0.6, 2)}"><span aria-hidden="true" style="font-size:17px;font-weight:700;color:#8A837A">가</span></div>
-<div style="display:flex;gap:8px">
-<button class="icob" ${A(() => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch))} aria-label="위치 ${VN[cv]}, 눌러서 바꾸기">${svgL(LIC[cv], '#1E1C1A')}</button>
-<button class="icob" ${A(() => setL(cv + '-' + nx(['left', 'center', 'right'], ch)))} aria-label="정렬 ${HN[ch]}, 눌러서 바꾸기">${svgL(LIC[ch === 'center' ? 'hc' : ch], '#1E1C1A')}</button>
-</div></div>`,
-        em: `<div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { if (id === 'none') { const off = s.emTool === 'erase'; return `<button class="etile" ${A(() => set({ emTool: 'erase' }))} aria-pressed="${off}" aria-label="지우개: 끌어서 강조 지우기" style="box-shadow:${off ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${off ? '#FFFFFF' : '#F4F0EA'}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2.8 2.8a2 2 0 0 1 0 2.8L12 18.4H8.4z" stroke="#1E1C1A"/><path d="M9.4 9.8l5.6 5.6" stroke="#1E1C1A"/><path d="M13 20h7" stroke="#F0655B"/></svg></button>`; } const on = id === em && s.emTool !== 'erase'; return `<button class="etile" ${A(() => { s.emTool = 'pen'; setEmph(id); })} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">${id === 'none' ? '<span style="font-family:inherit;font-size:12px;font-weight:800;color:#6E675E">없음</span>' : '가'}</span></button>`; }).join('')}</div></div>
-${em !== 'none' ? `<div class="trow"><div style="display:flex;flex:1;justify-content:space-between;align-items:center">${dot(def, !s.emc, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (s.emc || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = s.emc || '#F6D860'; p.click(); })}</div></div>` : ''}`,
-      };
-      return `<div style="display:flex;flex-direction:column;gap:14px;padding:2px 20px 0">${segBar}<div style="display:flex;flex-direction:column;gap:14px;min-height:96px">${groups[sub]}</div></div>`;
+      const def = tOf(s.sel).accent, ec = s.emc, sub = s.tsub === 'font' || s.tsub === 'color' ? s.tsub : null;
+      const LT = '#E8E1D7', DK = '#2A2723', RD = '#F0655B';
+      const btn = (on, aria, fn, inner, w = 36) => `<button class="tb" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:${w}px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT}">${inner}</button>`;
+      const ico = (d, extra = '') => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/>${extra}</svg>`;
+      const SEP = '<span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>';
+      const ERASE = ico('M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2.8 2.8a2 2 0 0 1 0 2.8L12 18.4H8.4zM9.4 9.8l5.6 5.6', `<path d="M13 20h7" stroke="${RD}"/>`);
+      const emc = ec || def;
+      const prev = (id) => `<span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:700;line-height:1.1;color:${id === 'gold' ? (ec || '#F0655B') : id === 'box' ? '#1E1C1A' : 'currentColor'};background:${id === 'marker' ? `linear-gradient(transparent 52%,${ec || '#F6D860'} 52%)` : id === 'box' ? (ec || '#FFFFFF') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || RD}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || RD} 1.5px` : 'none'};padding:${id === 'box' ? '0 3px' : '0 1px'};border-radius:2px">가</span>`;
+      // 1줄: 글꼴 · 크기 · 위치 · 정렬 · 편집
+      const row1 = `<div>${btn(sub === 'font', '글꼴', () => set({ tsub: sub === 'font' ? null : 'font' }), '<span style="font-family:\'Gowun Batang\',serif;font-size:15px;font-weight:700">Aa</span>')}${SEP}
+${btn(false, '글자 크게', () => setFs(Math.min(2, Math.round((fsv + 0.1) * 10) / 10)), ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M18 3.5v6M15 6.5h6"/>'))}
+${btn(false, '글자 작게', () => setFs(Math.max(0.6, Math.round((fsv - 0.1) * 10) / 10)), ico('M3 19L8 6l5 13M5 14.5h6', '<path d="M15 6.5h6"/>'))}${SEP}
+${btn(false, `위치 ${VN[cv]}, 눌러서 바꾸기`, () => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch), ico(LIC[cv]))}
+${btn(false, `정렬 ${HN[ch]}, 눌러서 바꾸기`, () => setL(cv + '-' + nx(['left', 'center', 'right'], ch)), ico(LIC[ch === 'center' ? 'hc' : ch]))}
+${quote ? SEP + btn(false, '글 고치기', () => editText(s.sel), ico('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', `<path d="M14 20h6" stroke="${RD}"/>`)) : ''}</div>`;
+      // 2줄: 지우개 · 강조 모양 · 강조 색 (글 카드만)
+      const row2 = quote ? `<div>${btn(s.emTool === 'erase', '지우개: 끌어서 강조 지우기', () => set({ emTool: 'erase' }), ERASE)}${SEP}
+${EMPHS.filter(([id]) => id !== 'none').map(([id, name]) => btn(id === em && s.emTool !== 'erase', name, () => { s.emTool = 'pen'; setEmph(id); }, prev(id))).join('')}${SEP}
+${btn(sub === 'color', '강조 색', () => set({ tsub: sub === 'color' ? null : 'color' }), `<span aria-hidden="true" style="width:18px;height:18px;border-radius:9px;background:${emc};box-shadow:0 0 0 1.5px ${sub === 'color' ? DK : 'rgba(255,255,255,.7)'}"></span>`)}</div>` : '';
+      // 펼침 줄: 글꼴 목록 또는 강조 색
+      let row0 = '';
+      if (sub === 'font') row0 = `<div>${FONT_CH.map(([id, name]) => { const on = fontAt(s.sel) === id; return `<button class="pop" ${A(() => setFont(id))} aria-pressed="${on}" aria-label="글꼴 ${name}" style="background:${on ? '#FFFFFF' : 'transparent'};color:${on ? DK : LT};font-family:${DFONTS[id].replace(/"/g, "'")};font-size:${id === 'hand' ? 16 : 13}px;font-weight:400">${name}</button>`; }).join('')}</div>`;
+      if (sub === 'color' && quote) {
+        const base = ['#F6D860', '#FF6B5B', '#FFFFFF', '#1E1C1A', ...palOf(colorAt(s.sel).pal).c].filter((c, k, a) => a.findIndex((y) => y.toLowerCase() === c.toLowerCase()) === k).slice(0, 7);
+        const custom = ec && !base.some((c) => c.toLowerCase() === ec.toLowerCase()) ? ec : '';
+        const dot = (css, on, aria, fn) => `<button ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:20px;height:20px;border-radius:10px;background:${css};box-shadow:0 0 0 2px rgba(42,39,35,.92),0 0 0 3.5px ${on ? '#FFFFFF' : 'transparent'},inset 0 0 0 1px rgba(255,255,255,.15)"></span></button>`;
+        row0 = `<div style="gap:0;padding:2px 6px">${dot(def, !ec, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (ec || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = ec || '#F6D860'; p.click(); })}</div>`;
+      }
+      return `<div class="floatbar" role="dialog" aria-label="글">${row0}${row1}${row2}</div>`;
     };
 
     const sheet = () => {
       const NAMES = { theme: '테마', color: '색', photo: '사진', text: '글' };
       const scoped = false, on = all();
-      const body = s.tab === 'theme' ? sheetTheme() : s.tab === 'color' ? sheetColor() : s.tab === 'photo' ? sheetPhoto() : sheetText();
+      const body = s.tab === 'theme' ? sheetTheme() : s.tab === 'color' ? sheetColor() : sheetPhoto();
       return `<div class="sheet"><div aria-hidden="true" style="width:36px;height:4px;border-radius:2px;background:#E2DCD3;margin:0 auto 2px"></div>
         <div style="display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 20px"><div style="display:flex;align-items:center;gap:10px"><div style="font-size:13px;font-weight:700;color:#6E675E">${NAMES[s.tab]}</div>
           ${scoped ? `<button class="chk" ${A(() => set({ scope: on ? 'one' : 'all' }))} aria-pressed="${on}" style="color:${on ? '#1E1C1A' : '#8A837A'}"><span aria-hidden="true" style="width:14px;height:14px;border-radius:4px;border:1.5px solid ${on ? '#1E1C1A' : '#C9C0B6'};background:${on ? '#1E1C1A' : 'transparent'};display:flex;align-items:center;justify-content:center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span>전체 적용</button>` : ''}</div>
@@ -483,7 +486,7 @@ ${em !== 'none' ? `<div class="trow"><div style="display:flex;flex:1;justify-con
           <button class="icon" ${A(() => bi < N - 1 && set({ big: bi + 1 }))} aria-label="다음 카드" style="opacity:${bi < N - 1 ? 1 : 0.25}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4l8 8-8 8"/></svg></button></div>
         <button class="src" ${A(() => { s.sel = bi; set({ view: 'edit' }); requestAnimationFrame(() => to(bi, false)); })} style="background:#FFFFFF">이 카드 편집</button></div>`;
     };
-    const nav = () => `<div class="nav"><div style="display:flex;justify-content:space-between;align-items:center;padding:3px">${NAVS.map(([k, name, ic]) => { const on = s.tab === k; return `<button class="bar" ${A(() => set({ tab: on ? null : k, emphOpen: false, pstep: null, scope: SCOPE0, showBook: false }))} aria-label="${name}" aria-pressed="${on}" style="background:${on ? 'rgba(234,226,220,.8)' : 'transparent'};color:#1E1C1A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${on ? `<span style="font-size:12px;font-weight:500">${name}</span>` : ''}</button>`; }).join('')}</div></div>`;
+    const nav = () => `<div class="nav"><div style="display:flex;justify-content:space-between;align-items:center;padding:3px">${NAVS.map(([k, name, ic]) => { const on = s.tab === k; return `<button class="bar" ${A(() => set({ tab: on ? null : k, tsub: null, emphOpen: false, pstep: null, scope: SCOPE0, showBook: false }))} aria-label="${name}" aria-pressed="${on}" style="background:${on ? 'rgba(234,226,220,.8)' : 'transparent'};color:#1E1C1A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${on ? `<span style="font-size:12px;font-weight:500">${name}</span>` : ''}</button>`; }).join('')}</div></div>`;
 
     // 작은 그림들: 테마 견본 · 필터 견본 · 이 책 사진
     const themeCache = new Map();
@@ -511,7 +514,8 @@ ${em !== 'none' ? `<div class="trow"><div style="display:flex;flex:1;justify-con
       let h = '';
       if (s.tab === 'ratio') h += ratioBar();
       if (s.emphOpen && !s.tab) h += emphPop();
-      if (s.tab && s.tab !== 'ratio') h += sheet();
+      if (s.tab === 'text') h += textBar();
+      else if (s.tab && s.tab !== 'ratio') h += sheet();
       if (s.view === 'grid') h += grid();
       if (s.view === 'big') h += big();
       h += nav();
