@@ -1,0 +1,381 @@
+// 카드 묶음(표지 · 문장 카드들 · 마무리)의 카드 한 장을 캔버스에 그린다.
+// 모든 길이는 폭 300 기준(설계 시안과 같은 값)으로 적고, 그릴 때 k = 실제 폭 / 300 을 곱한다.
+import { newCanvas, softBlurCanvas, FONT_UI } from './draw.js';
+import { PHOTO_FILTERS } from './cardnews.js';
+
+export const PALS = [
+  { id: 'dusk', name: '해질녘', c: ['#1A1B2E', '#42426F', '#6D5BA6', '#F08A8A', '#FFD6C9'] },
+  { id: 'sage', name: '세이지', c: ['#2E4D3D', '#527F5B', '#A3C9A8', '#DCEAD9', '#F7F7F2'] },
+  { id: 'ocean', name: '바다', c: ['#0D1B2A', '#1B4965', '#29ADB2', '#A8DADC', '#E6F4F1'] },
+  { id: 'sunset', name: '노을', c: ['#E94F37', '#F9844A', '#F9C74F', '#FDD9B5', '#FFF2E7'] },
+  { id: 'lavender', name: '라벤더', c: ['#5E4B8B', '#7D6CC4', '#B9A7E0', '#E7D6F7', '#F6F2FB'] },
+  { id: 'mustard', name: '머스터드', c: ['#2B2B2B', '#D4A017', '#F0C94C', '#F7E7B5', '#FFFDF5'] },
+  { id: 'teal', name: '틸 그레이', c: ['#263238', '#455A64', '#80CBC4', '#CFD8DC', '#ECEFF1'] },
+  { id: 'berry', name: '베리', c: ['#6B0F3C', '#9D174D', '#E3356A', '#F7A1B3', '#FFE6EC'] },
+  { id: 'arctic', name: '아크틱', c: ['#102A43', '#1E88E5', '#64B5F6', '#BBDEFB', '#E3F2FD'] },
+  { id: 'neutral', name: '뉴트럴', c: ['#333333', '#757575', '#BDBDBD', '#EEEEEE', '#FAFAFA'] },
+  { id: 'lagoon', name: '라군', c: ['#CCABD8', '#8474A1', '#6EC6CA', '#08979D', '#055B5C'] },
+  { id: 'pastel', name: '파스텔', c: ['#86E3CE', '#D0E6A5', '#FFDD94', '#FA897B', '#CCABD8'] },
+  { id: 'blue', name: '블루', c: ['#001B48', '#02457A', '#018ABE', '#97CADB', '#D6E8EE'] },
+  { id: 'vivid', name: '비비드', c: ['#E25B45', '#FF8357', '#FAC172', '#89D5C9', '#ADC865'] },
+  { id: 'peach', name: '피치', c: ['#F5CEC7', '#E79796', '#FFC98B', '#FFB284', '#C6C09C'] },
+  { id: 'forest', name: '숲', c: ['#54C0CC', '#1F4F59', '#7EA00E', '#DCD964', '#213502'] },
+];
+export const DFONTS = { batang: `"Gowun Batang",${FONT_UI}`, sans: FONT_UI, hand: `"Gamja Flower",${FONT_UI}` };
+export const THEMES = [
+  { id: 'mini', name: '미니멀', pal: 'neutral', idx: 4, flow: 'alt', layout: 'center', emph: 'underline', font: 'batang' },
+  { id: 'paper', name: '종이 노트', pal: 'mustard', idx: 4, flow: 'pal', layout: 'left', emph: 'marker', font: 'batang', texture: true },
+  { id: 'night', name: '밤바다', pal: 'ocean', idx: 0, flow: 'alt', layout: 'quote', emph: 'gold', font: 'batang' },
+  { id: 'berry', name: '베리 포스터', pal: 'berry', idx: 1, flow: 'pal', layout: 'bottom', emph: 'box', font: 'sans' },
+  { id: 'garden', name: '정원 손글씨', pal: 'sage', idx: 3, flow: 'alt', layout: 'center', emph: 'wavy', font: 'hand' },
+  { id: 'dusk', name: '해질녘', pal: 'dusk', idx: 4, flow: 'pal', layout: 'left', emph: 'underline', font: 'batang' },
+];
+export const RATIO_H = { '4:5': 375, '1:1': 300, '9:16': 533.33 };
+export const RATIO_PX = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] };
+export const SAFE = { '4:5': [10, 0, 0], '1:1': [38, 0, 0], '9:16': [0, 70, 70] }; // [좌우, 위, 아래]
+
+const rgbA = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const lumW = (h) => { const [r, g, b] = rgbA(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const cr = (a, b) => { const x = lumW(a), y = lumW(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const satOf = (h) => { const v = rgbA(h); return Math.max(...v) - Math.min(...v); };
+export const rgba = (h, a) => 'rgba(' + rgbA(h).join(',') + ',' + a + ')';
+const mixHex = (a, b, t) => '#' + rgbA(a).map((v, i) => Math.round(v + (rgbA(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+export const palOf = (id) => PALS.find((p) => p.id === id) || PALS[0];
+export const themeOf = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
+
+// 팔레트의 i번째 색을 바탕으로 쓸 때의 글자색·강조색·짝 색
+export function colorOf(pal, i) {
+  const bg = pal.c[i], dark = cr(bg, '#FFFFFF') > cr(bg, '#1E1C1A'), ink = dark ? '#FFFFFF' : '#1E1C1A';
+  const others = pal.c.filter((_, j) => j !== i);
+  const pair = others.slice().sort((p, q) => cr(q, bg) - cr(p, bg))[0];
+  const pDark = cr(pair, '#FFFFFF') > cr(pair, '#1E1C1A');
+  const strong = others.filter((x) => cr(x, bg) >= 3).sort((p, q) => satOf(q) - satOf(p))[0];
+  const accent = strong || ink;
+  const hl = others.filter((x) => (dark ? lumW(x) > 0.25 : true)).sort((p, q) => satOf(q) - satOf(p))[0] || pair;
+  const nb = pal.c[i + 1] || pal.c[i - 1];
+  return { bg, ink, sub: dark ? 'rgba(255,255,255,.8)' : 'rgba(30,28,26,.68)', accent, mark: rgba(hl, dark ? 0.5 : 0.55),
+    g2: mixHex(bg, nb, 0.55), pairBg: pair, pairInk: pDark ? '#FFFFFF' : '#1E1C1A', pairSub: pDark ? 'rgba(255,255,255,.8)' : 'rgba(30,28,26,.68)', book: pair };
+}
+// 테마의 색 흐름(한 색 · 두 색 번갈아 · 팔레트 전체)대로 n장의 색 번호
+export function flowIdx(th, n) {
+  const pal = palOf(th.pal), pairIdx = pal.c.indexOf(colorOf(pal, th.idx).pairBg);
+  return Array.from({ length: n }, (_, k) => (th.flow === 'one' ? th.idx : th.flow === 'alt' ? (k % 2 ? pairIdx : th.idx) : (th.idx + k) % 5));
+}
+
+// 문장에서 강조할 부분을 하나 고른다: 첫 문장의 마지막 구절(쉼표 뒤), 너무 길면 끝쪽 낱말 몇 개
+export function pickEm(text) {
+  const t = String(text || '');
+  if (!t.trim()) return [0, 0];
+  const m = /[^.!?。…\n]+[.!?。…]?/.exec(t);
+  let s = m ? m.index : 0, e = m ? m.index + m[0].length : t.length;
+  while (e > s && /[\s.!?。…"'”’)]/.test(t[e - 1])) e--;
+  const c = Math.max(t.lastIndexOf(',', e - 1), t.lastIndexOf('，', e - 1));
+  if (c >= s && e - c > 4) s = c + 1;
+  while (s < e && /\s/.test(t[s])) s++;
+  if (e - s > 22) { // 끝쪽 낱말들로 줄인다
+    const words = t.slice(s, e).split(/(\s+)/); let acc = '';
+    for (let i = words.length - 1; i >= 0; i--) { if ((words[i] + acc).length > 18 && acc.trim()) break; acc = words[i] + acc; }
+    s = e - acc.length; while (s < e && /\s/.test(t[s])) s++;
+  }
+  return [s, e];
+}
+
+const FILT_CSS = ['gray', 'sepia', 'warm', 'cool', 'fade', 'vivid'];
+// 사진만 그린 층: 꽉 채워 자르고(확대), 필터·대비를 입히고, 전체 흐리기
+export function photoLayer(img, W, H, ph, k) {
+  const c = newCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#1E1C1A'; g.fillRect(0, 0, W, H);
+  const iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
+  const z = (ph.zoom || 1) * (ph.blurAll ? 1.08 : 1), s = Math.max(W / iw, H / ih) * z;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+  const FX = FILT_CSS.includes(ph.filter) ? PHOTO_FILTERS[ph.filter] : null, ck = 1 + (ph.contrast || 0) * 0.6;
+  if (FX || ck !== 1) {
+    const id = g.getImageData(0, 0, W, H), d = id.data, p = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) {
+      p[0] = d[i]; p[1] = d[i + 1]; p[2] = d[i + 2];
+      if (FX) FX(p);
+      for (let j = 0; j < 3; j++) { let v = ck !== 1 ? (p[j] - 128) * ck + 128 : p[j]; d[i + j] = v < 0 ? 0 : v > 255 ? 255 : v; }
+    }
+    g.putImageData(id, 0, 0);
+  }
+  return ph.blurAll ? softBlurCanvas(c, ph.blurAll * k) : c;
+}
+// CSS linear-gradient(각도)와 같은 선
+function cssLinear(g, deg, W, H) {
+  const a = (deg * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a), L = Math.abs(W * dx) + Math.abs(H * dy);
+  return g.createLinearGradient(W / 2 - (dx * L) / 2, H / 2 - (dy * L) / 2, W / 2 + (dx * L) / 2, H / 2 + (dy * L) / 2);
+}
+const dirGrad = (g, dir, W, H) => (dir === 'top' ? g.createLinearGradient(0, H, 0, 0) : dir === 'left' ? g.createLinearGradient(W, 0, 0, 0) : dir === 'right' ? g.createLinearGradient(0, 0, W, 0) : g.createLinearGradient(0, 0, 0, H));
+const rrect = (g, x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
+const font = (px, w, fam) => `${w} ${px}px ${fam}`;
+// 글자 사이 간격이 있는 한 줄
+function spaced(g, t, x, y, ls, align) {
+  const ws = [...t].map((ch) => g.measureText(ch).width), tw = ws.reduce((a, b) => a + b, 0) + ls * Math.max(0, ws.length - 1);
+  let cx = align === 'center' ? x - tw / 2 : align === 'right' ? x - tw : x;
+  g.textAlign = 'left';
+  [...t].forEach((ch, i) => { g.fillText(ch, cx, y); cx += ws[i] + ls; });
+}
+
+// 강조가 섞인 글을 줄로 나눈다 (낱말 단위, 한 낱말이 너무 길면 글자 단위)
+function layoutRich(g, segs, maxW) {
+  // 낱말: 빈칸 없이 붙은 조각들(강조 경계를 넘어도 한 낱말)
+  const meas = (w, sg) => { g.font = sg.font; return g.measureText(w).width; };
+  const words = []; let prevSp = true;
+  segs.forEach((sg) => { (sg.t.match(/\n|[^\S\n]+|[^\s]+/g) || []).forEach((w) => {
+    if (w === '\n') { words.push({ nl: true }); prevSp = true; return; }
+    const sp = /^\s+$/.test(w), pc = { w, sg, wd: meas(w, sg) };
+    if (!sp && !prevSp && words.length && !words[words.length - 1].sp && !words[words.length - 1].nl) words[words.length - 1].ps.push(pc);
+    else words.push({ sp, ps: [pc] });
+    prevSp = sp;
+  }); });
+  const lines = []; let cur = [], cw = 0;
+  const push = () => { while (cur.length && /^\s+$/.test(cur[cur.length - 1].w)) { cw -= cur[cur.length - 1].wd; cur.pop(); } lines.push({ runs: cur, w: cw }); cur = []; cw = 0; };
+  for (const wd of words) {
+    if (wd.nl) { push(); continue; }
+    if (wd.sp && !cur.length) continue;
+    const ww = wd.ps.reduce((a, p) => a + p.wd, 0);
+    if (!wd.sp && cw + ww > maxW && cur.length) push();
+    if (!wd.sp && ww > maxW) { // 긴 낱말은 글자 단위로
+      for (const p of wd.ps) for (const ch of p.w) { const cwd = meas(ch, p.sg); if (cw + cwd > maxW && cur.length) push(); cur.push({ w: ch, sg: p.sg, wd: cwd }); cw += cwd; }
+      continue;
+    }
+    for (const p of wd.ps) cur.push({ ...p });
+    cw += ww;
+  }
+  if (cur.length || !lines.length) push();
+  // 같은 모양끼리 붙인다
+  lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; ln.size = Math.max(segs[0] ? segs[0].size : 10, ...out.map((r) => r.sg.size)); });
+  return lines;
+}
+function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow) {
+  let top = y;
+  for (const ln of lines) {
+    const lh = ln.size * lhK, bl = top + lh / 2 + ln.size * 0.34;
+    let cx = align === 'center' ? x + (w - ln.w) / 2 : align === 'right' ? x + w - ln.w : x;
+    for (const r of ln.runs) {
+      const em = r.sg.em, sz = r.sg.size;
+      if (em && E.bgBox) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.bgBox; g.fillRect(cx - sz * 0.32, bl - sz * 0.98, r.wd + sz * 0.64, sz * 1.3); g.restore(); }
+      if (em && E.marker) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.marker; const t0 = bl - sz * 0.98, hh = sz * 1.3; g.fillRect(cx, t0 + hh * 0.52, r.wd, hh * 0.48); g.restore(); }
+      g.font = r.sg.font; g.fillStyle = em && E.ink ? E.ink : ink;
+      if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; g.shadowOffsetY = shadow / 10; }
+      g.fillText(r.w, cx, bl);
+      g.shadowColor = 'transparent';
+      if (em && E.line) { g.fillStyle = E.line; g.fillRect(cx, bl + sz * 0.3, r.wd, Math.max(1, sz * 0.15)); }
+      if (em && E.wavy) {
+        const amp = sz * 0.07, wl = sz * 0.45, yb = bl + sz * 0.3;
+        g.strokeStyle = E.wavy; g.lineWidth = Math.max(1, sz * 0.09); g.lineCap = 'round'; g.beginPath();
+        for (let px = 0; px <= r.wd; px += 1) { const yy = yb + Math.sin(((cx + px) / wl) * Math.PI * 2) * amp; if (px === 0) g.moveTo(cx + px, yy); else g.lineTo(cx + px, yy); }
+        g.stroke();
+      }
+      cx += r.wd;
+    }
+    top += lh;
+  }
+}
+
+/**
+ * 카드 한 장 그리기.
+ * d: { kind: 'cover'|'quote'|'end', T(colorOf 결과 + font id + emph + layout + texture), layout, bgk, img, ph, fs, emc, ratio,
+ *      text, em: [s,e], source, title, author, no, handle, coverImg, guide }
+ * size: [W, H] (없으면 비율대로 1080 폭)
+ */
+export function renderDeckCard(d, size) {
+  const ratio = RATIO_H[d.ratio] ? d.ratio : '4:5';
+  const [W, H] = size || RATIO_PX[ratio];
+  const k = W / 300, HP = H / k; // HP: 300 폭 기준 높이
+  const c = newCanvas(Math.round(W), Math.round(H)), g = c.getContext('2d');
+  const photo = d.bgk === 'photo' && !!d.img;
+  const T0 = d.T;
+  const T = photo ? { ...T0, ink: '#FFFFFF', sub: 'rgba(255,255,255,.86)', accent: '#F2CF5B', mark: 'rgba(242,207,91,.55)' } : T0;
+  const fam = DFONTS[T.font] || DFONTS.batang;
+  const kind = d.kind || 'quote';
+  const layout = d.layout || T.layout;
+  const ph = photo ? { zoom: 1, filter: '', dark: 0.18, soft: 0, contrast: 0, ...(d.ph || {}), fade: { kind: '', dir: 'bottom', str: 0.7, range: 0.75, color: '#000000', ...((d.ph && d.ph.fade) || {}) }, glass: { tone: '', pos: 'center', blur: 14, op: 0.28, shape: 'box', ...((d.ph && d.ph.glass) || {}) } } : null;
+  const G = ph && ph.glass.tone ? ph.glass : null, F = ph && ph.fade.kind ? ph.fade : null;
+  const [sx, st, sb] = SAFE[ratio], ex = Math.max(0, sx + 6 - 30), gBand = !!(G && G.shape === 'band'), gx = gBand ? 0 : 34 + ex;
+  const fs = d.fs || 1;
+
+  // ── 바탕 ──
+  if (photo) {
+    const base = photoLayer(d.img, W, H, ph, k);
+    g.drawImage(base, 0, 0);
+    if (ph.soft) { g.fillStyle = `rgba(255,255,255,${ph.soft * 0.45})`; g.fillRect(0, 0, W, H); }
+    if (F) {
+      const fx0 = (1 - F.range), fe = fx0 + (1 - fx0) * (F.kind === 'blur' ? 0.45 : 0.6);
+      if (F.kind === 'blur') {
+        const bl = softBlurCanvas(photoLayer(d.img, W, H, { ...ph, blurAll: 0 }, k), (6 + F.str * 30) * k);
+        const m = newCanvas(W, H), mg = m.getContext('2d');
+        mg.drawImage(bl, 0, 0); mg.globalCompositeOperation = 'destination-in';
+        const gr = dirGrad(mg, F.dir, W, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(Math.max(0, fx0), 'rgba(0,0,0,0)'); gr.addColorStop(Math.min(1, fe), '#000'); gr.addColorStop(1, '#000');
+        mg.fillStyle = gr; mg.fillRect(0, 0, W, H);
+        g.drawImage(m, 0, 0);
+      } else {
+        const gr = dirGrad(g, F.dir, W, H), col = F.color || '#000000';
+        gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(Math.max(0, fx0), rgba(col, 0)); gr.addColorStop(Math.min(1, fe), rgba(col, F.str)); gr.addColorStop(1, rgba(col, Math.min(1, F.str + 0.1)));
+        g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      }
+    }
+    if (!G && ph.dark) { g.fillStyle = `rgba(0,0,0,${ph.dark})`; g.fillRect(0, 0, W, H); }
+  } else {
+    if (d.bgk === 'grad') { const gr = cssLinear(g, 160, W, H); gr.addColorStop(0, T.bg); gr.addColorStop(1, T.g2 || T.bg); g.fillStyle = gr; } else g.fillStyle = T.bg;
+    g.fillRect(0, 0, W, H);
+    if (T.texture) { // 종이 결
+      g.save(); g.globalAlpha = 0.55;
+      g.fillStyle = 'rgba(120,90,50,.07)'; for (let y = 0; y < H; y += 3 * k) g.fillRect(0, y, W, k);
+      g.fillStyle = 'rgba(120,90,50,.05)'; for (let x = 0; x < W; x += 4 * k) g.fillRect(x, 0, k, H);
+      const rg = g.createRadialGradient(W * 0.2, H * 0.15, 0, W * 0.2, H * 0.15, Math.hypot(W * 0.8, H * 0.85) * 0.55);
+      rg.addColorStop(0, 'rgba(255,255,255,.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+      g.restore();
+    }
+  }
+
+  // ── 위 · 아래 작은 글씨 ──
+  g.textBaseline = 'alphabetic';
+  if (d.series !== false) {
+  g.fillStyle = T.sub; g.font = font(9 * k, 700, FONT_UI);
+  spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), Math.max(22, sx + 6) * k, (18 + st + 9) * k, 1.6 * k, 'left');
+  if (d.handle) { g.font = font(9 * k, 400, FONT_UI); spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
+  }
+
+  // ── 강조 모양 ──
+  const on = kind === 'quote' && T.emph !== 'none';
+  const E = {};
+  if (on) {
+    const ec = d.emc || '', acc = ec || T.accent, mk = ec ? rgba(ec, 0.6) : T.mark;
+    const lumE = (h) => { const [r, gg, b] = rgbA(h); return (0.299 * r + 0.587 * gg + 0.114 * b) / 255; };
+    if (T.emph === 'underline') E.line = acc;
+    if (T.emph === 'marker') E.marker = mk;
+    if (T.emph === 'gold') E.ink = acc;
+    if (T.emph === 'box') { E.bgBox = ec || T.ink; E.ink = ec ? (lumE(ec) > 0.6 ? '#151515' : '#FFFFFF') : (photo ? '#151515' : T.bg); }
+    if (T.emph === 'wavy') E.wavy = acc;
+  }
+
+  // ── 배치 ──
+  const VH = String(layout).match(/^(top|center|bottom)-(left|center|right)$/);
+  const lay = VH ? layout : (['center', 'left', 'bottom', 'quote'].includes(layout) ? layout : 'center');
+  let L = { center: ['center', 'center', [44, 30, 44, 30]], left: ['center', 'left', [44, 30, 44, 30]], bottom: ['bottom', 'left', [44, 30, 54, 30]], quote: ['center', 'left', [44, 30, 44, 30]] }[lay];
+  if (VH) L = [VH[1], VH[2], { top: [62, 30, 44, 30], center: [44, 30, 44, 30], bottom: [44, 30, 54, 30] }[VH[1]]];
+  const [vj, ha] = L;
+  const glass = !!G;
+  const shadow = photo && !glass ? 10 * k : 0;
+
+  if (kind === 'cover') {
+    const coverH = VH ? VH[2] : (lay !== 'center' && lay !== 'quote' ? 'left' : 'center');
+    const tf = font(20 * fs * k, 700, fam), af = font(12 * fs * k, 400, fam);
+    const innerW = (300 - 56) * k;
+    g.font = tf; const tLines = wrapPlain(g, '《' + (d.title || '') + '》', innerW);
+    const tH = tLines.length * 20 * fs * 1.3 * k, aH = d.author ? (6 + 12 * fs * 1.4) * k : 0;
+    const bw = 112 * k, bh = 160 * k, total = bh + 18 * k + tH + aH;
+    let y = (H - total) / 2;
+    const bx = coverH === 'left' ? 28 * k : coverH === 'right' ? W - 28 * k - bw : (W - bw) / 2;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 24 * k; g.shadowOffsetY = 14 * k;
+    rrect(g, bx, y, bw, bh, [2 * k, 5 * k, 5 * k, 2 * k]); g.fillStyle = T.book; g.fill(); g.restore();
+    if (d.coverImg) { g.save(); rrect(g, bx, y, bw, bh, [2 * k, 5 * k, 5 * k, 2 * k]); g.clip(); const iw = d.coverImg.width, ih = d.coverImg.height, s = Math.max(bw / iw, bh / ih); g.drawImage(d.coverImg, bx + (bw - iw * s) / 2, y + (bh - ih * s) / 2, iw * s, ih * s); g.restore(); }
+    else {
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(bx + 6 * k, y, 2 * k, bh);
+      g.fillStyle = '#fff'; g.font = font(13 * k, 700, DFONTS.batang); g.textAlign = 'center';
+      const bl = wrapPlain(g, d.title || '', bw - 28 * k).slice(0, 5), lh = 13 * 1.35 * k;
+      bl.forEach((t, i) => g.fillText(t, bx + bw / 2, y + bh / 2 - ((bl.length - 1) * lh) / 2 + i * lh + 4.5 * k));
+    }
+    y += bh + 18 * k;
+    const ax = coverH === 'left' ? 28 * k : coverH === 'right' ? W - 28 * k : W / 2;
+    g.textAlign = coverH; g.fillStyle = T.ink; g.font = tf;
+    if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; }
+    tLines.forEach((t, i) => g.fillText(t, ax, y + (i + 0.78) * 20 * fs * 1.3 * k));
+    y += tH;
+    if (d.author) { g.font = af; g.fillStyle = T.sub; g.fillText(d.author, ax, y + (6 + 12 * fs * 1.1) * k); }
+    g.shadowColor = 'transparent';
+  } else {
+    // 글 상자 자리
+    const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : L[2];
+    const boxX = (glass ? gx : ex) * k, boxW = W - 2 * boxX, innerW = boxW - (pad[1] + pad[3]) * k;
+    const align = ha;
+    let fsK = fs;
+    const build = (f) => {
+      const items = [];
+      if (kind === 'end') {
+        items.push({ kind: 'rule', h: 3 * k });
+        g.font = font(22 * f * k, 700, fam);
+        const lines = ['읽고, 수집하고,', '연결하다.'];
+        items.push({ kind: 'lines', lines, font: font(22 * f * k, 700, fam), lh: 22 * f * 1.4 * k, ink: T.ink, h: 2 * 22 * f * 1.4 * k });
+        items.push({ kind: 'small', t: 'READ. COLLECT. CONNECT.', font: font(10 * k, 400, FONT_UI), ink: T.sub, ls: 2 * k, h: 14 * k });
+        return { items, gap: 10 * k };
+      }
+      if (lay === 'quote') items.push({ kind: 'mark', h: 34 * k });
+      if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
+      const txt = String(d.text || ''), [es, ee] = on && d.em ? d.em : [0, 0];
+      const base = 19 * f * k, em = on ? base * 1.12 : base;
+      const nf = font(base, 400, fam), ef = font(em, on ? 700 : 400, fam);
+      const segs = [];
+      if (es < ee) { if (es > 0) segs.push({ t: txt.slice(0, es), font: nf, size: base }); segs.push({ t: txt.slice(es, ee), font: ef, size: em, em: true }); if (ee < txt.length) segs.push({ t: txt.slice(ee), font: nf, size: base }); }
+      else segs.push({ t: txt, font: nf, size: base });
+      const lines = layoutRich(g, segs, innerW);
+      items.push({ kind: 'rich', lines, h: lines.reduce((a, l) => a + l.size * 1.75, 0) });
+      const src = '— ' + [d.source, d.title ? '《' + d.title + '》' : '', d.author].filter(Boolean).join(', ');
+      if (src.length > 2) { g.font = font(11 * f * k, 400, fam); const sl = wrapPlain(g, src, innerW); items.push({ kind: 'lines', lines: sl, font: font(11 * f * k, 400, fam), lh: 11 * f * 1.5 * k, ink: T.sub, h: sl.length * 11 * f * 1.5 * k }); }
+      return { items, gap: 18 * k };
+    };
+    let B = build(fsK);
+    const contentH = (b) => b.items.reduce((a, it) => a + it.h, 0) + b.gap * Math.max(0, b.items.length - 1);
+    const availH = glass ? H - (30 + st + 44 + sb) * k - (pad[0] + pad[2]) * k : H - (st + sb) * k - (pad[0] + pad[2]) * k;
+    while (contentH(B) > availH && fsK > 0.4) { fsK *= 0.93; B = build(fsK); }
+    const ch = contentH(B);
+    let boxY, boxH;
+    if (glass) {
+      boxH = ch + (pad[0] + pad[2]) * k;
+      boxY = G.pos === 'top' ? (30 + st) * k : G.pos === 'bottom' ? H - (44 + sb) * k - boxH : (H - boxH) / 2;
+      // 뒤를 흐리게 비추는 유리 판
+      const r = gBand ? 0 : 14 * k;
+      const bl = softBlurCanvas(c, (G.blur || 14) * k);
+      g.save(); rrect(g, boxX, boxY, boxW, boxH, r); g.clip(); g.drawImage(bl, 0, 0);
+      g.fillStyle = G.tone === 'dark' ? `rgba(0,0,0,${G.op})` : `rgba(255,255,255,${G.op})`; g.fillRect(boxX, boxY, boxW, boxH); g.restore();
+      if (!gBand) { g.save(); rrect(g, boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1, r); g.strokeStyle = G.tone === 'dark' ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.5)'; g.lineWidth = (G.tone === 'dark' ? 1 : 1.5) * k; g.stroke(); g.restore(); }
+    } else { boxY = st * k; boxH = H - (st + sb) * k; }
+    const inX = boxX + pad[3] * k, inTop = boxY + pad[0] * k, inH = boxH - (pad[0] + pad[2]) * k;
+    let y = glass ? inTop : vj === 'top' ? inTop : vj === 'bottom' ? inTop + inH - ch : inTop + (inH - ch) / 2;
+    const ix = (w) => (align === 'center' ? inX + (innerW - w) / 2 : align === 'right' ? inX + innerW - w : inX);
+    for (const it of B.items) {
+      if (it.kind === 'rule') { g.fillStyle = T.accent; g.fillRect(ix(32 * k), y, 32 * k, 3 * k); }
+      if (it.kind === 'mark') { g.fillStyle = T.accent; g.font = font(72 * k, 700, DFONTS.batang); g.textAlign = 'left'; g.fillText('“', ix(30 * k), y + 52 * k); }
+      if (it.kind === 'rich') drawRich(g, it.lines, inX, y, innerW, align, 1.75, E, T.ink, shadow);
+      if (it.kind === 'lines') {
+        g.font = it.font; g.fillStyle = it.ink; g.textAlign = align;
+        if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; }
+        const ax = align === 'center' ? inX + innerW / 2 : align === 'right' ? inX + innerW : inX;
+        it.lines.forEach((t, i) => g.fillText(t, ax, y + i * it.lh + it.lh * 0.72));
+        g.shadowColor = 'transparent';
+      }
+      if (it.kind === 'small') { g.font = it.font; g.fillStyle = it.ink; spaced(g, it.t, align === 'center' ? inX + innerW / 2 : align === 'right' ? inX + innerW : inX, y + it.h * 0.8, it.ls, align); }
+      y += it.h + B.gap;
+    }
+    g.textAlign = 'left';
+  }
+
+  // ── 안전 영역 표시(편집 화면에서만) ──
+  if (d.guide) {
+    g.save(); g.fillStyle = 'rgba(20,18,16,.45)';
+    g.beginPath(); g.rect(0, 0, W, H); g.rect(sx * k, st * k, W - 2 * sx * k, H - (st + sb) * k); g.fill('evenodd');
+    g.setLineDash([5 * k, 4 * k]); g.strokeStyle = 'rgba(240,101,91,.95)'; g.lineWidth = 1.5 * k;
+    g.strokeRect(sx * k, st * k, W - 2 * sx * k, H - (st + sb) * k); g.restore();
+  }
+  return c;
+}
+function wrapPlain(g, t, maxW) {
+  const out = [];
+  for (const para of String(t).split('\n')) {
+    let cur = '';
+    for (const w of para.split(/(\s+)/)) {
+      if (!w) continue;
+      if (cur && g.measureText(cur + w).width > maxW && w.trim()) { out.push(cur.trim()); cur = w.trimStart(); }
+      else cur += w;
+      while (g.measureText(cur).width > maxW && cur.length > 1) { let i = cur.length - 1; while (i > 1 && g.measureText(cur.slice(0, i)).width > maxW) i--; out.push(cur.slice(0, i)); cur = cur.slice(i); }
+    }
+    out.push(cur.trim());
+  }
+  return out;
+}
+export async function loadDeckFonts() {
+  if (!document.fonts) return;
+  try { await Promise.all([document.fonts.load(`700 40px "Gowun Batang"`, '한글 Aa'), document.fonts.load(`400 40px "Gamja Flower"`, '한글'), document.fonts.load(`700 40px ${FONT_UI}`, '한글 Aa')]); } catch (e) { /* 대체 글꼴 */ }
+}

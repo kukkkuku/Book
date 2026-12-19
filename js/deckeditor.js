@@ -1,0 +1,427 @@
+// 카드 묶음 편집기: 책 한 권의 표지 · 발췌 문장 카드들 · 마무리 카드를 옆으로 넘기며 한꺼번에 꾸민다.
+// 화면 구성은 설계 시안(휴대폰 카드 편집 화면)과 같다: 위 줄(뒤로 · 카드 편집 · 모아보기 · 저장), 넘기는 카드, 점, 아래 메뉴(비율 · 테마 · 색 · 사진 · 글)
+import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, pickEm, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
+import { newCanvas } from './draw.js';
+
+const ICONS = { src: [['M3 5h13v14H3z', 'none', '#1E1C1A'], ['M3 15l4-4 3 3 2-2 4 4', 'none', '#1E1C1A'], ['M17 3v6M14 6h6', 'none', '#F0655B']], filter: [['M12 4a8 8 0 0 1 0 16z', '#F0655B', 'none'], ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z', 'none', '#1E1C1A']], orig: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 16l5-5 4 4 2.5-2.5L21 19', 'none', '#1E1C1A'], ['M16 6.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], dark: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M3 4h18v16H3z', 'rgba(30,28,26,.55)', 'none'], ['M15 7.5a2 2 0 1 0 0.01 0z', '#F0655B', 'none']], blurall: [['M4 8c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A'], ['M4 12c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#F0655B'], ['M4 16c2-2 4 2 6 0s4-2 6 0 4 2 4 2', 'none', '#1E1C1A']], fade: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M6 14h2M11 14h2M16 14h2M6 17h12', 'none', '#F0655B']], box: [['M3 4h18v16H3z', 'none', '#1E1C1A'], ['M7 9h10v6H7z', '#F0655B', 'none'], ['M9 12h6', 'none', '#FFFFFF']] };
+const toolSvg = (id) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[id].map(([d, f, s]) => `<path d="${d}" fill="${f}" stroke="${s}"/>`).join('')}</svg>`;
+const svgL = (d, c) => `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const LIC = { top: 'M5 4h14M9 9h6v10H9z', center: 'M5 12h4M15 12h4M9 6h6v12H9z', bottom: 'M5 20h14M9 5h6v10H9z', left: 'M4 6h16M4 12h10M4 18h13', hc: 'M4 6h16M7 12h10M5.5 18h13', right: 'M4 6h16M10 12h10M7 18h13' };
+const NAV = [
+  ['ratio', '비율', '<rect x="12" y="14" width="6" height="8" fill="#F0655B" stroke="none"/><rect x="6" y="2.5" width="12" height="19" rx="1.5"/>'],
+  ['theme', '테마', '<path d="M4 17V3h12"/><rect x="8" y="7" width="12" height="15" rx="1"/><rect x="11" y="10.5" width="6" height="3" fill="#F0655B" stroke="none"/>'],
+  ['color', '색', '<circle cx="15.5" cy="15.5" r="5.5" fill="#F0655B" stroke="none"/><circle cx="9" cy="9" r="5.5"/><circle cx="15.5" cy="15.5" r="5.5"/>'],
+  ['photo', '사진', '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/><rect x="17" y="10" width="2.5" height="1.6" fill="#F0655B" stroke="none"/>'],
+  ['text', '글', '<path d="M5 6V4h14v2M12 4v16M9 20h6"/><rect x="15" y="13" width="5" height="5" fill="#F0655B" stroke="none"/>'],
+];
+const EMPHS = [['none', '없음'], ['underline', '밑줄'], ['marker', '형광펜'], ['gold', '굵게+색'], ['box', '글상자'], ['wavy', '물결 밑줄']];
+const FILTERS = [['', '원본'], ['gray', '흑백'], ['sepia', '세피아'], ['warm', '따뜻하게'], ['cool', '차갑게'], ['fade', '빛바랜'], ['vivid', '선명하게']];
+const LEGACY_L = { center: 'center-center', left: 'center-left', bottom: 'bottom-left', quote: 'center-left' };
+const PH0 = { zoom: 1, filter: '', dark: 0.18, soft: 0, contrast: 0, blurAll: 0, fade: { kind: '', dir: 'bottom', str: 0.7, range: 0.75, color: '#000000' }, glass: { tone: '', pos: 'center', blur: 14, op: 0.28, shape: 'box' } };
+const SAMPLE = '오래 남는 건 정답이 아니라, 끝까지 붙잡고 있던 질문이었다.';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const CSS = `
+#deckEd{position:fixed;inset:0;z-index:60;background:linear-gradient(180deg,#F6F2EF 0%,#F3EEEA 100%);color:#2A2723;font-family:"Apple SD Gothic Neo","Noto Sans KR",sans-serif;display:flex;flex-direction:column;overflow:hidden;padding:var(--sat,0) 0 0;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+#deckEd *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+#deckEd button{all:unset;box-sizing:border-box;cursor:pointer}
+#deckEd .rail{display:flex;gap:6px;overflow-x:auto;padding:3px 18px 3px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#deckEd .rail::-webkit-scrollbar,#deckEd .track::-webkit-scrollbar,#deckEd .dots::-webkit-scrollbar{display:none}
+#deckEd .ttile{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 0}
+#deckEd .src{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:#F4F0EA;font-size:12px;font-weight:700;color:#1E1C1A}
+#deckEd .look{flex-shrink:0;min-width:44px;display:flex;flex-direction:column;align-items:center;gap:5px}
+#deckEd .fchip{flex-shrink:0;height:26px;padding:0 10px;border-radius:13px;font-size:11px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center}
+#deckEd .srow{display:flex;align-items:center;gap:10px;padding:2px 20px;font-size:11px;color:#2A2723}
+#deckEd .rng{-webkit-appearance:none;appearance:none;flex:1;height:28px;margin:0;background:transparent}
+#deckEd .rng::-webkit-slider-runnable-track{height:2px;border-radius:1px;background:linear-gradient(90deg,#1E1C1A var(--p),#E2DCD3 var(--p))}
+#deckEd .rng::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-8px;border-radius:9px;background:#fff;box-shadow:0 0 0 1.5px #1E1C1A,0 1px 3px rgba(0,0,0,.2)}
+#deckEd .chk{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 4px;font-size:11px;font-weight:700}
+#deckEd .thumb{display:flex;flex-direction:column;align-items:center;gap:8px}
+#deckEd .back{display:inline-flex;align-items:center;gap:6px;height:30px;margin:0 14px;padding:0 6px;font-size:13px;font-weight:800;color:#1E1C1A;align-self:flex-start}
+#deckEd .pbig{border-radius:8px;overflow:hidden;display:flex}
+#deckEd .dot5{flex-shrink:0;width:42px;height:42px;border-radius:21px}
+#deckEd .trow{display:flex;align-items:center;gap:12px}
+#deckEd .etile{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center}
+#deckEd .icob{width:44px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:#F4F0EA}
+#deckEd .dot{flex-shrink:0;width:26px;height:26px;border-radius:13px}
+#deckEd .pg{height:24px;padding:0 3px;display:flex;align-items:center}
+#deckEd .pop{height:32px;padding:0 11px;border-radius:16px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center}
+#deckEd .bar{height:40px;padding:0 14px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .2s}
+#deckEd .icon{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:22px}
+#deckEd .track{display:flex;gap:12px;overflow-x:auto;align-items:center;scrollbar-width:none;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+#deckEd .slot{flex:0 0 auto;scroll-snap-align:center;position:relative;overflow:hidden;border-radius:18px;box-shadow:0 0 0 1px rgba(60,40,25,.08),0 2px 6px rgba(60,40,25,.12),0 12px 26px rgba(60,40,25,.16);transition:opacity .25s;background:#E8E1D9}
+#deckEd .slot canvas{display:block;width:100%;height:100%}
+#deckEd .dots{display:flex;justify-content:center;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 20px}
+#deckEd .sheet{position:absolute;left:0;right:0;bottom:0;z-index:2;max-height:360px;overflow-y:auto;background:rgba(255,255,255,.96);border-radius:22px 22px 0 0;box-shadow:0 -8px 28px rgba(70,45,25,.14);padding:6px 0 calc(74px + var(--sab,0px))}
+#deckEd .nav{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:8px 16px calc(18px + var(--sab,0px))}
+#deckEd .floatbar{position:absolute;left:0;right:0;bottom:calc(80px + var(--sab,0px));z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#deckEd .floatbar>div{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px;border-radius:22px;background:rgba(42,39,35,.92);box-shadow:0 8px 24px rgba(30,20,10,.25)}
+#deckEd .grid{position:absolute;left:0;right:0;top:calc(48px + var(--sat,0px));bottom:0;z-index:5;overflow-y:auto;background:linear-gradient(180deg,#F6F2EF 0%,#F3EEEA 100%);padding:10px 18px 30px}
+#deckEd .big{position:absolute;inset:0;z-index:7;background:rgba(24,21,18,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+#deckEd .busy{position:absolute;inset:0;z-index:9;background:rgba(246,242,239,.7);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+`;
+
+/**
+ * opts: { book, excerpts: [{id,text,source}], saved: book.deck, photoOf: (itemId) => Promise<Blob|null>, bookPhotos: [{id,blob,thumb}],
+ *         coverBlob, handle, no, startKey, toast }
+ * 저장하면 { deck, cards: [{ key, itemId, kind, text, source, spec, bgBlob }], render: (i, size?) => canvas } 를, 그냥 닫으면 null
+ */
+export function openDeckEditor(opts) {
+  const { book, excerpts = [], saved = null, bookPhotos = [], toast = () => {} } = opts;
+  return new Promise(async (resolve) => {
+    await loadDeckFonts();
+    const CARDS = [{ key: 'cover', kind: 'cover' }, ...excerpts.map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' })), { key: 'end', kind: 'end' }];
+    const N = CARDS.length;
+    const sv = saved && saved.v === 1 ? saved : null;
+    const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '4:5', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, itemIds: {},
+      sel: 0, tab: null, pstep: null, scope: 'one', guide: false, view: 'edit', big: 0, emphOpen: false, showBook: false };
+    if (sv) for (const c of sv.cards || []) {
+      const i = CARDS.findIndex((x) => x.key === c.key);
+      if (i < 0) continue;
+      if (c.cc) s.cc[i] = { ...c.cc };
+      if (c.cl) s.cl[i] = c.cl;
+      if (c.fs) s.cs[i] = c.fs;
+      if (c.em) s.ems[i] = c.em;
+      if (c.itemId) s.itemIds[i] = c.itemId;
+      if (c.cc && c.cc.bgk === 'photo' && c.itemId && opts.photoOf) { try { const b = await opts.photoOf(c.itemId); if (b) s.cc[i].img = b; else s.cc[i].bgk = 'flat'; } catch (e) { s.cc[i].bgk = 'flat'; } }
+    }
+    if (opts.startKey) { const i = CARDS.findIndex((x) => x.key === opts.startKey); if (i >= 0) s.sel = i; }
+    let coverBmp = null;
+    try { if (opts.coverBlob) coverBmp = await createImageBitmap(opts.coverBlob); } catch (e) { coverBmp = null; }
+    const bmps = new Map(); // Blob → ImageBitmap
+    const bmpOf = async (b) => { if (!b) return null; if (!bmps.has(b)) { try { bmps.set(b, await createImageBitmap(b)); } catch (e) { bmps.set(b, null); } } return bmps.get(b); };
+    let dirty = false, closed = false;
+
+    // ── 화면 뼈대 ──
+    const style = document.createElement('style'); style.textContent = CSS;
+    const root = document.createElement('div'); root.id = 'deckEd'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', '카드 편집');
+    root.innerHTML = `<div class="hdr" style="height:48px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px">
+        <button class="icon" data-k="close" aria-label="뒤로"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg></button>
+        <div style="font-size:17px;font-weight:800">카드 편집</div>
+        <div style="display:flex;align-items:center">
+          <button class="icon" data-k="grid" aria-label="모아보기"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linejoin="round"><rect x="13.5" y="13.5" width="7" height="7" fill="#F0655B" stroke="none"/><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/></svg></button>
+          <button class="icon" data-k="save" style="width:auto;padding:0 14px 0 6px;font-size:14px;font-weight:700;color:#D9533F">저장</button>
+        </div></div>
+      <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start">
+        <div class="track" aria-label="카드 넘겨 보기"></div>
+        <div class="dots" aria-label="카드 위치"></div>
+      </div>
+      <input type="file" accept="image/*" hidden data-f="album">
+      <input type="file" accept="image/*" capture="environment" hidden data-f="cam">
+      <input type="color" data-f="picker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
+      <div class="layer"></div>`;
+    const track = root.querySelector('.track'), dotsEl = root.querySelector('.dots'), layer = root.querySelector('.layer');
+    const slots = CARDS.map((c, i) => {
+      const d = document.createElement('div'); d.className = 'slot'; d.dataset.i = i;
+      const cv = document.createElement('canvas'); d.append(cv); track.append(d);
+      d.addEventListener('click', () => tap(i));
+      return { el: d, cv, sig: '' };
+    });
+    document.head.append(style); document.body.append(root); document.body.classList.add('ce-open');
+    const appEl = document.getElementById('app'); const wasInert = appEl ? appEl.inert : false; if (appEl) appEl.inert = true;
+
+    // ── 상태 도우미 (시안과 같은 규칙) ──
+    const th = () => themeOf(s.th);
+    const emphOf = () => s.emph || th().emph;
+    const seq = () => flowIdx(th(), N);
+    const colorAt = (i) => s.cc[i] || { bgk: 'flat', pal: th().pal, idx: seq()[i] };
+    const layoutAt = (i) => s.cl[i] || th().layout;
+    const vhAt = (i) => { const l = layoutAt(i); return LEGACY_L[l] || l; };
+    const emOf = (i) => s.ems[i] || pickEm(CARDS[i].text);
+    const phOf = (c) => ({ ...PH0, ...(c.ph || {}), fade: { ...PH0.fade, ...((c.ph && c.ph.fade) || {}) }, glass: { ...PH0.glass, ...((c.ph && c.ph.glass) || {}) } });
+    const all = () => s.scope === 'all';
+    let hold = false; // 끌개를 끄는 동안에는 판을 다시 만들지 않는다 (카드만 다시 그린다)
+    const set = (p) => { Object.assign(s, p); if (hold) { updateTrack(); pump(); } else refresh(); };
+    const change = (p) => { dirty = true; set(p); };
+    const setOne = (patch) => change({ cc: { ...s.cc, [s.sel]: { ...colorAt(s.sel), ...patch } } });
+    const setPh = (p) => {
+      const cc = { ...s.cc };
+      for (let i = 0; i < N; i++) {
+        if (i !== s.sel && !all()) continue;
+        const c = colorAt(i);
+        if (i !== s.sel && !(c.img && c.bgk === 'photo')) continue; // 전체 적용이어도 사진이 없는 카드에는 사진을 붙이지 않는다
+        cc[i] = { ...c, bgk: 'photo', ph: { ...phOf(c), ...p } };
+      }
+      change({ cc });
+    };
+    const curPh = () => phOf(colorAt(s.sel));
+    const setFade = (p) => setPh({ fade: { ...curPh().fade, ...p } });
+    const setGlass = (p) => setPh({ glass: { ...curPh().glass, ...p } });
+    const setL = (id) => { const cl = { ...s.cl }; for (let i = 0; i < N; i++) if (all() || i === s.sel) cl[i] = id; change({ cl }); };
+    const setFs = (v) => { const cs = { ...s.cs }; for (let i = 0; i < N; i++) if (all() || i === s.sel) cs[i] = v; change({ cs }); };
+    const shuffleAll = (p) => {
+      const o = [0, 1, 2, 3, 4];
+      for (let k = o.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [o[k], o[r]] = [o[r], o[k]]; }
+      const cc = {};
+      for (let i = 0; i < N; i++) cc[i] = { ...colorAt(i), pal: p.id, idx: o[i % 5] };
+      change({ cc });
+    };
+
+    // 카드 한 장의 그림 재료
+    const specOf = (i) => {
+      const c = colorAt(i), pal = palOf(c.pal), card = CARDS[i];
+      return { kind: card.kind, T: { ...colorOf(pal, c.idx), font: th().font, emph: emphOf(), layout: layoutAt(i), texture: !!th().texture }, layout: layoutAt(i),
+        bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' ? phOf(c) : null, fs: s.cs[i] || 1, emc: s.emc || '', ratio: s.ratio,
+        text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '' };
+    };
+    const draw = async (i, size, guide) => {
+      const d = specOf(i), c = colorAt(i);
+      d.img = d.bgk === 'photo' ? await bmpOf(c.img) : null;
+      if (d.bgk === 'photo' && !d.img) d.bgk = 'flat';
+      if (d.kind === 'cover') d.coverImg = coverBmp;
+      d.guide = !!guide;
+      return renderDeckCard(d, size);
+    };
+
+    // ── 카드 자리 · 크기 ──
+    let geo = { sc: 1, boxW: 300, boxH: 375, step: 312 };
+    const measure = () => {
+      const W = root.clientWidth, Hh = root.clientHeight;
+      const H = RATIO_H[s.ratio];
+      const availW = W - 64, availH = Hh - 48 - 72 - 24 - 34;
+      const sc = Math.max(0.4, Math.min(availW / 300, availH / H));
+      const boxW = Math.round(300 * sc), boxH = Math.round(H * sc);
+      geo = { sc, boxW, boxH, step: boxW + 12, W };
+      track.style.padding = `20px ${Math.round((W - boxW) / 2)}px 52px`; track.style.marginBottom = '-38px';
+      slots.forEach((sl) => { sl.el.style.width = boxW + 'px'; sl.el.style.height = boxH + 'px'; });
+    };
+    const to = (i, smooth) => track.scrollTo({ left: i * geo.step, behavior: smooth ? 'smooth' : 'auto' });
+    let scrollT = 0;
+    track.addEventListener('scroll', () => {
+      const i = Math.max(0, Math.min(N - 1, Math.round(track.scrollLeft / geo.step)));
+      if (i !== s.sel) { s.sel = i; s.emphOpen = false; clearTimeout(scrollT); scrollT = setTimeout(refresh, 60); updateTrack(); }
+    }, { passive: true });
+    function tap(i) { if (i !== s.sel) { s.sel = i; to(i, true); set({ emphOpen: false }); } else set({ emphOpen: !s.emphOpen, tab: null }); }
+
+    // ── 그리기 줄 세우기: 바뀐 카드만, 지금 카드부터 ──
+    let drawing = false, again = false;
+    const sigOf = (i) => { const d = specOf(i), c = colorAt(i); return JSON.stringify(d) + '|' + (c.bgk === 'photo' && c.img ? (c.img.size + ':' + (c.img.lastModified || '') + ':' + (bmps.has(c.img) ? 1 : 0)) : '') + '|' + s.guide + '|' + geo.boxW; };
+    const pump = async () => {
+      if (drawing) { again = true; return; }
+      drawing = true;
+      do {
+        again = false;
+        const order = [...Array(N).keys()].sort((a, b) => Math.abs(a - s.sel) - Math.abs(b - s.sel));
+        for (const i of order) {
+          if (closed) break;
+          const sig = sigOf(i);
+          if (slots[i].sig === sig) continue;
+          const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.min(720, Math.round(geo.boxW * dpr)), hgt = Math.round(w * RATIO_H[s.ratio] / 300);
+          try {
+            const c = await draw(i, [w, hgt], s.guide);
+            const cv = slots[i].cv; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
+            slots[i].sig = sigOf(i);
+            copyThumbs(i);
+          } catch (e) { console.warn('카드 그리기 실패', e); slots[i].sig = sig; }
+          await new Promise((r) => setTimeout(r, 0));
+          if (again) break;
+        }
+      } while (again && !closed);
+      drawing = false;
+    };
+    const copyThumbs = (i) => layer.querySelectorAll(`canvas[data-th="${i}"]`).forEach((t) => { const src = slots[i].cv; if (!src.width) return; t.width = src.width; t.height = src.height; t.getContext('2d').drawImage(src, 0, 0); });
+
+    const updateTrack = () => {
+      slots.forEach((sl, i) => { sl.el.style.opacity = i === s.sel ? 1 : 0.92; });
+      dotsEl.innerHTML = CARDS.map((_, i) => { const on = i === s.sel; return `<button class="pg" data-go="${i}" aria-label="${i + 1}번째 카드" aria-current="${on}"><span aria-hidden="true" style="display:block;width:${on ? 18 : 6}px;height:6px;border-radius:3px;background:${on ? '#D9533F' : '#DDD3CB'};transition:width .2s"></span></button>`; }).join('');
+      const cur = dotsEl.children[s.sel]; if (cur && dotsEl.scrollWidth > dotsEl.clientWidth) dotsEl.scrollLeft = cur.offsetLeft - dotsEl.clientWidth / 2;
+    };
+    dotsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (!b) return; const i = +b.dataset.go; s.sel = i; to(i, true); set({ emphOpen: false }); });
+
+    // ── 아래 판들 (시안의 값 그대로) ──
+    let acts = [], ins = [];
+    const A = (fn) => { acts.push(fn); return `data-a="${acts.length - 1}"`; };
+    const I = (fn) => { ins.push(fn); return `data-in="${ins.length - 1}"`; };
+    const pct = (v, min, max) => Math.round(((v - min) / (max - min)) * 100) + '%';
+    const slider = (name, min, max, step, val, fn, fmt) => `<label class="srow"><span style="width:34px;font-weight:700">${name}</span><input class="rng" type="range" min="${min}" max="${max}" step="${step}" value="${val}" ${I((v) => fn(v))} aria-label="${name}" style="--p:${pct(val, min, max)}"><span style="width:34px;text-align:right;color:#8A837A">${fmt ? fmt(val) : pct(val, min, max)}</span></label>`;
+    const popt = (list, curId, fn) => list.map(([id, name]) => { const on = id === curId; return `<button class="fchip" ${A(() => fn(id))} aria-pressed="${on}" style="background:${on ? '#1E1C1A' : '#F4F0EA'};color:${on ? '#FFFFFF' : '#6E675E'}">${name}</button>`; }).join('');
+
+    const sheetTheme = () => `<div style="display:flex;flex-direction:column;gap:8px"><div class="rail" style="gap:8px;justify-content:space-between;overflow:visible;padding-top:6px">${THEMES.map((t) => { const on = t.id === s.th; return `<button class="ttile" ${A(() => { const cc = {}; for (let i = 0; i < N; i++) { const c = s.cc[i]; if (c && c.bgk === 'photo' && c.img) cc[i] = { ...c, pal: t.pal, idx: flowIdx(t, N)[i] }; } change({ th: t.id, emph: null, cc, cl: {} }); })} aria-pressed="${on}" aria-label="${t.name}"><span style="display:block;width:50px;height:63px;position:relative;overflow:hidden;border-radius:10px;box-shadow:0 0 0 2px ${on ? '#2A2723' : 'transparent'},0 6px 14px rgba(60,40,20,.14)"><canvas data-tt="${t.id}" style="width:50px;height:63px;display:block"></canvas></span><span style="font-size:10px;font-weight:700;color:#2A2723;white-space:nowrap;font-family:${DFONTS[t.font]}">${t.name}</span></button>`; }).join('')}</div></div>`;
+
+    const sheetColor = () => {
+      const cur = colorAt(s.sel), curPal = palOf(cur.pal), grad = cur.bgk === 'grad';
+      return `<div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:0 16px 0 20px"><span style="font-size:11px;font-weight:700;color:#8A837A">팔레트 · 책 전체 · 옆으로 넘겨 보기</span>
+          <button class="icon" ${A(() => shuffleAll(curPal))} aria-label="카드 색 다시 섞기" style="width:auto;height:30px;padding:0 10px;gap:4px;border-radius:15px;font-size:11px;font-weight:700;color:#1E1C1A;background:#F4F0EA"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c4 0 6 10 10 10h4"/><path d="M3 17h4c1.5 0 2.7-1.4 3.7-3.2M13.3 10.2C14.3 8.4 15.5 7 17 7h4"/><path d="M18 4l3 3-3 3" stroke="#F0655B"/><path d="M18 14l3 3-3 3" stroke="#F0655B"/></svg>다시 섞기</button></div>
+        <div class="rail" data-keep="pals" style="gap:10px;padding-top:6px;padding-bottom:8px">${PALS.map((p) => { const on = p.id === cur.pal; return `<button class="pbig" ${A(() => shuffleAll(p))} aria-pressed="${on}" aria-label="${p.name}" style="flex-shrink:0;width:54px;height:36px;box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},0 2px 6px rgba(60,40,20,.10)">${p.c.map((c) => `<span style="flex:1;background:${c}"></span>`).join('')}</button>`; }).join('')}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 20px 0"><span style="font-size:11px;font-weight:700;color:#8A837A">${String(s.sel + 1).padStart(2, '0')} 카드 색</span>
+          <button class="chk" ${A(() => setOne({ bgk: grad ? 'flat' : 'grad' }))} aria-pressed="${grad}" style="color:${grad ? '#1E1C1A' : '#8A837A'}"><span aria-hidden="true" style="width:30px;height:18px;border-radius:9px;background:${grad ? '#1E1C1A' : '#D8CFC6'};position:relative;transition:background .2s"><span style="position:absolute;top:2px;left:${grad ? 14 : 2}px;width:14px;height:14px;border-radius:7px;background:#FFFFFF;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .2s"></span></span>그라데이션</button></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 22px 4px">${curPal.c.map((c, i) => { const on = cur.bgk !== 'photo' && i === cur.idx, nb = curPal.c[i + 1] || curPal.c[i - 1]; return `<button class="dot5" ${A(() => setOne({ bgk: grad ? 'grad' : 'flat', idx: i }))} aria-pressed="${on}" aria-label="이 카드 색 ${i + 1}" style="background:${grad ? `linear-gradient(135deg,${c},${nb})` : c};box-shadow:0 0 0 3px #FFFFFF,0 0 0 5px ${on ? '#1E1C1A' : 'transparent'},0 3px 8px rgba(60,40,20,.16)"></button>`; }).join('')}</div></div>`;
+    };
+
+    const sheetPhoto = () => {
+      const cur = colorAt(s.sel), hasP = cur.bgk === 'photo' && !!cur.img, ph = curPh(), curPal = palOf(cur.pal);
+      const step = s.pstep || (hasP ? null : 'src');
+      const NOFX = { dark: 0, blurAll: 0, fade: { ...ph.fade, kind: '' }, glass: { ...ph.glass, tone: '' } };
+      const TOOLS = [['src', '바꾸기', null], ['filter', '필터', null], ['orig', '원본', { ...NOFX }], ['dark', '어둡게', { ...NOFX, dark: 0.4 }], ['blurall', '흐리게', { ...NOFX, blurAll: 8 }],
+        ['fade', '번짐', { ...NOFX, fade: { ...ph.fade, kind: ph.fade.kind || 'blur', str: 0.85, range: 0.7 } }], ['box', '글 상자', { ...NOFX, glass: { ...ph.glass, tone: ph.glass.tone || 'light' } }]];
+      const pLook = ph.glass.tone ? 'box' : ph.fade.kind ? 'fade' : ph.blurAll ? 'blurall' : (ph.dark || 0) > 0.02 ? 'dark' : 'orig';
+      if (!step) return `<div style="display:flex;justify-content:space-between;padding:4px 14px 0">${TOOLS.map(([id, name, p]) => { const on = !!p && id === pLook; return `<button class="look" ${A(() => { if (p) setPh(p); if (id !== 'orig') set({ pstep: id }); })} aria-pressed="${on}" aria-label="${name}"><span aria-hidden="true" style="width:42px;height:42px;border-radius:14px;background:${on ? '#FFFFFF' : '#F4F0EA'};display:flex;align-items:center;justify-content:center;box-shadow:${on ? '0 0 0 1.5px #1E1C1A,0 4px 10px rgba(60,40,20,.12)' : 'none'}">${toolSvg(id)}</span><span style="font-size:10px;font-weight:700;color:${on ? '#1E1C1A' : '#6E675E'}">${name}</span></button>`; }).join('')}</div>`;
+      let h = '<div style="display:flex;flex-direction:column;gap:8px">';
+      if (!hasP) h += '<div style="padding:2px 20px 0;font-size:12px;color:#8A837A">먼저 사진을 넣어 주세요</div>';
+      else h += `<button class="back" ${A(() => set({ pstep: null, showBook: false }))}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg>${(TOOLS.find((x) => x[0] === step) || ['', ''])[1]}</button>`;
+      if (step === 'src') {
+        h += `<div class="rail"><button class="src" ${A(() => pick('cam'))}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/><rect x="17" y="10" width="2.5" height="1.6" fill="#F0655B" stroke="none"/></svg>찍기</button>
+          <button class="src" ${A(() => pick('album'))}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 17l5-5 4 4 2.5-2.5L21 19"/><circle cx="16" cy="8.5" r="2" fill="#F0655B" stroke="none"/></svg>앨범</button>
+          <button class="src" ${A(() => (bookPhotos.length ? set({ showBook: !s.showBook }) : toast('이 책에 담긴 사진이 아직 없어요')))} aria-pressed="${s.showBook}" style="${s.showBook ? 'background:#1E1C1A;color:#fff' : ''}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${s.showBook ? '#fff' : '#1E1C1A'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3z"/><path d="M21 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z"/><rect x="16" y="5" width="2.5" height="5" fill="#F0655B" stroke="none"/></svg>이 책</button>
+          ${hasP ? `<button class="src" ${A(() => setOne({ bgk: 'flat', img: null }))} style="color:#8A837A">빼기</button>` : ''}</div>`;
+        if (s.showBook) h += `<div class="rail" style="gap:8px">${bookPhotos.map((p, j) => `<button ${A(() => { setOne({ bgk: 'photo', img: p.blob }); set({ pstep: null, showBook: false }); })} aria-label="이 책 사진 ${j + 1}" style="flex-shrink:0;width:52px;height:52px;border-radius:10px;overflow:hidden;background:#EEE"><img data-bp="${j}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></button>`).join('')}</div>`;
+        if (hasP) h += slider('확대', 1, 3, 0.05, ph.zoom, (v) => setPh({ zoom: v }));
+      }
+      if (step === 'filter') h += `<div class="rail" style="gap:10px;padding-top:4px">${FILTERS.map(([id, name]) => { const on = id === (ph.filter || ''); return `<button class="look" ${A(() => setPh({ filter: id }))} aria-pressed="${on}" aria-label="${name}"><span aria-hidden="true" style="width:52px;height:52px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'}"><canvas data-flt="${id}" style="display:block;width:52px;height:52px"></canvas></span><span style="font-size:10px;font-weight:700;color:${on ? '#1E1C1A' : '#6E675E'}">${name}</span></button>`; }).join('')}</div>`;
+      if (step === 'dark') h += slider('세기', 0, 0.8, 0.02, ph.dark, (v) => setPh({ dark: v }));
+      if (step === 'blurall') h += slider('세기', 1, 24, 1, ph.blurAll || 8, (v) => setPh({ blurAll: v }));
+      if (step === 'fade') {
+        h += `<div class="rail" style="gap:4px">${popt([['blur', '흐릿하게'], ['color', '색으로']], ph.fade.kind, (id) => setFade({ kind: id }))}${popt([['bottom', '↓ 아래'], ['top', '↑ 위']], ph.fade.dir === 'top' ? 'top' : 'bottom', (id) => setFade({ dir: id }))}</div>`;
+        if (ph.fade.kind === 'color') h += `<div style="display:flex;justify-content:space-between;padding:4px 22px">${['#000000', '#FFFFFF', ...curPal.c].filter((c, k, a) => a.indexOf(c) === k).map((c) => { const on = c.toLowerCase() === (ph.fade.color || '').toLowerCase(); return `<button class="dot" ${A(() => setFade({ color: c }))} aria-pressed="${on}" aria-label="번지는 색 ${c}" style="background:${c};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},0 2px 6px rgba(60,40,20,.2)"></button>`; }).join('')}</div>`;
+        h += slider('세기', 0.1, 1, 0.02, ph.fade.str, (v) => setFade({ str: v, range: Math.min(1, 0.35 + v * 0.6) }));
+      }
+      if (step === 'box') {
+        h += `<div class="rail" style="gap:4px">${popt([['box', '박스'], ['band', '가로 띠']], ph.glass.shape || 'box', (id) => setGlass({ shape: id }))}</div>`;
+        h += `<div class="rail" style="gap:4px">${popt([['light', '밝게'], ['dark', '어둡게']], ph.glass.tone, (id) => setGlass({ tone: id }))}</div>`;
+        h += `<div class="rail" style="gap:4px">${popt([['top', '위'], ['center', '가운데'], ['bottom', '아래']], ph.glass.pos, (id) => setGlass({ pos: id }))}</div>`;
+        h += slider('진하기', 0.05, 0.7, 0.02, ph.glass.op, (v) => setGlass({ op: v }));
+      }
+      return h + '</div>';
+    };
+
+    const sheetText = () => {
+      const fsv = s.cs[s.sel] || 1, em = emphOf(), [cv, ch] = vhAt(s.sel).split('-');
+      const nx = (list, c) => list[(list.indexOf(c) + 1) % list.length];
+      const VN = { top: '위', center: '가운데', bottom: '아래' }, HN = { left: '왼쪽', center: '가운데', right: '오른쪽' };
+      const def = colorOf(palOf(colorAt(s.sel).pal), colorAt(s.sel).idx).accent;
+      const base = ['#F6D860', '#FF6B5B', '#FFFFFF', '#1E1C1A', ...palOf(colorAt(s.sel).pal).c].filter((c, k, a) => a.findIndex((y) => y.toLowerCase() === c.toLowerCase()) === k).slice(0, 7);
+      const custom = s.emc && !base.some((c) => c.toLowerCase() === s.emc.toLowerCase()) ? s.emc : '';
+      const dot = (css, on, aria, fn) => `<button class="dot" ${A(fn)} aria-pressed="${on}" aria-label="${aria}" style="width:24px;height:24px;background:${css};box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px ${on ? '#1E1C1A' : 'transparent'},inset 0 0 0 1px rgba(0,0,0,.08)"></button>`;
+      const ec = s.emc;
+      return `<div style="display:flex;flex-direction:column;gap:14px;padding:2px 20px 0">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div style="flex:1;display:flex;align-items:center;gap:8px;margin-right:14px"><span aria-hidden="true" style="font-size:11px;font-weight:700;color:#8A837A">가</span>
+            <input class="rng" type="range" min="0.6" max="2" step="0.05" value="${fsv}" ${I((v) => setFs(v))} aria-label="글자 크기" style="flex:1;--p:${pct(fsv, 0.6, 2)}"><span aria-hidden="true" style="font-size:17px;font-weight:700;color:#8A837A">가</span></div>
+          <div style="display:flex;gap:8px">
+            <button class="icob" ${A(() => setL(nx(['top', 'center', 'bottom'], cv) + '-' + ch))} aria-label="위치 ${VN[cv]}, 눌러서 바꾸기">${svgL(LIC[cv], '#1E1C1A')}</button>
+            <button class="icob" ${A(() => setL(cv + '-' + nx(['left', 'center', 'right'], ch)))} aria-label="정렬 ${HN[ch]}, 눌러서 바꾸기">${svgL(LIC[ch === 'center' ? 'hc' : ch], '#1E1C1A')}</button>
+          </div></div>
+        <div class="trow"><div style="display:flex;gap:6px;flex:1;justify-content:space-between">${EMPHS.map(([id, name]) => { const on = id === em; return `<button class="etile" ${A(() => change({ emph: id }))} aria-pressed="${on}" aria-label="${name}" style="box-shadow:${on ? '0 0 0 1.5px #1E1C1A' : 'none'};background:${on ? '#FFFFFF' : '#F4F0EA'}"><span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:${id === 'none' ? 400 : 700};line-height:1.1;color:${id === 'gold' ? (ec || '#D9533F') : id === 'box' ? '#FFFFFF' : '#1E1C1A'};background:${id === 'marker' ? `linear-gradient(transparent 50%,${ec || '#F6D860'} 50%)` : id === 'box' ? (ec || '#1E1C1A') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${ec || '#D9533F'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${ec || '#D9533F'} 1.5px` : 'none'};padding:${id === 'box' ? '1px 4px' : '0 1px'}">가</span></button>`; }).join('')}</div></div>
+        ${em !== 'none' ? `<div class="trow"><div style="display:flex;flex:1;justify-content:space-between;align-items:center">${dot(def, !s.emc, '테마 기본 색', () => change({ emc: '' }))}${base.map((c) => dot(c, (s.emc || '').toLowerCase() === c.toLowerCase(), '강조 색 ' + c, () => change({ emc: c }))).join('')}${dot(custom || 'conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860)', !!custom, '직접 고르기', () => { const p = root.querySelector('[data-f="picker"]'); p.value = s.emc || '#F6D860'; p.click(); })}</div></div>` : ''}
+      </div>`;
+    };
+
+    const sheet = () => {
+      const NAMES = { theme: '테마 · 모든 카드', color: '색', photo: '사진', text: '글' };
+      const scoped = s.tab === 'photo' || s.tab === 'text', on = all();
+      const body = s.tab === 'theme' ? sheetTheme() : s.tab === 'color' ? sheetColor() : s.tab === 'photo' ? sheetPhoto() : sheetText();
+      return `<div class="sheet"><div aria-hidden="true" style="width:36px;height:4px;border-radius:2px;background:#E2DCD3;margin:0 auto 2px"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 20px"><div style="display:flex;align-items:center;gap:10px"><div style="font-size:13px;font-weight:700;color:#6E675E">${NAMES[s.tab]}</div>
+          ${scoped ? `<button class="chk" ${A(() => set({ scope: on ? 'one' : 'all' }))} aria-pressed="${on}" style="color:${on ? '#1E1C1A' : '#8A837A'}"><span aria-hidden="true" style="width:14px;height:14px;border-radius:4px;border:1.5px solid ${on ? '#1E1C1A' : '#C9C0B6'};background:${on ? '#1E1C1A' : 'transparent'};display:flex;align-items:center;justify-content:center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span>전체 적용</button>` : ''}</div>
+          <button class="icon" ${A(() => set({ tab: null }))} aria-label="닫기"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        ${body}</div>`;
+    };
+    const ratioBar = () => `<div class="floatbar" role="dialog" aria-label="비율"><div>${[['4:5', 36, 45], ['1:1', 42, 42], ['9:16', 30, 53]].map(([id, w, hh]) => { const on = id === s.ratio; return `<button class="pop" ${A(() => change({ ratio: id }))} aria-pressed="${on}" style="display:flex;align-items:center;gap:6px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#2A2723' : '#E8E1D7'}"><span aria-hidden="true" style="width:${Math.round(w * 0.3)}px;height:${Math.round(hh * 0.3)}px;border-radius:2px;border:1.5px solid currentColor;box-sizing:border-box"></span>${id}</button>`; }).join('')}
+      <span aria-hidden="true" style="width:1px;height:18px;align-self:center;background:rgba(255,255,255,.2);margin:0 2px"></span>
+      <button class="pop" ${A(() => set({ guide: !s.guide }))} aria-pressed="${s.guide}" style="background:${s.guide ? '#FFFFFF' : 'transparent'};color:${s.guide ? '#2A2723' : '#E8E1D7'}">안전 영역</button></div></div>`;
+    const emphPop = () => {
+      const fsv = s.cs[s.sel] || 1, em = emphOf(), on = all();
+      return `<div class="floatbar" role="dialog" aria-label="글"><div style="gap:2px;color:#FFFFFF">
+        <button class="pop" ${A(() => setFs(Math.max(0.6, Math.round((fsv - 0.1) * 10) / 10)))} aria-label="글자 작게" style="color:#E8E1D7;font-size:12px">가−</button>
+        <span style="min-width:44px;text-align:center;font-size:12px;font-weight:700">${Math.round(fsv * 100)}%</span>
+        <button class="pop" ${A(() => setFs(Math.min(2, Math.round((fsv + 0.1) * 10) / 10)))} aria-label="글자 크게" style="color:#E8E1D7;font-size:15px">가+</button>
+        <span aria-hidden="true" style="width:1px;height:18px;background:rgba(255,255,255,.2);margin:0 4px"></span>
+        <button class="pop" ${A(() => set({ scope: on ? 'one' : 'all' }))} aria-pressed="${on}" style="color:${on ? '#FFFFFF' : '#A59B92'};font-size:11px">${on ? '✓ 전체' : '전체'}</button></div>
+        <div>${EMPHS.map(([id, name]) => { const o = id === em; return `<button class="pop" ${A(() => change({ emph: id }))} aria-pressed="${o}" style="background:${o ? '#FFFFFF' : 'transparent'};color:${o ? '#2A2723' : '#E8E1D7'}">${name}</button>`; }).join('')}</div></div>`;
+    };
+    const grid = () => `<div class="grid"><div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px 12px"><span style="font-size:13px;font-weight:700;color:#6E675E">전체 ${N}장</span><span style="font-size:11px;color:#A59B92">눌러서 크게 보기</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px">${CARDS.map((_, i) => { const on = i === s.sel; return `<button class="thumb" ${A(() => set({ view: 'big', big: i }))} aria-label="${i + 1}번째 카드 크게 보기"><span style="display:block;width:100%;aspect-ratio:300/${RATIO_H[s.ratio]};position:relative;overflow:hidden;border-radius:8px;box-shadow:0 0 0 1px rgba(60,40,25,.08),0 2px 6px rgba(60,40,25,.12),0 8px 18px rgba(60,40,25,.12);outline:2px solid ${on ? '#D9533F' : 'transparent'};outline-offset:3px"><canvas data-th="${i}" style="width:100%;height:100%;display:block"></canvas></span><span style="font-family:'Gowun Batang',serif;font-size:12px;font-weight:700;color:${on ? '#2A2723' : '#A39B90'}">${String(i + 1).padStart(2, '0')}</span></button>`; }).join('')}</div></div>`;
+    const big = () => {
+      const bi = s.big, H = RATIO_H[s.ratio], bigS = Math.min((root.clientWidth - 94) / 300, (root.clientHeight - 224) / H);
+      return `<div class="big" role="dialog" aria-label="크게 보기"><button class="icon" ${A(() => set({ view: 'grid' }))} aria-label="닫기" style="position:absolute;top:calc(8px + var(--sat,0px));right:8px"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <div style="font-family:'Gowun Batang',serif;font-size:14px;font-weight:700;color:rgba(255,255,255,.8)">${String(bi + 1).padStart(2, '0')} / ${String(N).padStart(2, '0')}</div>
+        <div style="display:flex;align-items:center;gap:2px"><button class="icon" ${A(() => bi > 0 && set({ big: bi - 1 }))} aria-label="이전 카드" style="opacity:${bi > 0 ? 1 : 0.25}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg></button>
+          <div style="width:${Math.round(300 * bigS)}px;height:${Math.round(H * bigS)}px;position:relative;overflow:hidden;border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.4)"><canvas data-th="${bi}" style="width:100%;height:100%;display:block"></canvas></div>
+          <button class="icon" ${A(() => bi < N - 1 && set({ big: bi + 1 }))} aria-label="다음 카드" style="opacity:${bi < N - 1 ? 1 : 0.25}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4l8 8-8 8"/></svg></button></div>
+        <button class="src" ${A(() => { s.sel = bi; set({ view: 'edit' }); requestAnimationFrame(() => to(bi, false)); })} style="background:#FFFFFF">이 카드 편집</button></div>`;
+    };
+    const nav = () => `<div class="nav"><div style="display:flex;justify-content:space-between;align-items:center;padding:3px">${NAV.map(([k, name, ic]) => { const on = s.tab === k; return `<button class="bar" ${A(() => set({ tab: on ? null : k, emphOpen: false, pstep: null, scope: 'one', showBook: false }))} aria-label="${name}" aria-pressed="${on}" style="background:${on ? 'rgba(234,226,220,.8)' : 'transparent'};color:#1E1C1A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1E1C1A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${on ? `<span style="font-size:12px;font-weight:500">${name}</span>` : ''}</button>`; }).join('')}</div></div>`;
+
+    // 작은 그림들: 테마 견본 · 필터 견본 · 이 책 사진
+    const themeCache = new Map();
+    const fillMinis = async () => {
+      for (const cv of layer.querySelectorAll('canvas[data-tt]')) {
+        const t = themeOf(cv.dataset.tt), key = t.id + s.ratio;
+        if (!themeCache.has(key)) themeCache.set(key, renderDeckCard({ kind: 'quote', series: false, T: { ...colorOf(palOf(t.pal), t.idx), font: t.font, emph: t.emph, layout: t.layout, texture: !!t.texture }, layout: t.layout, bgk: 'flat', fs: 1, ratio: '4:5', text: SAMPLE, em: pickEm(SAMPLE), title: '', author: '' }, [150, 188]));
+        const src = themeCache.get(key); cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0);
+      }
+      const flts = layer.querySelectorAll('canvas[data-flt]');
+      if (flts.length) {
+        const c = colorAt(s.sel), img = await bmpOf(c.img);
+        if (img) for (const cv of flts) { const l = photoLayer(img, 104, 104, { zoom: 1, filter: cv.dataset.flt }, 104 / 300); cv.width = 104; cv.height = 104; cv.getContext('2d').drawImage(l, 0, 0); }
+      }
+      layer.querySelectorAll('img[data-bp]').forEach((im) => { const p = bookPhotos[+im.dataset.bp]; if (p && !im.src) im.src = URL.createObjectURL(p.thumb instanceof Blob ? p.thumb : p.blob); });
+      layer.querySelectorAll('canvas[data-th]').forEach((t) => copyThumbs(+t.dataset.th));
+    };
+
+    let lastRatio = s.ratio;
+    function refresh() {
+      if (closed) return;
+      const keepScroll = {}; layer.querySelectorAll('[data-keep]').forEach((e) => { keepScroll[e.dataset.keep] = e.scrollLeft; });
+      const sheetEl = layer.querySelector('.sheet'), sheetTop = sheetEl ? sheetEl.scrollTop : 0;
+      acts = []; ins = [];
+      let h = '';
+      if (s.tab === 'ratio') h += ratioBar();
+      if (s.emphOpen && !s.tab) h += emphPop();
+      if (s.tab && s.tab !== 'ratio') h += sheet();
+      if (s.view === 'grid') h += grid();
+      if (s.view === 'big') h += big();
+      h += nav();
+      layer.innerHTML = h;
+      layer.querySelectorAll('[data-keep]').forEach((e) => { if (keepScroll[e.dataset.keep]) e.scrollLeft = keepScroll[e.dataset.keep]; });
+      const ns = layer.querySelector('.sheet'); if (ns && sheetTop) ns.scrollTop = sheetTop;
+      root.querySelector('[data-k="grid"]').style.background = s.view === 'grid' ? 'rgba(234,226,220,.8)' : 'transparent';
+      if (s.ratio !== lastRatio) { lastRatio = s.ratio; measure(); requestAnimationFrame(() => to(s.sel, false)); }
+      updateTrack();
+      fillMinis();
+      pump();
+    }
+    layer.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && layer.contains(b)) { e.stopPropagation(); const f = acts[+b.dataset.a]; if (f) f(e); } });
+    // 끌개: 끄는 동안에는 판을 다시 만들지 않고 값과 카드만 바꾼다
+    layer.addEventListener('input', (e) => {
+      const r = e.target.closest('[data-in]'); if (!r) return;
+      const f = ins[+r.dataset.in], v = parseFloat(r.value);
+      r.style.setProperty('--p', pct(v, +r.min, +r.max));
+      const out = r.nextElementSibling; if (out && out.tagName === 'SPAN' && r.closest('.srow')) out.textContent = pct(v, +r.min, +r.max);
+      hold = true;
+      try { f(v); } finally { hold = false; }
+    });
+    layer.addEventListener('change', (e) => { if (e.target.closest('[data-in]')) refresh(); });
+
+    // 사진 고르기
+    const fileIn = { album: root.querySelector('[data-f="album"]'), cam: root.querySelector('[data-f="cam"]') };
+    const pick = (k) => fileIn[k].click();
+    Object.values(fileIn).forEach((el) => el.addEventListener('change', () => { const f = el.files && el.files[0]; if (f) { setOne({ bgk: 'photo', img: f }); set({ pstep: null, showBook: false }); } el.value = ''; }));
+    root.querySelector('[data-f="picker"]').addEventListener('input', (e) => change({ emc: e.target.value.toUpperCase() }));
+
+    // 위 줄
+    root.querySelector('[data-k="grid"]').addEventListener('click', () => set({ view: s.view === 'grid' ? 'edit' : 'grid', tab: null, emphOpen: false }));
+    root.querySelector('[data-k="close"]').addEventListener('click', () => { if (s.view !== 'edit') return set({ view: 'edit' }); if (dirty && !confirm('저장하지 않고 나갈까요? 고친 내용은 사라져요.')) return; finish(null); });
+    root.querySelector('[data-k="save"]').addEventListener('click', () => {
+      const deck = { v: 1, th: s.th, ratio: s.ratio, emph: s.emph, emc: s.emc,
+        cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, fs: s.cs[i] || null, em: s.ems[i] || null, itemId: s.itemIds[i] || null }; }) };
+      const cards = CARDS.map((c, i) => { const cc = colorAt(i), sp = specOf(i); return { key: c.key, kind: c.kind, itemId: s.itemIds[i] || null, text: c.text || '', source: c.source || '', spec: sp, bgBlob: cc.bgk === 'photo' && cc.img ? cc.img : null }; });
+      finish({ deck, cards, render: (i, size) => draw(i, size, false) });
+    });
+    const onResize = () => { measure(); slots.forEach((sl) => { sl.sig = ''; }); refresh(); requestAnimationFrame(() => to(s.sel, false)); };
+    window.addEventListener('resize', onResize);
+    function finish(r) {
+      if (closed) return; closed = true;
+      window.removeEventListener('resize', onResize);
+      root.remove(); style.remove(); document.body.classList.remove('ce-open');
+      if (appEl) appEl.inert = wasInert;
+      layer.querySelectorAll('img[data-bp]').forEach((im) => im.src && URL.revokeObjectURL(im.src));
+      resolve(r);
+    }
+
+    measure();
+    refresh();
+    requestAnimationFrame(() => to(s.sel, false));
+  });
+}

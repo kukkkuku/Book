@@ -4,6 +4,7 @@ import { newCanvas, fontOf, FONT_UI, fitText, drawLines } from './draw.js';
 import { canvasToBlob } from './util.js';
 import { ensureFonts } from './render.js';
 import { renderCardNews } from './cardnews.js';
+import { renderDeckCard, RATIO_H } from './deckcard.js';
 
 export const IG_FORMATS = [
   { id: 'story', name: '스토리', sub: '9:16', w: 1080, h: 1920 },
@@ -16,6 +17,13 @@ export const IG_FORMATS = [
 // 카드뉴스는 여백을 붙이지 않고 새 비율에 맞춰 글과 배경을 다시 그린다. 다시 그릴 수 없거나(예전 카드) 글이 잘리면 null
 async function redrawCard(book, it, w, h) {
   const m = it.meta || {}, s = m.style;
+  if (it.kind === 'card' && m.from === 'deck' && m.deck && m.deck.kind !== 'cover') { // 묶음 카드: 새 비율에 맞는 안전 영역으로 다시 그린다
+    try {
+      const r = Object.keys(RATIO_H).sort((a, b) => Math.abs(300 / RATIO_H[a] - w / h) - Math.abs(300 / RATIO_H[b] - w / h))[0];
+      const img = m.deck.bgk === 'photo' && it.bg instanceof Blob ? await createImageBitmap(it.bg) : null;
+      return renderDeckCard({ ...m.deck, ratio: r, img, bgk: img ? 'photo' : m.deck.bgk === 'photo' ? 'flat' : m.deck.bgk }, [w, h]);
+    } catch (e) { return null; }
+  }
   if (it.kind !== 'card' || !s || !String(m.text || '').trim()) return null;
   try {
     const { photo, usePhoto, ...style } = s;
