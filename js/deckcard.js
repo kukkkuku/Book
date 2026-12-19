@@ -162,13 +162,15 @@ function layoutRich(g, segs, maxW) {
   }
   if (cur.length || !lines.length) push();
   // 같은 모양끼리 붙인다
-  lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; ln.size = Math.max(segs[0] ? segs[0].size : 10, ...out.map((r) => r.sg.size)); });
+  lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; ln.size = Math.max(segs[0] ? segs[0].size : 10, ...out.map((r) => r.sg.size)); ln.base = Math.min(ln.size, ...segs.map((x) => x.size)); });
   return lines;
 }
+// 줄 높이: 줄 간격은 본문 글자 크기로 정한다. 강조 글이 더 크면 그 차이만큼만 더한다 (강조를 키워도 행간이 덩달아 벌어지지 않게)
+const lineH = (ln, lhK) => { const b = ln.base || ln.size; return b * lhK + Math.max(0, ln.size - b) * 1.1; };
 function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow, hits, ghost) {
   let top = y;
   for (const ln of lines) {
-    const lh = ln.size * lhK, bl = top + lh / 2 + ln.size * 0.34;
+    const lh = lineH(ln, lhK), bl = top + lh / 2 + ln.size * 0.34;
     let cx = align === 'center' ? x + (w - ln.w) / 2 : align === 'right' ? x + w - ln.w : x;
     for (const r of ln.runs) {
       const em = r.sg.em && !ghost, sz = r.sg.size; // ghost: 글 고치는 중 — 자리만 재고 그리지 않는다
@@ -216,7 +218,7 @@ export function renderDeckCard(d, size) {
   const fs = d.fs || 1;
   // 글 카드 아래 책 정보 줄: 선 · 굵은 책 제목 · 저자 · 오른쪽 아래 독서 아틀라스
   const foot = kind === 'quote' && d.series !== false && !!(d.title || d.author), fh = foot ? 56 : 0;
-  let usedFs = fs; // 글이 길어 카드에 맞춰 줄인 실제 크기
+  let usedFs = fs, usedEm = +d.emSize || 1; // 글이 길어 카드에 맞춰 줄인 실제 크기 (본문 · 강조)
   const hits = [];
 
   const drawFade = (canBlur) => {
@@ -334,7 +336,7 @@ export function renderDeckCard(d, size) {
     const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : foot ? [L[2][0], L[2][1], Math.min(L[2][2], 22), L[2][3]] : L[2]; // 아래 책 정보 줄이 있으면 그 줄이 간격이 되니 아래 여백은 줄인다
     const boxX = (glass ? gx : ex) * k, boxW = W - 2 * boxX, innerW = boxW - (pad[1] + pad[3]) * k;
     const align = ha;
-    let fsK = fs;
+    let fsK = fs, emK = 1; // emK: 카드가 넘칠 때 강조 글을 먼저 줄이는 몫
     const build = (f) => {
       const items = [];
       if (kind === 'end') {
@@ -348,7 +350,7 @@ export function renderDeckCard(d, size) {
       if (lay === 'quote') items.push({ kind: 'mark', h: 34 * k });
       if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
       const txt = String(d.text || ''), spans = on ? emSpans(d.em, txt.length) : [];
-      const base = 19 * f * k, em = on ? base * 1.12 * Math.max(0.5, Math.min(3, +d.emSize || 1)) : base;
+      const base = 19 * f * k, em = on ? base * 1.12 * Math.max(0.5, Math.min(3, (+d.emSize || 1) * emK)) : base;
       // 제목·서브로 고른 곳은 본문에서 빼서 따로 그린다. 글자 번호는 원래 글 그대로라 편집 화면에서 끌어 고르기가 이어진다
       const R = (Array.isArray(d.roles) ? d.roles : []).filter((r) => r && r[1] > r[0] && (r[2] === 'title' || r[2] === 'sub'));
       const roleAt = (p) => { for (let j = R.length - 1; j >= 0; j--) if (p >= R[j][0] && p < R[j][1]) return R[j][2]; return 'body'; };
@@ -368,27 +370,27 @@ export function renderDeckCard(d, size) {
         return out;
       };
       const tp = pieces('title'), sp = pieces('sub'), bp = R.length ? pieces('body') : [[0, txt.length]];
-      if (tp.length) { const ts = base * 1.38, tf = font(ts, 700, fam), lines = layoutRich(g, segsOf(tp, tf, tf, ts, ts * em / base, on), innerW); items.push({ kind: 'rich', lines, lhK: 1.45, h: lines.reduce((a, l) => a + l.size * 1.45, 0) }); }
+      if (tp.length) { const ts = base * 1.38, tf = font(ts, 700, fam), lines = layoutRich(g, segsOf(tp, tf, tf, ts, ts * em / base, on), innerW); items.push({ kind: 'rich', lines, lhK: 1.45, h: lines.reduce((a, l) => a + lineH(l, 1.45), 0) }); }
       const nf = font(base, 400, fam), ef = font(em, on ? 700 : 400, fam);
       const segs = segsOf(bp, nf, ef, base, em, true);
       if (segs.length || !tp.length) {
         const lines = layoutRich(g, segs.length ? segs : [{ t: '', font: nf, size: base, o: 0 }], innerW);
         const blh = Math.max(1.2, Math.min(2.6, +d.lineH || 1.75)); // 본문 줄 사이
-        items.push({ kind: 'rich', lines, lhK: blh, h: lines.reduce((a, l) => a + l.size * blh, 0) });
+        items.push({ kind: 'rich', lines, lhK: blh, h: lines.reduce((a, l) => a + lineH(l, blh), 0) });
       }
       // 맨 아래 작은 글: 서브로 고른 글 + 출처·책 제목·저자
       const ssz = 11 * f * k, sf = font(ssz, 400, fam), tail = [d.source, ...(foot ? [] : [d.title ? '《' + d.title + '》' : '', d.author])].filter(Boolean).join(', '); // 책 정보 줄이 있으면 제목·저자는 아래 줄에만
       if (sp.length) {
         const lines = layoutRich(g, [{ t: '— ', font: sf, size: ssz, nohit: true }, ...segsOf(sp, sf, sf, ssz, ssz, false), ...(tail ? [{ t: ', ' + tail, font: sf, size: ssz, nohit: true }] : [])], innerW);
-        items.push({ kind: 'rich', lines, lhK: 1.5, ink: T.sub, h: lines.reduce((a, l) => a + l.size * 1.5, 0) });
+        items.push({ kind: 'rich', lines, lhK: 1.5, ink: T.sub, h: lines.reduce((a, l) => a + lineH(l, 1.5), 0) });
       } else if (tail) { g.font = sf; const sl = wrapPlain(g, '— ' + tail, innerW); items.push({ kind: 'lines', lines: sl, font: sf, lh: ssz * 1.5, ink: T.sub, h: sl.length * ssz * 1.5 }); }
       return { items, gap: 18 * k };
     };
     let B = build(fsK);
     const contentH = (b) => b.items.reduce((a, it) => a + it.h, 0) + b.gap * Math.max(0, b.items.length - 1);
     const availH = glass ? H - (30 + st + 44 + sb + fh) * k - (pad[0] + pad[2]) * k : H - (st + sb + fh) * k - (pad[0] + pad[2]) * k;
-    while (contentH(B) > availH && fsK > 0.4) { fsK *= 0.93; B = build(fsK); }
-    usedFs = fsK;
+    while (contentH(B) > availH && fsK > 0.4) { if ((+d.emSize || 1) * emK > 1.001) emK = Math.max(1 / (+d.emSize || 1), emK * 0.93); else fsK *= 0.93; B = build(fsK); }
+    usedFs = fsK; usedEm = (+d.emSize || 1) * emK;
     const ch = contentH(B);
     let boxY, boxH;
     if (glass) {
@@ -439,7 +441,7 @@ export function renderDeckCard(d, size) {
     lines.forEach((t, j) => g.fillText(t, ax, y0 + j * lh + lh * 0.76));
     g.shadowColor = 'transparent'; g.textAlign = 'left';
   });
-  c.__fs = usedFs;
+  c.__fs = usedFs; c.__em = usedEm;
   c.__hits = hits.map((h) => ({ i: h.i, x: h.x / W, y: h.y / H, w: h.w / W, h: h.h / H })); // 글자마다 자리(0~1): 편집 화면에서 끌어 고르기에 쓴다
   // ── 안전 영역 표시(편집 화면에서만) ──
   if (d.guide) {
