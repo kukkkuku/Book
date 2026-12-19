@@ -35,6 +35,12 @@ export const THEMES = [
   { id: 'mag', name: '매거진', pal: 'blue', idx: 4, flow: 'alt', layout: 'top-left', emph: 'gold', font: 'sans', deco: 'number' },
   { id: 'split', name: '투톤', pal: 'forest', idx: 3, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'batang', deco: 'split' },
   { id: 'arch', name: '아치', pal: 'berry', idx: 4, flow: 'alt', layout: 'center', emph: 'box', font: 'yeon', deco: 'arch' },
+  { id: 'grid', name: '원고지', pal: 'arctic', idx: 4, flow: 'alt', layout: 'center-left', emph: 'marker', font: 'batang', deco: 'grid' },
+  { id: 'lined', name: '줄노트', pal: 'sunset', idx: 4, flow: 'alt', layout: 'top-left', emph: 'underline', font: 'hand', deco: 'lined' },
+  { id: 'ticket', name: '영수증', pal: 'teal', idx: 1, flow: 'alt', layout: 'top-left', emph: 'box', font: 'sans', deco: 'ticket' },
+  { id: 'corner', name: '코너', pal: 'dusk', idx: 0, flow: 'alt', layout: 'center', emph: 'gold', font: 'batang', deco: 'corner' },
+  { id: 'sun', name: '동그라미', pal: 'vivid', idx: 2, flow: 'alt', layout: 'bottom-left', emph: 'box', font: 'sans', deco: 'sun' },
+  { id: 'stamp', name: '우표', pal: 'lagoon', idx: 3, flow: 'alt', layout: 'center', emph: 'underline', font: 'dodum', deco: 'stamp' },
 ];
 export const RATIO_H = { '4:5': 375, '1:1': 300, '9:16': 533.33 };
 export const RATIO_PX = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] };
@@ -268,11 +274,52 @@ export function renderDeckCard(d, size) {
 
   // ── 테마 모양(deco): 액자 · 메모지 · 투톤 · 아치 · 매거진 번호 ──
   const deco0 = kind === 'intro' ? '' : String((d.deco !== undefined ? d.deco : T0.deco) || '');
-  const deco = kind === 'cover' ? (deco0 === 'frame' ? 'frame' : '') : G && !['frame', 'number'].includes(deco0) ? '' : kind === 'end' && deco0 === 'number' ? '' : deco0;
+  // 바탕에만 그리는 모양은 글 상자와 함께 써도 되고, 표지에는 테두리·바탕 무늬만
+  const deco = kind === 'cover' ? (['frame', 'corner', 'grid', 'sun'].includes(deco0) ? deco0 : '') : G && !['frame', 'number', 'corner', 'grid', 'lined', 'sun'].includes(deco0) ? '' : kind === 'end' && deco0 === 'number' ? '' : deco0;
   let R = null, PT = null, splitY = 0, headInk = null;
   {
     const mxs = Math.max(14, sx + 4) * k;
-    if (deco === 'frame') {
+    const inkA = (a) => rgba(/^#/.test(T.ink) ? T.ink : '#1E1C1A', a);
+    const paperPT = () => ({ ...T0, bg: '#FFFDF8', ink: '#1E1C1A', sub: 'rgba(30,28,26,.6)', accent: cr(T0.accent, '#FFFDF8') >= 2.5 ? T0.accent : '#E0573F', mark: /^rgba/.test(T0.mark) && !/255,255,255/.test(T0.mark) ? T0.mark : 'rgba(246,216,96,.6)' });
+    if (deco === 'grid') { // 원고지처럼 네모 칸
+      const cs = 18 * k, ox = (W % cs) / 2; g.save(); g.strokeStyle = inkA(0.09); g.lineWidth = 0.6 * k; g.beginPath();
+      for (let x = ox; x <= W; x += cs) { g.moveTo(x, 0); g.lineTo(x, H); } for (let y = (H % cs) / 2; y <= H; y += cs) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke(); g.restore();
+    } else if (deco === 'lined') { // 줄노트: 가로줄 + 왼쪽 빨간 여백 선
+      const mxl = mxs + 22 * k; g.save(); g.strokeStyle = inkA(0.13); g.lineWidth = 0.7 * k; g.beginPath();
+      for (let y = (st + 40) * k; y < H - sb * k; y += 22 * k) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke();
+      g.strokeStyle = 'rgba(232,90,80,.55)'; g.lineWidth = 1 * k; g.beginPath(); g.moveTo(mxl, 0); g.lineTo(mxl, H); g.moveTo(mxl + 3 * k, 0); g.lineTo(mxl + 3 * k, H); g.stroke(); g.restore();
+      R = { x0: mxl, y0: (st + 22) * k, x1: W - mxs, y1: H - (sb + 6) * k, px: 14, pad: [22, 14, 12, 14] };
+    } else if (deco === 'corner') { // 네 귀퉁이 꺾쇠
+      R = { x0: mxs, y0: (st + 26) * k, x1: W - mxs, y1: H - (sb + 6) * k, px: 16, pad: [26, 20, 12, 20] };
+      const l = 24 * k, w = 1.8 * k; g.fillStyle = T.accent;
+      [[R.x0, R.y0, 1, 1], [R.x1, R.y0, -1, 1], [R.x0, R.y1, 1, -1], [R.x1, R.y1, -1, -1]].forEach(([x, y, a, b]) => { g.fillRect(a > 0 ? x : x - l, b > 0 ? y : y - w, l, w); g.fillRect(a > 0 ? x : x - w, b > 0 ? y : y - l, w, l); });
+    } else if (deco === 'sun') { // 큰 동그라미
+      const sc = mixHex(T0.bg, /^#/.test(T0.pairBg) ? T0.pairBg : T0.bg, 0.5); // 바탕과 짝 색의 중간: 글이 위에 겹쳐도 읽힌다
+      g.save(); g.fillStyle = sc; g.beginPath(); g.arc(W * 0.86, st * k + W * 0.14, W * 0.42, 0, Math.PI * 2); g.fill(); g.restore();
+    } else if (deco === 'ticket') { // 영수증: 위아래가 톱니인 흰 종이
+      const tx = Math.max(34, sx + 18) * k;
+      R = { x0: tx, y0: (st + 30) * k, x1: W - tx, y1: H - (sb + 12) * k, px: 16, pad: [24, 18, 12, 18] };
+      const tw = 8 * k, th = 4 * k, n = Math.max(4, Math.round((R.x1 - R.x0) / tw)), st2 = (R.x1 - R.x0) / n;
+      g.save(); g.beginPath(); g.moveTo(R.x0, R.y0);
+      for (let i = 0; i < n; i++) { g.lineTo(R.x0 + (i + 0.5) * st2, R.y0 - th); g.lineTo(R.x0 + (i + 1) * st2, R.y0); }
+      g.lineTo(R.x1, R.y1);
+      for (let i = n - 1; i >= 0; i--) { g.lineTo(R.x0 + (i + 0.5) * st2, R.y1 + th); g.lineTo(R.x0 + i * st2, R.y1); }
+      g.closePath(); g.shadowColor = 'rgba(0,0,0,.22)'; g.shadowBlur = 14 * k; g.shadowOffsetY = 5 * k; g.fillStyle = '#FFFDF8'; g.fill(); g.restore();
+      g.save(); g.strokeStyle = 'rgba(30,28,26,.35)'; g.setLineDash([3 * k, 3 * k]); g.lineWidth = 0.8 * k; g.beginPath(); g.moveTo(R.x0 + 12 * k, R.y0 + 12 * k); g.lineTo(R.x1 - 12 * k, R.y0 + 12 * k); g.stroke(); g.restore();
+      PT = paperPT();
+    } else if (deco === 'stamp') { // 우표: 가장자리에 구멍이 뚫린 흰 종이
+      const sx0 = mxs + 4 * k;
+      R = { x0: sx0, y0: (st + 30) * k, x1: W - sx0, y1: H - (sb + 12) * k, px: 22, pad: [30, 24, 16, 24] };
+      const pw = R.x1 - R.x0, phh = R.y1 - R.y0, o = newCanvas(Math.round(W), Math.round(H)), og = o.getContext('2d');
+      og.fillStyle = '#FFFDF8'; og.fillRect(R.x0, R.y0, pw, phh); og.globalCompositeOperation = 'destination-out'; og.beginPath();
+      const hr = 3.2 * k, gap = 10 * k, nx = Math.round(pw / gap), ny = Math.round(phh / gap);
+      for (let i = 0; i <= nx; i++) { const x = R.x0 + (i * pw) / nx; og.moveTo(x + hr, R.y0); og.arc(x, R.y0, hr, 0, Math.PI * 2); og.moveTo(x + hr, R.y1); og.arc(x, R.y1, hr, 0, Math.PI * 2); }
+      for (let j = 0; j <= ny; j++) { const y = R.y0 + (j * phh) / ny; og.moveTo(R.x0 + hr, y); og.arc(R.x0, y, hr, 0, Math.PI * 2); og.moveTo(R.x1 + hr, y); og.arc(R.x1, y, hr, 0, Math.PI * 2); }
+      og.fill();
+      g.save(); g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 12 * k; g.shadowOffsetY = 4 * k; g.drawImage(o, 0, 0); g.restore();
+      g.save(); g.strokeStyle = 'rgba(30,28,26,.22)'; g.lineWidth = 0.8 * k; g.strokeRect(R.x0 + 10 * k, R.y0 + 10 * k, pw - 20 * k, phh - 20 * k); g.restore();
+      PT = paperPT();
+    } else if (deco === 'frame') {
       R = { x0: mxs, y0: (st + 26) * k, x1: W - mxs, y1: H - (sb + 6) * k, px: 16, pad: [26, 20, 12, 20] };
       g.save(); g.strokeStyle = rgba(/^#/.test(T.ink) ? T.ink : '#1E1C1A', 0.5); g.lineWidth = 1 * k; g.strokeRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0);
       g.lineWidth = 0.6 * k; g.globalAlpha = 0.7; g.strokeRect(R.x0 + 4 * k, R.y0 + 4 * k, R.x1 - R.x0 - 8 * k, R.y1 - R.y0 - 8 * k); g.restore();
@@ -281,8 +328,7 @@ export function renderDeckCard(d, size) {
       g.save(); g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 18 * k; g.shadowOffsetY = 6 * k;
       rrect(g, R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0, 6 * k); g.fillStyle = '#FFFDF8'; g.fill(); g.restore();
       g.save(); g.translate((R.x0 + R.x1) / 2, R.y0); g.rotate(-0.06); g.fillStyle = 'rgba(243,227,181,.88)'; g.shadowColor = 'rgba(0,0,0,.12)'; g.shadowBlur = 3 * k; g.fillRect(-30 * k, -8 * k, 60 * k, 16 * k); g.restore(); // 마스킹 테이프
-      const acc = cr(T0.accent, '#FFFDF8') >= 2.5 ? T0.accent : '#E0573F';
-      PT = { ...T0, bg: '#FFFDF8', ink: '#1E1C1A', sub: 'rgba(30,28,26,.6)', accent: acc, mark: /^rgba/.test(T0.mark) && !/255,255,255/.test(T0.mark) ? T0.mark : 'rgba(246,216,96,.6)' };
+      PT = paperPT();
     } else if (deco === 'arch') {
       const ax0 = Math.max(20, sx + 8) * k;
       R = { x0: ax0, y0: (st + 30) * k, x1: W - ax0, y1: H - (sb + 10) * k, px: 22, pad: [14, 22, 12, 22] };
