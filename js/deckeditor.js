@@ -739,8 +739,8 @@ ${btn(false, `정렬 ${HN[ch]}, 눌러서 바꾸기`, () => setL(cv + '-' + nx([
       // 하이라이트를 고르면 위에 열리는 줄: 지우개 · 강조 모양 · 강조 색
       const row2 = sub === 'em' ? `<div>${btn(s.emTool === 'erase', '지우개: 끌어서 강조 지우기', () => set({ emTool: 'erase' }), ERASE)}${SEP}
 ${EMPHS.filter(([id]) => id !== 'none').map(([id, name]) => btn(id === em && s.emTool !== 'erase', name, () => { s.emTool = 'pen'; setEmph(id); }, prev(id))).join('')}${SEP}
-${btn(false, '강조 글자 크게', () => { const want = s.ces[s.sel] || 1, sl = slots[s.sel]; if (sl && sl.em && sl.em < want - 0.01) return toast('카드가 꽉 차서 강조 글을 더 키울 수 없어요'); setEs(Math.min(2.4, Math.round((want + 0.15) * 100) / 100)); }, ico('M3 19L8 6l5 13M5 14.5h6', `<path d="M18 3.5v6M15 6.5h6" stroke="${RD}"/>`), 32)}
-${btn(false, '강조 글자 작게', () => { const sl = slots[s.sel], now = Math.min(s.ces[s.sel] || 1, (sl && sl.em) || 9); setEs(Math.max(0.7, Math.round((now - 0.15) * 100) / 100)); }, ico('M3 19L8 6l5 13M5 14.5h6', `<path d="M15 6.5h6" stroke="${RD}"/>`), 32)}${SEP}
+${btn(false, '강조 글자 크게', () => { const want = s.ces[s.sel] || 1; if (want >= 2.4) return toast('강조 글은 이만큼까지 키울 수 있어요'); if (fsNow() < (s.cs[s.sel] || 1) - 0.01) toast('자리가 모자라 본문을 조금 줄였어요'); setEs(Math.min(2.4, Math.round((want + 0.15) * 100) / 100)); }, ico('M3 19L8 6l5 13M5 14.5h6', `<path d="M18 3.5v6M15 6.5h6" stroke="${RD}"/>`), 32)}
+${btn(false, '강조 글자 작게', () => setEs(Math.max(0.7, Math.round(((s.ces[s.sel] || 1) - 0.15) * 100) / 100)), ico('M3 19L8 6l5 13M5 14.5h6', `<path d="M15 6.5h6" stroke="${RD}"/>`), 32)}${SEP}
 ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria-hidden="true" style="width:18px;height:18px;border-radius:9px;background:${emc};box-shadow:0 0 0 1.5px ${s.emcOpen ? DK : 'rgba(255,255,255,.7)'}"></span>`)}</div>` : '';
       // 펼침 줄: 글꼴 목록 또는 강조 색
       let row0 = '';

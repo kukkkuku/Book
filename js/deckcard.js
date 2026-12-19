@@ -162,7 +162,7 @@ function layoutRich(g, segs, maxW) {
   }
   if (cur.length || !lines.length) push();
   // 같은 모양끼리 붙인다
-  lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; ln.size = Math.max(segs[0] ? segs[0].size : 10, ...out.map((r) => r.sg.size)); ln.base = Math.min(ln.size, ...segs.map((x) => x.size)); });
+  lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; const mn = segs.length ? Math.min(...segs.map((x) => x.size)) : 10; ln.base = mn; ln.size = Math.max(mn, ...out.map((r) => r.sg.size)); }); // 줄 크기는 그 줄에 실제로 있는 글자로만 (글 첫머리가 강조여도 다른 줄이 벌어지지 않게)
   return lines;
 }
 // 줄 높이: 줄 간격은 본문 글자 크기로 정한다. 강조 글이 더 크면 그 차이만큼만 더한다 (강조를 키워도 행간이 덩달아 벌어지지 않게)
@@ -333,7 +333,7 @@ export function renderDeckCard(d, size) {
     g.shadowColor = 'transparent';
   } else if (kind !== 'intro') { // 첫 화면 카드는 바탕만 두고 직접 만든 글 상자만 그린다
     // 글 상자 자리
-    const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : foot ? [L[2][0], L[2][1], Math.min(L[2][2], 22), L[2][3]] : L[2]; // 아래 책 정보 줄이 있으면 그 줄이 간격이 되니 아래 여백은 줄인다
+    const pad = glass ? (gBand ? [22, 30 + ex, 22, 30 + ex] : [18, 18, 18, 18]) : foot ? [L[2][0], L[2][1], Math.min(L[2][2], 14), L[2][3]] : L[2]; // 아래 책 정보 줄이 있으면 그 줄이 간격이 되니 아래 여백은 줄인다
     const boxX = (glass ? gx : ex) * k, boxW = W - 2 * boxX, innerW = boxW - (pad[1] + pad[3]) * k;
     const align = ha;
     let fsK = fs, emK = 1; // emK: 카드가 넘칠 때 강조 글을 먼저 줄이는 몫
@@ -389,7 +389,7 @@ export function renderDeckCard(d, size) {
     let B = build(fsK);
     const contentH = (b) => b.items.reduce((a, it) => a + it.h, 0) + b.gap * Math.max(0, b.items.length - 1);
     const availH = glass ? H - (30 + st + 44 + sb + fh) * k - (pad[0] + pad[2]) * k : H - (st + sb + fh) * k - (pad[0] + pad[2]) * k;
-    while (contentH(B) > availH && fsK > 0.4) { if ((+d.emSize || 1) * emK > 1.001) emK = Math.max(1 / (+d.emSize || 1), emK * 0.93); else fsK *= 0.93; B = build(fsK); }
+    while (contentH(B) > availH && fsK > 0.4) { fsK *= 0.93; B = build(fsK); } // 자리가 모자라면 강조는 고른 크기 그대로 두고 본문을 조금씩 줄인다 (행간 비율은 그대로)
     usedFs = fsK; usedEm = (+d.emSize || 1) * emK;
     const ch = contentH(B);
     let boxY, boxH;
