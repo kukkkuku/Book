@@ -11,7 +11,7 @@ const NAV = [
   ['ratio', '비율', '<rect x="12" y="14" width="6" height="8" fill="#F0655B" stroke="none"/><rect x="6" y="2.5" width="12" height="19" rx="1.5"/>'],
   ['theme', '테마', '<path d="M4 17V3h12"/><rect x="8" y="7" width="12" height="15" rx="1"/><rect x="11" y="10.5" width="6" height="3" fill="#F0655B" stroke="none"/>'],
   ['color', '색', '<circle cx="15.5" cy="15.5" r="5.5" fill="#F0655B" stroke="none"/><circle cx="9" cy="9" r="5.5"/><circle cx="15.5" cy="15.5" r="5.5"/>'],
-  ['photo', '사진', '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/><rect x="17" y="10" width="2.5" height="1.6" fill="#F0655B" stroke="none"/>'],
+  ['photo', '사진', '<rect x="3" y="4.5" width="18" height="15" rx="1.5"/><path d="M3 16.5l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.9" fill="#F0655B" stroke="none"/>'],
   ['text', '글', '<path d="M5 6V4h14v2M12 4v16M9 20h6"/><rect x="15" y="13" width="5" height="5" fill="#F0655B" stroke="none"/>'],
 ];
 const EMPHS = [['none', '없음'], ['underline', '밑줄'], ['marker', '형광펜'], ['gold', '굵게+색'], ['box', '글상자'], ['wavy', '물결 밑줄']];
