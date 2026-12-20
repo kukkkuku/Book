@@ -1389,6 +1389,7 @@ function syncBox() {
   };
   const syncNow = async () => {
     const r = await runSync((t) => say(t));
+    if (r.remoteEmpty && !r.sent) return say('드라이브에 아직 받을 자료가 없어요. 다른 기기에서 같은 계정으로 동기화하면, 이 기기도 몇 분 안에 저절로 받아요', 'ok');
     say(`✓ 맞췄어요 · 받은 것 ${r.got} · 보낸 것 ${r.sent}${r.removed ? ` · 지운 것 ${r.removed}` : ''}${r.warnings.length ? '\n' + r.warnings.join('\n') : ''}`, 'ok');
   };
   const login = () => run(async () => {
@@ -1422,11 +1423,11 @@ function syncBox() {
     el('h3', { class: 'menu-h', style: 'margin-top:0', text: '기기 간 동기화' }),
     status, cidWrap, btns, msg);
 }
-// 앱을 열 때 · 다시 돌아올 때(5분에 한 번) 로그인이 살아 있으면 조용히 맞춘다
+// 앱을 열 때 · 다시 돌아올 때 · 켜 둔 동안 2분마다, 로그인이 살아 있으면 조용히 맞춘다
 async function autoSync(force = false) {
   const st = getSyncState();
-  if (!st.enabled || isSyncing() || !navigator.onLine) return;
-  if (!force && Date.now() - st.lastAt < 5 * 60000) return;
+  if (!st.enabled || isSyncing() || !navigator.onLine || document.visibilityState !== 'visible') return;
+  if (!force && Date.now() - st.lastAt < 2 * 60000) return;
   if (!(await currentToken())) return;
   try { await runSync(); } catch (e) { console.warn('자동 동기화 실패', e); }
 }
@@ -2571,6 +2572,7 @@ async function init() {
   setTimeout(() => { checkVersionOnce().catch(() => {}); }, 4000);
   setTimeout(() => { autoSync(true); }, 1500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
+  setInterval(() => { autoSync(); }, 60000);
   // 글자 인식 엔진은 첫 촬영 전에 미리 데워 둔다 (실패해도 무방)
   setTimeout(() => {
     warmUpOcr().then(cacheOcrAssets).catch(() => {});

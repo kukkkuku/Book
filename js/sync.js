@@ -45,6 +45,11 @@ export function mergeMap(kind, local, remote, tomb) {
   }
   return { merged, intoLocal, deleteLocal };
 }
+/** 드라이브 목록 파일 두 개를 합친다(항목마다 늦게 고친 쪽) */
+export function mergeCores(a, b) {
+  const pick = (x = {}, y = {}) => { const o = { ...x }; for (const [id, v] of Object.entries(y)) if (!o[id] || revOf(v) > revOf(o[id])) o[id] = v; return o; };
+  return { v: 1, folders: pick(a.folders, b.folders), books: pick(a.books, b.books), items: pick(a.items, b.items), tomb: mergeTombs(a.tomb, b.tomb) };
+}
 export function mergeTombs(a, b) {
   const out = { ...a };
   for (const [k, v] of Object.entries(b || {})) out[k] = Math.max(out[k] || 0, v);
@@ -102,9 +107,17 @@ export async function runSync(onStep = () => {}) {
 
     onStep('드라이브 확인 중…');
     const files = await drive.list();
-    const idOf = new Map(files.map((f) => [f.name, f.id]));
-    const rCore = idOf.has(CORE) ? await drive.downloadJson(idOf.get(CORE)) : { v: 1, folders: {}, books: {}, items: {}, tomb: {} };
-    if (rCore.v !== 1) throw new Error('더 새로운 버전의 앱이 동기화한 자료예요. 앱을 최신으로 바꾼 뒤 다시 해 주세요');
+    const idOf = new Map(files.filter((f) => f.name !== CORE).map((f) => [f.name, f.id]));
+    // 두 기기가 처음에 동시에 올리면 목록 파일이 둘 생길 수 있다: 모두 읽어 합치고, 하나만 남긴다
+    const coreFiles = files.filter((f) => f.name === CORE);
+    let rCore = { v: 1, folders: {}, books: {}, items: {}, tomb: {} };
+    for (const f of coreFiles) {
+      const c = await drive.downloadJson(f.id);
+      if (c.v !== 1) throw new Error('더 새로운 버전의 앱이 동기화한 자료예요. 앱을 최신으로 바꾼 뒤 다시 해 주세요');
+      rCore = mergeCores(rCore, c);
+    }
+    let coreId = coreFiles.length ? coreFiles[0].id : undefined;
+    res.remoteEmpty = !coreFiles.length;
 
     onStep('이 기기 자료 살피는 중…');
     const [lFolders, lBooks, lItems] = [await DB.listFolders(), await DB.rawBooks(), await DB.itemMetas()];
@@ -152,23 +165,43 @@ export async function runSync(onStep = () => {}) {
     for (const id of books.deleteLocal) { await DB.syncRemove('b', id); res.removed++; }
     for (const id of folders.deleteLocal) { await DB.syncRemove('f', id); res.removed++; }
 
-    // 이 기기에만 있는(또는 이 기기 것이 더 새로운) 사진 바이트를 먼저 올리고, 그다음 목록을 올린다
+    // 목록은 사진보다 먼저, 그리고 사진을 올리는 동안 틈틈이 올린다. 그래야 사진이 많아도 다른 기기가 폴더 · 책 · 이미 올라간 사진부터 받는다.
+    // 목록에는 드라이브에 바이트가 이미 있는 사진만 넣는다(아직 못 올린 사진은 예전 것이 있으면 예전 것을 둔다).
+    const coreNow = () => {
+      const its = {};
+      for (const [id, m] of Object.entries(items.merged)) {
+        if (idOf.has(pName(id, m.bh)) || m === (rCore.items || {})[id]) its[id] = m;
+        else if ((rCore.items || {})[id] && idOf.has(pName(id, rCore.items[id].bh))) its[id] = rCore.items[id];
+      }
+      return { v: 1, folders: folders.merged, books: books.merged, items: its, tomb };
+    };
+    let upCanon = coreFiles.length > 1 ? '' : canon({ v: 1, folders: rCore.folders || {}, books: rCore.books || {}, items: rCore.items || {}, tomb: rCore.tomb || {} });
+    const pushCore = async () => {
+      const core = coreNow(), c = canon(core);
+      if (c === upCanon) return;
+      coreId = await drive.upload(CORE, jsonBlob(core), coreId);
+      upCanon = c;
+    };
+    onStep('드라이브에 올리는 중…');
+    await pushCore();
+
+    // 이 기기에만 있는(또는 이 기기 것이 더 새로운) 사진 바이트를 올린다
     const toSend = Object.values(items.merged).filter((m) => !idOf.has(pName(m.id, m.bh)) && local[m.id] && local[m.id].bh === m.bh);
     n = 0;
+    let lastPush = Date.now();
     for (const m of toSend) {
       onStep(`사진 올리는 중… ${++n} / ${toSend.length}`);
       const rec = await DB.rawItem(m.id);
       if (!rec) continue;
       const name = pName(m.id, m.bh);
       idOf.set(name, await drive.upload(name, packBytes(rec)));
+      if (n % 10 === 0 || Date.now() - lastPush > 20000) { await pushCore(); lastPush = Date.now(); }
     }
-    onStep('드라이브에 올리는 중…');
-    const core = { v: 1, folders: folders.merged, books: books.merged, items: items.merged, tomb };
-    if (canon(core) !== canon({ v: 1, folders: rCore.folders || {}, books: rCore.books || {}, items: rCore.items || {}, tomb: rCore.tomb || {} })) {
-      res.sent = [['folders', folders], ['books', books], ['items', items]].reduce((a, [k, m]) => a + Object.keys(m.merged).filter((id) => canon(m.merged[id]) !== canon((rCore[k] || {})[id])).length, 0);
-      res.sent += Object.keys(tomb).filter((k) => !(rCore.tomb || {})[k]).length; // 이 기기에서 지운 것
-      idOf.set(CORE, await drive.upload(CORE, jsonBlob(core), idOf.get(CORE)));
-    }
+    await pushCore();
+    res.sent = [['folders', folders], ['books', books], ['items', items]].reduce((a, [k, m]) => a + Object.keys(m.merged).filter((id) => canon(m.merged[id]) !== canon((rCore[k] || {})[id])).length, 0);
+    res.sent += Object.keys(tomb).filter((k) => !(rCore.tomb || {})[k]).length; // 이 기기에서 지운 것
+    // 여분 목록 파일 정리
+    for (const f of coreFiles) if (f.id !== coreId) await drive.remove(f.id).catch(() => {});
     await DB.writeTombs(tomb);
     await DB.setMeta('syncHash', nextCache);
 

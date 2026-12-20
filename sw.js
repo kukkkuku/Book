@@ -1,5 +1,5 @@
 // 독서 아틀라스 서비스 워커: 앱 파일은 설치 때 저장, 글자 인식 엔진은 처음 쓸 때 저장 → 이후 오프라인에서도 열림
-const VERSION = 'atlas-v3';
+const VERSION = 'atlas-v4';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/util.js', './js/db.js', './js/ocr.js', './js/imgproc.js', './js/barcode.js', './js/isbn.js',
