@@ -662,7 +662,7 @@ export function openDeckEditor(opts) {
       for (let k = 0; k < n; k++) if (k !== start && !ph[k]) order.push(k);
       let used = 0;
       for (const e of ents) { if (used >= order.length) break; ph[order[used++]] = e; }
-      change({ ph: { ...s.ph, [i]: ph }, slotSel: null, appPick: null, swatch: false });
+      change({ ph: { ...s.ph, [i]: ph }, slotSel: null, appPick: null, isub: null }); isnap = null;
       if (!order.length) tip('빈 칸이 없어요 · 바꿀 칸을 먼저 눌러요');
       else if (ents.length > used) tip(`칸이 모자라 ${ents.length - used}장은 넣지 못했어요`);
     };
@@ -680,7 +680,7 @@ export function openDeckEditor(opts) {
       const MIX = swPal().c, ph = [...(s.ph[T.i] || [])];
       while (ph.length < T.n) ph.push(null);
       T.ks.forEach((k, j) => { ph[k] = { c: hex === 'mix' ? MIX[(T.ks.length === 1 ? k : j) % MIX.length] : hex }; });
-      change({ ph: { ...s.ph, [T.i]: ph }, ...(keep ? {} : { swatch: false, swPalOpen: false, slotSel: null }) });
+      change({ ph: { ...s.ph, [T.i]: ph }, ...(keep ? {} : { isub: null, swPalOpen: false, slotSel: null }) });
     };
     let pickT = null; // 직접 고르기: 연 순간의 칸들에 고르는 동안 바로 칠한다
     const fileEnts = (fs) => fs.map((f) => ({ file: f, u: 'n' + ++entN }));
@@ -709,33 +709,42 @@ export function openDeckEditor(opts) {
       const L = introLayout(lay, s.ratio), w = 22, h = Math.round(22 * (RATIO_H[s.ratio] || 533) / 300);
       return `<svg aria-hidden="true" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="2" fill="none" stroke="currentColor" stroke-opacity=".5"/>${L.cells.map((c) => `<rect x="${(c.x * w).toFixed(1)}" y="${(c.y * h).toFixed(1)}" width="${Math.max(0.8, c.w * w).toFixed(1)}" height="${Math.max(0.8, c.h * h).toFixed(1)}" fill="currentColor"/>`).join('')}<rect x="${(L.title.x * w).toFixed(1)}" y="${(L.title.y * h + L.title.h * h * 0.35).toFixed(1)}" width="${(L.title.w * w).toFixed(1)}" height="${Math.max(1, L.title.h * h * 0.3).toFixed(1)}" fill="currentColor" fill-opacity=".45"/></svg>`;
     };
+    // 첫 장 아래 줄: 레이아웃 · 사진 · 색. 누르면 위에 서브메뉴가 뜨고 고르는 대로 미리 보인다. 완료면 그대로, 취소면 열기 전으로
+    let isnap = null;
+    const openSub = (k) => { const i = s.sel; isnap = { i, im: s.im[i], lay: s.lay[i], tb: s.tb[i], ph: s.ph[i], dirty }; set({ isub: k, swPalOpen: false, appPick: null }); };
+    const subDone = () => { isnap = null; set({ isub: null, swPalOpen: false, slotSel: null }); };
+    const subCancel = () => { const p = isnap; isnap = null; if (!p) return set({ isub: null }); const put = (o, v) => { const n = { ...o }; if (v === undefined) delete n[p.i]; else n[p.i] = v; return n; }; dirty = p.dirty; set({ im: put(s.im, p.im), lay: put(s.lay, p.lay), tb: put(s.tb, p.tb), ph: put(s.ph, p.ph), isub: null, swPalOpen: false, slotSel: null }); };
+    const textIcon = () => { const w = 22, h = Math.round(22 * (RATIO_H[s.ratio] || 533) / 300); return `<svg aria-hidden="true" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="2" fill="none" stroke="currentColor" stroke-opacity=".5"/><rect x="5" y="${(h * 0.4).toFixed(1)}" width="${w - 10}" height="2.4" fill="currentColor"/><rect x="7" y="${(h * 0.4 + 4.5).toFixed(1)}" width="${w - 14}" height="1.6" fill="currentColor" fill-opacity=".5"/></svg>`; };
     const introBar = () => {
-      const i = s.sel, cur = s.im[i] === 'grid' ? 'grid' : 'text', lay = s.lay[i] || 'ring';
-      const pill = (on, label, fn) => `<button ${A(fn)} aria-pressed="${on}" style="height:36px;padding:0 13px;border-radius:18px;font-size:13px;font-weight:700;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#1E1C1A' : '#E8E1D7'}">${label}</button>`;
+      const i = s.sel, cur = s.im[i] === 'grid' ? 'grid' : 'text', lay = s.lay[i] || 'ring', sub = s.isub;
+      const pill = (on, label, fn, aria) => `<button ${A(fn)} aria-pressed="${on}"${aria ? ` aria-label="${aria}"` : ''} style="height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:700;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#1E1C1A' : '#E8E1D7'}">${label}</button>`;
       const act = (label, fn, aria) => `<button ${A(fn)}${aria ? ` aria-label="${aria}"` : ''} style="height:36px;padding:0 12px;border-radius:18px;font-size:13px;font-weight:700;color:#E8E1D7">${label}</button>`;
       const SEP = '<span aria-hidden="true" style="width:1px;height:20px;background:rgba(255,255,255,.2);margin:0 2px"></span>';
+      const sl = cur === 'grid' && s.slotSel && s.slotSel.i === i ? s.slotSel : null, filled = sl && (s.ph[i] || [])[sl.k];
+      const NAME = { lay: '레이아웃', photo: '사진', color: '색' };
       let up = '';
-      if (cur === 'grid') {
-        up += `<div role="group" aria-label="사진 틀" data-keep="lay" style="max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none;gap:2px">${INTRO_LAYS.map(([id, name]) => `<button ${A(() => setIntro('grid', id))} aria-label="${name}" aria-pressed="${lay === id}" style="flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border-radius:14px;background:${lay === id ? '#FFFFFF' : 'transparent'};color:${lay === id ? '#1E1C1A' : '#E8E1D7'};font-size:11px;font-weight:700">${layIcon(id)}<span>${name}</span></button>`).join('')}</div>`;
-        const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null, filled = sl && (s.ph[i] || [])[sl.k];
-        // 아래 줄 하나에: 글 · 사진 틀 바꾸기 + 사진 채우기. 칸을 누르면 그 칸 이름과 빼기 · 닫기로 바뀐다
-        const fill = `${act('앨범', fillAlbum, sl ? '앨범에서 고르기' : '앨범에서 여러 장 고르기')}${act('찍기', fillCam)}${act('앱 사진', openApp)}${act(sl ? '색' : '색 채우기', () => set({ swatch: !s.swatch, swPalOpen: false }), sl ? '이 칸을 색으로 채우기' : '사진 없는 칸을 색으로 채우기')}`;
-        if (s.swatch) {
-          const P = swPal(), LT = '#E8E1D7';
-          const strip = (p, w, h) => `<span aria-hidden="true" style="display:flex;width:${w}px;height:${h}px;border-radius:${h / 2}px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)">${p.c.map((c) => `<span style="flex:1;background:${c}"></span>`).join('')}</span>`;
-          const ring = '0 0 0 2px rgba(42,39,35,.92),inset 0 0 0 1px rgba(255,255,255,.15)';
-          if (s.swPalOpen) up += `<div data-keep="swpals" role="group" aria-label="팔레트" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:8px;padding:8px 10px;scrollbar-width:none">${PALS.map((p) => `<button ${A(() => set({ swPal: p.id }))} aria-pressed="${p.id === P.id}" aria-label="팔레트 ${p.name}" style="flex-shrink:0;padding:3px;border-radius:12px;background:${p.id === P.id ? '#FFFFFF' : 'transparent'}">${strip(p, 46, 18)}</button>`).join('')}</div>`;
-          const palBtn = `<button class="tb" ${A(() => set({ swPalOpen: !s.swPalOpen }))} aria-label="팔레트 고르기, 지금 ${P.name}" aria-expanded="${!!s.swPalOpen}" style="width:50px;background:${s.swPalOpen ? '#FFFFFF' : 'transparent'}">${strip(P, 34, 14)}</button>`;
-          const dots = P.c.map((c) => `<button ${A(() => fillColor(c))} aria-label="색 ${c}" style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:22px;height:22px;border-radius:11px;background:${c};box-shadow:${ring}"></span></button>`).join('');
-          const custom = `<button ${A(() => { pickT = slotTargets(); if (!pickT.ks.length) { pickT = null; return tip('사진으로 다 찼어요 · 색을 칠할 칸을 먼저 눌러요'); } const p = root.querySelector('[data-f="slotpicker"]'); p.value = '#FFFFFF'; p.click(); })} aria-label="색 직접 고르기" style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:22px;height:22px;border-radius:11px;background:conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860);box-shadow:${ring}"></span></button>`;
-          const mix = `<button class="tb" ${A(() => fillColor('mix'))} aria-label="${P.name} 색 섞어 칠하기" style="width:38px;background:transparent;color:${LT}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c4 0 6 10 10 10h4"/><path d="M3 17h4c1.5 0 2.7-1.4 3.7-3.2M13.3 10.2C14.3 8.4 15.5 7 17 7h4"/><path d="M18 4l3 3-3 3" stroke="#F0655B"/><path d="M18 14l3 3-3 3" stroke="#F0655B"/></svg></button>`;
-          up += `<div role="group" aria-label="${sl ? '이 칸 색' : '사진 없는 칸 색'}">${palBtn}${SEP}${dots}${custom}${SEP}${mix}</div>`;
-        }
-        up += sl ? `<div><span style="padding:0 8px 0 10px;font-size:13px;font-weight:700;color:#FFFFFF">${sl.k + 1}번 칸</span>${SEP}${fill}${filled ? SEP + act('빼기', clearSlot) : ''}${act('✕', () => set({ slotSel: null }), '칸 고르기 끝')}</div>`
-          : `<div>${pill(false, '글', () => setIntro('text'))}${SEP}${fill}</div>`;
-        return `<div class="floatbar" role="group" aria-label="첫 화면 모양">${up}</div>`;
+      if (sub === 'lay') {
+        const opt = (on, name, icon, fn) => `<button ${A(fn)} aria-label="${name}" aria-pressed="${on}" style="flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border-radius:14px;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#1E1C1A' : '#E8E1D7'};font-size:11px;font-weight:700">${icon}<span>${name}</span></button>`;
+        up += `<div role="group" aria-label="레이아웃" data-keep="lay" style="max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none;gap:2px">${opt(cur === 'text', '글만', textIcon(), () => setIntro('text'))}${INTRO_LAYS.map(([id, name]) => opt(cur === 'grid' && lay === id, name, layIcon(id), () => setIntro('grid', id))).join('')}</div>`;
+      } else if (sub === 'photo') {
+        up += `<div role="group" aria-label="${sl ? sl.k + 1 + '번 칸 사진' : '사진 넣기'}">${act('앨범', fillAlbum, sl ? '앨범에서 고르기' : '앨범에서 여러 장 고르기')}${act('찍기', fillCam)}${act('앱 사진', openApp)}</div>`;
+      } else if (sub === 'color') {
+        const P = swPal(), LT = '#E8E1D7';
+        const strip = (p, w, h) => `<span aria-hidden="true" style="display:flex;width:${w}px;height:${h}px;border-radius:${h / 2}px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)">${p.c.map((c) => `<span style="flex:1;background:${c}"></span>`).join('')}</span>`;
+        const ring = '0 0 0 2px rgba(42,39,35,.92),inset 0 0 0 1px rgba(255,255,255,.15)';
+        if (s.swPalOpen) up += `<div data-keep="swpals" role="group" aria-label="팔레트" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:8px;padding:8px 10px;scrollbar-width:none">${PALS.map((p) => `<button ${A(() => set({ swPal: p.id }))} aria-pressed="${p.id === P.id}" aria-label="팔레트 ${p.name}" style="flex-shrink:0;padding:3px;border-radius:12px;background:${p.id === P.id ? '#FFFFFF' : 'transparent'}">${strip(p, 46, 18)}</button>`).join('')}</div>`;
+        const palBtn = `<button class="tb" ${A(() => set({ swPalOpen: !s.swPalOpen }))} aria-label="팔레트 고르기, 지금 ${P.name}" aria-expanded="${!!s.swPalOpen}" style="width:50px;background:${s.swPalOpen ? '#FFFFFF' : 'transparent'}">${strip(P, 34, 14)}</button>`;
+        const dots = P.c.map((c) => `<button ${A(() => fillColor(c, slotTargets(), true))} aria-label="색 ${c}" style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:22px;height:22px;border-radius:11px;background:${c};box-shadow:${ring}"></span></button>`).join('');
+        const custom = `<button ${A(() => { pickT = slotTargets(); if (!pickT.ks.length) { pickT = null; return tip('사진으로 다 찼어요 · 색을 칠할 칸을 먼저 눌러요'); } const p = root.querySelector('[data-f="slotpicker"]'); p.value = '#FFFFFF'; p.click(); })} aria-label="색 직접 고르기" style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:22px;height:22px;border-radius:11px;background:conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860);box-shadow:${ring}"></span></button>`;
+        const mix = `<button class="tb" ${A(() => fillColor('mix', slotTargets(), true))} aria-label="${P.name} 색 섞어 칠하기" style="width:38px;background:transparent;color:${LT}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c4 0 6 10 10 10h4"/><path d="M3 17h4c1.5 0 2.7-1.4 3.7-3.2M13.3 10.2C14.3 8.4 15.5 7 17 7h4"/><path d="M18 4l3 3-3 3" stroke="#F0655B"/><path d="M18 14l3 3-3 3" stroke="#F0655B"/></svg></button>`;
+        up += `<div role="group" aria-label="${sl ? sl.k + 1 + '번 칸 색' : '사진 없는 칸 색'}">${palBtn}${SEP}${dots}${custom}${SEP}${mix}</div>`;
       }
-      return `<div class="floatbar" role="group" aria-label="첫 화면 모양"><div>${pill(true, '글', () => setIntro('text'))}${pill(false, '사진 틀', () => setIntro('grid'))}</div></div>`;
+      // 아래 줄: 서브메뉴가 열려 있으면 [그 이름] | 취소 · 완료, 아니면 레이아웃 · 사진 · 색 (칸을 고르면 그 칸 이름과 빼기 · 닫기)
+      let low;
+      if (sub) low = `<div><span style="padding:0 10px 0 12px;font-size:13px;font-weight:700;color:#FFFFFF">${sl ? sl.k + 1 + '번 칸 · ' : ''}${NAME[sub]}</span>${SEP}${act('취소', subCancel)}${pill(true, '완료', subDone)}</div>`;
+      else if (sl) low = `<div><span style="padding:0 8px 0 10px;font-size:13px;font-weight:700;color:#FFFFFF">${sl.k + 1}번 칸</span>${SEP}${act('사진', () => openSub('photo'), '이 칸에 사진 넣기')}${act('색', () => openSub('color'), '이 칸을 색으로')}${filled ? act('빼기', clearSlot) : ''}${act('✕', () => set({ slotSel: null }), '칸 고르기 끝')}</div>`;
+      else low = `<div>${act('레이아웃', () => openSub('lay'))}${cur === 'grid' ? act('사진', () => openSub('photo'), '빈 칸에 사진 넣기') + act('색', () => openSub('color'), '사진 없는 칸을 색으로') : ''}</div>`;
+      return `<div class="floatbar" role="group" aria-label="첫 화면 모양">${up}${low}</div>`;
     };
     const fabDraw = () => {
       slots.forEach((sl) => sl.el.querySelectorAll('.fab').forEach((e) => e.remove()));
@@ -1090,7 +1099,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     // 앨범은 아이폰 앱에서 바로 열고 한 장 고르면 끝 (웹 파일 선택이 띄우는 '1장 선택됨' 확인 화면을 거치지 않게)
     const pick = (k) => (k === 'album' ? openAlbum(fileIn.album, (f) => { if (f[0]) { setOne({ bgk: 'photo', img: f[0] }); set({ pstep: null, showBook: false, tab: null }); } }) : fileIn[k].click());
     [fileIn.album, fileIn.cam].forEach((el) => el.addEventListener('change', () => { const f = el.files && el.files[0]; if (f) { setOne({ bgk: 'photo', img: f }); set({ pstep: null, showBook: false, tab: null }); } el.value = ''; }));
-    { const sp = root.querySelector('[data-f="slotpicker"]'); sp.addEventListener('input', (e) => { if (pickT) fillColor(e.target.value.toUpperCase(), pickT, true); }); sp.addEventListener('change', (e) => { if (pickT) fillColor(e.target.value.toUpperCase(), pickT); pickT = null; }); }
+    { const sp = root.querySelector('[data-f="slotpicker"]'); sp.addEventListener('input', (e) => { if (pickT) fillColor(e.target.value.toUpperCase(), pickT, true); }); sp.addEventListener('change', (e) => { if (pickT) fillColor(e.target.value.toUpperCase(), pickT, true); pickT = null; }); }
     root.querySelector('[data-f="bgpicker"]').addEventListener('input', (e) => { const c = colorAt(s.sel); setOne({ hex: e.target.value.toUpperCase(), bgk: c.bgk === 'grad' ? 'grad' : 'flat' }); });
     root.querySelector('[data-f="picker"]').addEventListener('input', (e) => change({ emc: e.target.value.toUpperCase() }));
 
