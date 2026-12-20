@@ -1,0 +1,220 @@
+// AI 인사이트 만들기: 앱은 AI를 부르지 않는다. 분석 요청 글을 만들어 주고(사용자가 ChatGPT · Claude에 붙여넣음),
+// 받아 온 JSON을 읽어 검사한 뒤 책에 쌓아 둔다. 가져올 때마다 하나씩 더하고 예전 결과는 덮어쓰지 않는다.
+// 책 기록의 insights 칸: [{ id, at, from, schemaVersion, book, summary, keywords, items: [{ id, ai, edit, del }] }]
+//   ai: AI가 준 그대로(정리만), edit: 사용자가 고친 칸만(없으면 null), del: 목록에서 지움(AI 원문은 남겨 둔다)
+import * as DB from './db.js';
+import { uid } from './util.js';
+
+export const SCHEMA_VERSION = '1.0';
+export const CATEGORIES = ['핵심 메시지', '디자인 및 UX', '브랜딩', '비즈니스 및 전략', '리더십 및 조직', '창의성', '일상생활', '삶과 가치관', '사색과 질문'];
+export const FIELDS = ['category', 'title', 'headline', 'interpretation', 'application', 'question', 'caption'];
+export const AI_LINKS = [{ id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/' }, { id: 'claude', name: 'Claude', url: 'https://claude.ai/new' }];
+export const CAP_SLOGAN = '읽고, 수집하고, 연결하다.\nRead. Collect. Connect.';
+export const CAP_TAGS = ['#독서아틀라스', '#readingatlas', '#독서기록', '#지식아카이브'];
+const LONG_QUOTE = 200; // 이보다 긴 책 속 문장은 공개 게시 전에 한 번 더 보게 한다
+
+const str = (v, max = 2000) => (v == null ? '' : String(v)).replace(/\r\n?/g, '\n').trim().slice(0, max);
+const authorsOf = (b) => (Array.isArray(b.authors) ? b.authors : [b.authors || b.author || '']).map((x) => String(x || '').trim()).filter(Boolean);
+const tagOf = (t) => { const s = String(t || '').trim().replace(/^#+/, '').replace(/[\s,]+/g, ''); return s ? '#' + s : ''; };
+const normTitle = (s) => String(s || '').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+
+/** 이 책에서 AI에 함께 보낼 책장 사진: 찍은 페이지 · 추가한 사진 */
+export const pagePhotos = (items) => (items || []).filter((x) => (x.kind === 'page' || x.kind === 'photo') && x.blob instanceof Blob && x.blob.size);
+
+// ── 1. 분석 요청 글 ──
+export function buildPrompt(book, { photos = 0, excerpts = [] } = {}) {
+  const au = authorsOf(book);
+  const info = [
+    `도서명: ${book.title || '(사진에서 확인)'}${book.subtitle ? ` — ${book.subtitle}` : ''}`,
+    `저자: ${au.join(', ') || '(사진에서 확인)'}`,
+    book.translator ? `옮긴이: ${book.translator}` : '',
+    `출판사: ${book.publisher || '(사진에서 확인)'}`,
+    book.year ? `출간: ${book.year}` : '',
+    book.isbn ? `ISBN: ${book.isbn}` : '',
+    photos ? `첨부한 책 페이지 사진: ${photos}장` : '첨부한 책 페이지 사진: 이 대화에 올린 사진',
+  ].filter(Boolean).join('\n');
+  const ex = (excerpts || []).slice(0, 12).map((x) => `- ${str(x.text, 400).replace(/\s+/g, ' ')}${x.source ? ` (${str(x.source, 60)})` : ''}`).join('\n');
+  const example = {
+    schemaVersion: SCHEMA_VERSION,
+    book: { title: '', author: '', translator: '', publisher: '', pages: ['사진 속 쪽수'] },
+    summary: '',
+    keywords: [''],
+    insights: [{ id: 'i1', category: '디자인 및 UX', title: '', headline: '', interpretation: '', application: '', question: '', quote: { text: '', page: '' }, caption: '', hashtags: ['#'] }],
+  };
+  return `당신은 첨부한 책 페이지를 분석하는 독서 콘텐츠 에디터이자, 디자인과 비즈니스 인사이트 큐레이터입니다.
+
+[책 정보]
+${info}
+${ex ? `\n[내가 발췌해 둔 문장]\n${ex}\n` : ''}
+[원칙]
+- 단순히 요약하지 마세요.
+- 독립적인 해석을 제시하되, 그 해석을 저자의 주장으로 돌리지 마세요.
+- 경험이나 책 정보를 지어내지 마세요. 사진과 위 정보에서 확인되지 않는 칸은 비워 두세요.
+- 인용은 최소한으로 하고, 인용과 해석을 분명히 나누세요.
+
+[관점]
+아래에서 3~5개를 골라, 관점마다 인사이트를 하나씩 쓰세요.
+${CATEGORIES.join(' · ')}
+
+[문체]
+디자인 매거진의 에디토리얼 문체. 짧은 문장.
+
+[항목 설명]
+- category: 위 관점 이름 그대로
+- title: 짧은 제목
+- headline: 카드 첫 줄이 될 한 문장
+- interpretation: 에디터의 해석 2~3문장 (저자의 말이 아님)
+- application: 일과 삶에 적용하는 법 1~2문장
+- question: 독자에게 남기는 질문 하나
+- quote: 근거가 된 책 속 문장(짧게)과 쪽수. 없으면 빈칸
+- caption: 인스타그램 본문 3~5줄
+- hashtags: 주제 해시태그 3~5개
+
+[출력]
+아래 모양의 JSON만 보내세요. 마크다운, 코드 블록, 설명은 넣지 마세요.
+${JSON.stringify(example, null, 2)}`;
+}
+
+// ── 2. 받아 온 답 읽기 · 검사 ──
+/** 코드 블록 표시(```)와 앞뒤 설명을 걷어 내고 JSON 덩어리만 꺼낸다 */
+export function stripFences(text) {
+  let t = String(text || '').replace(/^\uFEFF/, '').trim();
+  const fence = t.match(/```(?:json|JSON)?\s*\n?([\s\S]*?)```/);
+  if (fence) t = fence[1].trim();
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a >= 0 && b > a) t = t.slice(a, b + 1);
+  return t;
+}
+
+/** 읽기 + 검사. { ok, data, errors: [...], warnings: [...] } */
+export function parseInsights(text, book = null) {
+  const errors = [], warnings = [];
+  const raw = stripFences(text);
+  if (!raw) return { ok: false, errors: ['붙여넣은 내용이 비어 있어요'], warnings };
+  let j;
+  try { j = JSON.parse(raw); } catch (e) {
+    try { j = JSON.parse(raw.replace(/,\s*([}\]])/g, '$1')); } catch (e2) { j = undefined; } // 끝에 남은 쉼표만 고쳐 한 번 더
+  }
+  if (j === undefined) {
+    return { ok: false, errors: ['JSON 모양이 아니에요. AI 답의 처음 { 부터 마지막 } 까지 모두 복사했는지 확인해 주세요'], warnings };
+  }
+  if (Array.isArray(j)) j = { insights: j };
+  if (!j || typeof j !== 'object') return { ok: false, errors: ['JSON 모양이 아니에요'], warnings };
+  if (!Array.isArray(j.insights) || !j.insights.length) return { ok: false, errors: ['insights(인사이트 목록)가 없어요'], warnings };
+  if (j.schemaVersion && String(j.schemaVersion) !== SCHEMA_VERSION) warnings.push(`형식 버전이 ${j.schemaVersion} 이에요 (앱은 ${SCHEMA_VERSION}). 읽을 수 있는 칸만 가져와요`);
+  const jb = j.book && typeof j.book === 'object' ? j.book : {};
+  const bk = { title: str(jb.title, 200), author: str(Array.isArray(jb.author) ? jb.author.join(', ') : jb.author, 200), translator: str(jb.translator, 200), publisher: str(jb.publisher, 200), pages: (Array.isArray(jb.pages) ? jb.pages : jb.pages ? [jb.pages] : []).map((p) => str(p, 20)).filter(Boolean).slice(0, 200) };
+  if (book && bk.title && book.title && normTitle(bk.title) !== normTitle(book.title) && !normTitle(bk.title).includes(normTitle(book.title)) && !normTitle(book.title).includes(normTitle(bk.title))) warnings.push(`AI 답의 책 제목(「${bk.title}」)이 이 책(「${book.title}」)과 달라요`);
+  const seen = new Set();
+  const list = [];
+  j.insights.slice(0, 30).forEach((x, n) => {
+    if (!x || typeof x !== 'object') return;
+    const q = x.quote && typeof x.quote === 'object' ? x.quote : { text: typeof x.quote === 'string' ? x.quote : '', page: '' };
+    const it = {
+      category: str(x.category, 40), title: str(x.title, 120), headline: str(x.headline, 300), interpretation: str(x.interpretation), application: str(x.application), question: str(x.question, 400),
+      quote: { text: str(q.text, 1200), page: str(q.page, 30) }, caption: str(x.caption, 3000),
+      hashtags: [...new Set((Array.isArray(x.hashtags) ? x.hashtags : String(x.hashtags || '').split(/[\s,]+/)).map(tagOf).filter(Boolean))].slice(0, 10),
+    };
+    const no = n + 1;
+    if (!it.headline && !it.title && !it.interpretation) { warnings.push(`${no}번 인사이트는 내용이 비어 있어 뺐어요`); return; }
+    if (!it.headline) it.headline = it.title || it.interpretation.split(/(?<=[.!?。])\s/)[0];
+    if (it.category && !CATEGORIES.includes(it.category)) warnings.push(`${no}번 관점 「${it.category}」은 정해진 목록에 없어요`);
+    if (!it.question) warnings.push(`${no}번 인사이트에 질문이 비어 있어요`);
+    if (it.quote.text && !it.quote.page) warnings.push(`${no}번 인용에 쪽수가 없어요`);
+    if (it.quote.text.length > LONG_QUOTE) warnings.push(`${no}번 인용이 길어요 (${it.quote.text.length}자)`);
+    let id = str(x.id, 40) || 'i' + no;
+    while (seen.has(id)) id += '_';
+    seen.add(id);
+    list.push({ id, ...it });
+  });
+  if (!list.length) return { ok: false, errors: ['읽을 수 있는 인사이트가 없어요'], warnings };
+  return { ok: true, errors, warnings, data: { schemaVersion: str(j.schemaVersion, 10) || SCHEMA_VERSION, book: bk, summary: str(j.summary, 3000), keywords: (Array.isArray(j.keywords) ? j.keywords : []).map((k) => str(k, 40)).filter(Boolean).slice(0, 20), insights: list } };
+}
+
+// ── 3. 저장 (책 기록의 insights 칸에 하나씩 더한다) ──
+export const importsOf = (book) => (Array.isArray(book && book.insights) ? book.insights : []);
+export const viewOf = (x) => ({ ...x.ai, ...(x.edit || {}), quote: x.ai.quote, edited: !!(x.edit && Object.keys(x.edit).length) });
+export const liveCount = (book) => importsOf(book).reduce((n, imp) => n + imp.items.filter((x) => !x.del).length, 0);
+
+export async function addImport(bookId, data, from = '') {
+  const b = await DB.getBook(bookId);
+  if (!b) throw new Error('책을 찾을 수 없어요');
+  const imp = { id: uid(), at: Date.now(), from, schemaVersion: data.schemaVersion, book: data.book, summary: data.summary, keywords: data.keywords,
+    items: data.insights.map(({ id, ...ai }) => ({ id: id + '-' + uid().slice(0, 6), ai: { id, ...ai }, edit: null, del: false })) };
+  b.insights = [...importsOf(b), imp];
+  await DB.putBook(b);
+  return imp;
+}
+async function patchItem(bookId, impId, itemId, fn) {
+  const b = await DB.getBook(bookId);
+  if (!b) throw new Error('책을 찾을 수 없어요');
+  b.insights = importsOf(b).map((imp) => (imp.id !== impId ? imp : { ...imp, items: imp.items.map((x) => (x.id === itemId ? fn({ ...x }) : x)) }));
+  await DB.putBook(b);
+  return b;
+}
+/** 고친 칸만 따로 담는다. AI 원문과 같아진 칸은 빼서, 다 되돌리면 edit 가 null 이 된다 */
+export function saveEdit(bookId, impId, itemId, fields) {
+  return patchItem(bookId, impId, itemId, (x) => {
+    const e = { ...(x.edit || {}) };
+    for (const k of FIELDS) if (k in fields) { const v = str(fields[k], 3000); if (v === (x.ai[k] || '')) delete e[k]; else e[k] = v; }
+    x.edit = Object.keys(e).length ? e : null; x.at = Date.now();
+    return x;
+  });
+}
+export const revertEdit = (bookId, impId, itemId) => patchItem(bookId, impId, itemId, (x) => ({ ...x, edit: null }));
+export const setDeleted = (bookId, impId, itemId, del) => patchItem(bookId, impId, itemId, (x) => ({ ...x, del: !!del }));
+
+// ── 4. 카드뉴스 · 캡션 ──
+export const cardKey = (impId, itemId) => `ins:${impId}:${itemId}`;
+/** 카드 편집기에 넘길 카드: 큰 글은 헤드라인 + 해석. 아래 줄은 인사이트임을 밝혀 책 속 문장(저자의 말)과 섞이지 않게 */
+export function insightCard(imp, x) {
+  const v = viewOf(x);
+  return { key: cardKey(imp.id, x.id), kind: 'quote', text: [v.headline, v.interpretation].filter(Boolean).join('\n\n'), source: v.category ? `인사이트 · ${v.category}` : '인사이트' };
+}
+/** 카드 페이지(meta.key) → 그 인사이트 */
+export function findByKey(book, key) {
+  const m = /^ins:([^:]+):(.+)$/.exec(String(key || ''));
+  if (!m) return null;
+  const imp = importsOf(book).find((i) => i.id === m[1]);
+  const x = imp && imp.items.find((y) => y.id === m[2]);
+  return x ? { imp, x } : null;
+}
+
+const pagesText = (list) => { const ps = [...new Set(list.map((v) => v.quote && v.quote.page).filter(Boolean).map((p) => String(p).replace(/^p\.?\s*/i, '')))]; return ps.length ? 'p.' + ps.join(', ') : ''; };
+/** 정해진 캡션 모양. 여러 인사이트를 고르면 본문을 차례로 잇고, 질문은 마지막 것 하나 */
+export function buildInsightCaption(book, views) {
+  const vs = (views || []).filter(Boolean);
+  if (!vs.length) return '';
+  const title = vs[0].title || vs[0].headline;
+  const body = vs.map((v) => [v.headline, v.interpretation].filter(Boolean).join('\n')).join('\n\n');
+  const q = [...vs].reverse().find((v) => v.question);
+  const src = [authorsOf(book).join(', '), book.publisher || '', pagesText(vs)].filter(Boolean).join(' · ');
+  const tags = [...new Set([...CAP_TAGS, ...vs.flatMap((v) => v.hashtags || []).map(tagOf).filter(Boolean)])];
+  return ['READING ATLAS.', title, body, q ? q.question : '', [`📖 ${book.title || ''}`, src ? `— ${src}` : ''].filter(Boolean).join('\n'), CAP_SLOGAN, tags.join(' ')].filter(Boolean).join('\n\n');
+}
+/** 인스타로 보낼 이미지 중 인사이트 카드가 있으면 그 인사이트들로 캡션을 만든다 (없으면 null) */
+export function captionForItems(book, items) {
+  const vs = [];
+  for (const it of items || []) { const f = it && it.kind === 'card' && findByKey(book, it.meta && it.meta.key); if (f) vs.push(viewOf(f.x)); }
+  return vs.length ? buildInsightCaption(book, vs) : null;
+}
+
+// ── 5. 올리기 전 점검 (정해진 규칙으로만 본다. 저작권 · 법률 판단이 아님) ──
+export function shareCheck(book, items) {
+  const out = [];
+  const pages = (items || []).filter((x) => x.kind === 'page' || x.kind === 'photo');
+  if (pages.length) out.push({ lv: 'warn', id: 'pages', text: `책장을 찍은 사진이 ${pages.length}장 들어 있어요. 책 본문이 그대로 보이는 사진은 공개 게시에 조심하세요.` });
+  const quotes = (items || []).filter((x) => x.kind === 'card' && x.meta && !String(x.meta.key || '').startsWith('ins:') && !['cover', 'end', 'intro'].includes(x.meta.key) && str(x.meta.text));
+  const long = quotes.filter((x) => str(x.meta.text).length > LONG_QUOTE);
+  if (long.length) out.push({ lv: 'warn', id: 'long', text: `책 속 문장이 긴 카드가 ${long.length}장 있어요 (${LONG_QUOTE}자 넘음).` });
+  const total = quotes.reduce((n, x) => n + str(x.meta.text).length, 0);
+  if (quotes.length > 1 && total > 600) out.push({ lv: 'warn', id: 'total', text: `책 속 문장이 모두 ${total}자예요. 인용은 짧게 두는 편이 좋아요.` });
+  const noSrc = quotes.filter((x) => !str(x.meta.source));
+  if (noSrc.length) out.push({ lv: 'warn', id: 'nosrc', text: `쪽수나 출처가 없는 문장 카드가 ${noSrc.length}장 있어요.` });
+  const miss = [!book.title && '도서명', !authorsOf(book).length && '저자', !book.publisher && '출판사'].filter(Boolean);
+  if (miss.length) out.push({ lv: 'warn', id: 'book', text: `책 정보에서 비어 있는 칸: ${miss.join(' · ')}. 캡션 출처에서 빠져요.` });
+  else out.push({ lv: 'ok', id: 'book', text: '캡션에 도서명 · 저자 · 출판사가 들어가요.' });
+  if (quotes.length && !noSrc.length) out.push({ lv: 'ok', id: 'src', text: '문장 카드마다 출처가 적혀 있어요.' });
+  if (!pages.length) out.push({ lv: 'ok', id: 'nopages', text: '책장 사진은 없어요.' });
+  return out;
+}

@@ -19,6 +19,8 @@ import { THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { buildCaption, captionSource, aiCaption } from './caption.js';
+import { liveCount as insightCount, captionForItems, shareCheck } from './insight.js';
+import { insightSheet, setInsightDeps } from './insightui.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles, COVER_STYLES, COVER_BGS } from './insta.js';
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
@@ -539,6 +541,7 @@ function moreMenu(anchor) {
     { label: S.items.some((x) => x.kind === 'cover') ? '표지 바꾸기' : '표지 만들기', run: () => coverSheet() },
     { label: hasIntro() ? '첫 장 고치기' : '첫 장 만들기', run: () => $('#actIntro').click() },
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(S.book.id) },
+    { label: 'AI 인사이트', n: insightCount(S.book), run: () => insightSheet(S.book.id) },
   ]);
 }
 const hasIntro = () => S.items.some((x) => x.kind === 'card' && cardKeyOf(x) === 'intro');
@@ -1131,6 +1134,7 @@ async function openMenu({ lib = false, anchor = null } = {}) {
   dropMenu(anchor, [
     { label: '전체 편집', run: inBook(() => { gridKind = 'all'; gridSel = new Set(); toggleGrid(true); }) }, // 이 책의 사진 · 카드 전부를 모아 보고 골라서 편집 (종류는 위 탭에서)
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(b.id) },
+    { label: 'AI 인사이트', n: insightCount(b), run: () => insightSheet(b.id) },
     { label: '폴더 옮기기', run: () => moveSheet(b, async () => { toast('폴더를 옮겼어요'); }) },
     ...(ANALYSIS ? [{ label: '분석 자료 입력', run: inBook(() => openMaterials()) }] : []), // 분석이 꺼져 있으면 목차·메모는 쓸 곳이 없어 숨긴다
     { label: '삭제한 사진', n: trashN, run: () => trashSheet(b.id) },
@@ -1987,6 +1991,18 @@ async function instaSheet(bookId, { only = null } = {}) {
     const order = [...sel];
     for (const t of tiles) { const n = order.indexOf(t.dataset.id) + 1; t.classList.toggle('on', n > 0); t.setAttribute('aria-pressed', String(n > 0)); t.querySelector('.ig-n').textContent = n || ''; }
     count.textContent = sel.size ? `${sel.size}장 · 번호 순서대로 올라가요` : '올리고 싶은 순서대로 눌러 주세요';
+    drawCheck();
+  };
+  // 올리기 전 점검: 정해진 규칙으로만 살핀다(저작권 판단이 아님). 책장 사진은 빼고 공개용으로 만들 수 있다
+  const checkBox = el('div', { class: 'ins-box', id: 'igCheck' });
+  const drawCheck = () => {
+    const chosen = [...sel].map((id) => byId.get(id)).filter(Boolean);
+    checkBox.hidden = !chosen.length;
+    if (!chosen.length) return;
+    const list = shareCheck(book, chosen), pages = chosen.filter((x) => x.kind === 'page' || x.kind === 'photo');
+    checkBox.replaceChildren(el('b', { text: '올리기 전에 한 번 보기' }), el('small', { text: '앱이 정해진 규칙으로 살펴본 것이에요. 저작권 · 법률 판단은 아니에요.' }),
+      ...list.map((c) => el('p', { class: 'ins-check' + (c.lv === 'warn' ? ' warn' : '') }, el('i', { text: c.lv === 'warn' ? '!' : '✓' }), el('span', { text: c.text }))),
+      ...(pages.length && pages.length < chosen.length ? [el('button', { class: 'btn sub', style: 'margin-top:4px', text: '공개용: 책장 사진 빼기', onclick: () => { pages.forEach((x) => sel.delete(x.id)); drawGrid(); } })] : []));
   };
   const drawFmt = () => fmtRow.replaceChildren(...IG_FORMATS.map((f) => el('button', { class: 'chip' + (f.id === fmt ? ' on' : ''), 'data-fmt': f.id, onclick: () => { fmt = f.id; drawFmt(); drawPer(); } }, `${f.name} `, el('small', { text: f.sub }))));
   drawGrid(); drawFmt(); drawPer();
@@ -2022,8 +2038,8 @@ async function instaSheet(bookId, { only = null } = {}) {
     const files = []; let canvases = [];
     // 게시글 내용: 이미지를 만드는 동안 함께 쓴다 (AI 키가 있으면 본문까지)
     let lastNo = 0; try { lastNo = +(await DB.getMeta('igPostNo', 0)) || 0; } catch (e) { /* 처음 */ }
-    const cap = { no: lastNo + 1, book, core: [], connect: [], tags: [], err: '' };
-    const capP = aiReady(S.keys.ai) ? aiCaption(S.keys.ai, book, captionSource(book, chosen)).then((r) => Object.assign(cap, r), (e) => { cap.err = e.message || String(e); }) : Promise.resolve();
+    const cap = { no: lastNo + 1, book, core: [], connect: [], tags: [], err: '', text: captionForItems(book, chosen) }; // text: AI 인사이트 카드면 그 인사이트로 쓴 캡션
+    const capP = !cap.text && aiReady(S.keys.ai) ? aiCaption(S.keys.ai, book, captionSource(book, chosen)).then((r) => Object.assign(cap, r), (e) => { cap.err = e.message || String(e); }) : Promise.resolve();
     try {
       for (let i = 0; i < chosen.length; i++) {
         status.textContent = `이미지 ${i + 1} / ${chosen.length} 만드는 중…`;
@@ -2060,6 +2076,7 @@ async function instaSheet(bookId, { only = null } = {}) {
     ...(hasCover ? [el('h3', { class: 'menu-h', text: '책 표지 꾸미기' }), cvRow, bgRow, lineIn] : []),
     el('h3', { class: 'menu-h', text: '내 인스타그램 아이디 (선택)' }), idIn,
     el('label', { class: 'ig-check', for: 'igMark' }, mark, ' 이미지 아래쪽에 @아이디 넣기'),
+    checkBox,
     el('div', { class: 'row', style: 'margin-top:14px' }, makeBtn), status,
   ]);
 }
@@ -2072,17 +2089,17 @@ function instaReady(book, files, f, handle, back, cap) {
   const noIn = el('input', { type: 'number', class: 'card-source ig-no', min: '0', inputmode: 'numeric', value: String(cap.no), 'aria-label': '게시물 번호' });
   const capTa = el('textarea', { class: 'card-source ig-cap', rows: '12', 'aria-label': '게시글 내용', spellcheck: 'false' });
   const capNote = el('p', { class: 'hint', style: 'margin:6px 0 0', 'aria-live': 'polite' });
-  const fill = () => { capTa.value = buildCaption({ ...cap, no: noIn.value }); };
+  const fill = () => { capTa.value = cap.text || buildCaption({ ...cap, no: noIn.value }); };
   fill();
   noIn.addEventListener('input', () => { capTa.value = capTa.value.replace(/^READING ATLAS\. \d*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]); });
-  capNote.textContent = cap.err ? `AI가 본문을 쓰지 못했어요 (${cap.err}). 본문은 직접 적어 주세요.` : cap.core.length ? 'AI가 쓴 본문이에요. 고쳐서 써도 돼요.' : '본문(핵심 메시지·생각의 연결)은 직접 적어 주세요. 설정에서 AI 키를 넣으면 AI가 써 줘요.';
+  capNote.textContent = cap.text ? 'AI 인사이트로 만든 캡션이에요. 고쳐서 써도 돼요.' : cap.err ? `AI가 본문을 쓰지 못했어요 (${cap.err}). 본문은 직접 적어 주세요.` : cap.core.length ? 'AI가 쓴 본문이에요. 고쳐서 써도 돼요.' : '본문(핵심 메시지·생각의 연결)은 직접 적어 주세요. 설정에서 AI 키를 넣으면 AI가 써 줘요.';
   const copyCap = async (quiet) => {
     try { await navigator.clipboard.writeText(capTa.value); await DB.setMeta('igPostNo', +noIn.value || cap.no); if (!quiet) toast('게시글 내용을 복사했어요'); return true; }
     catch (e) { if (!quiet) toast('복사하지 못했어요'); return false; }
   };
   const again = aiReady(S.keys.ai) ? el('button', { class: 'btn sub', icon: 'sparkle', text: 'AI로 다시 쓰기', onclick: async (e) => {
     const b = e.currentTarget; b.disabled = true; capNote.textContent = 'AI가 쓰는 중…';
-    try { Object.assign(cap, await aiCaption(S.keys.ai, book, cap.src), { err: '' }); fill(); capNote.textContent = 'AI가 새로 썼어요. 고쳐서 써도 돼요.'; }
+    try { Object.assign(cap, await aiCaption(S.keys.ai, book, cap.src), { err: '', text: '' }); fill(); capNote.textContent = 'AI가 새로 썼어요. 고쳐서 써도 돼요.'; }
     catch (err) { capNote.textContent = '쓰지 못했어요: ' + (err.message || err); }
     b.disabled = false;
   } }) : null;
@@ -2102,7 +2119,7 @@ function instaReady(book, files, f, handle, back, cap) {
       el('button', { class: 'btn sub', text: '다시 고르기', onclick: back })),
     el('p', { class: 'hint', style: 'margin-top:10px', text: '공유 창에서 Instagram → 스토리 / 릴스 / 피드를 고르면 돼요. 인스타그램 앱이 공유 창에 안 보이면 ‘더 보기’에서 켜 주세요.' }),
     el('h3', { class: 'menu-h', text: '게시글 내용 (공유하기를 누르면 복사돼요)' }),
-    el('label', { class: 'ig-norow' }, '게시물 번호', noIn),
+    el('label', { class: 'ig-norow', hidden: !!cap.text }, '게시물 번호', noIn), // AI 인사이트 캡션은 정해진 첫 줄(READING ATLAS.)을 쓴다
     capTa, capNote,
     el('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, el('button', { class: 'btn', icon: 'copy', text: '내용 복사', onclick: () => copyCap(false) }), again),
   ]);
@@ -2149,7 +2166,7 @@ async function appPhotoList(bookId) {
   }
   return out;
 }
-async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all', focus = null, from = null, { addIntro = false } = {}) {
+async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all', focus = null, from = null, { addIntro = false, extra = null } = {}) {
   const book = await DB.getBook(bookId);
   if (!book) return;
   const items = await DB.listItems(bookId);
@@ -2159,7 +2176,13 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   try { handle = cleanHandle((await DB.getMeta('igHandle', '')) || ''); } catch (e) { /* 없음 */ }
   let no = 1;
   try { const all = (await DB.listBooks()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); no = Math.max(1, all.findIndex((b) => b.id === bookId) + 1); } catch (e) { /* 1 */ }
-  const cards = deckCardsOf(book, items);
+  let cards = deckCardsOf(book, items);
+  if (extra && extra.length) { // AI 인사이트에서 고른 카드: 카드 묶음 끝 카드 앞에 더하고, 고른 카드만 편집한다 (처음이면 표지 · 인사이트 · 끝 카드로)
+    const have = new Set((cards || []).map((c) => c.key)), add = extra.filter((c) => !have.has(c.key));
+    if (!cards) cards = [{ key: 'cover', kind: 'cover' }, ...add, { key: 'end', kind: 'end' }];
+    else { const endAt = cards.findIndex((c) => c.kind === 'end'); cards.splice(endAt < 0 ? cards.length : endAt, 0, ...add); }
+    focus = extra.map((c) => c.key); startKey = focus[0]; mode = 'one';
+  }
   if (cards && startKey && !cards.some((c) => c.key === startKey)) { // 발췌 문장으로 열었는데 그 문장 카드가 예전 카드로 있으면 그 카드로
     const ex = (book.excerpts || []).find((x) => x.id === startKey), t = ex && String(ex.text || '').trim();
     const hit = t && cards.find((c) => c.text === t); if (hit) startKey = hit.key;
@@ -2209,7 +2232,8 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   } catch (e) { toast('카드를 저장하지 못했어요: ' + (e.message || e)); return false; } finally { setBusy(false); }
   if (S.book && S.book.id === bookId) { S.book = await DB.getBook(bookId); await reloadItems(firstId); renderStage(); }
   if (r.after && r.after.insta) { const want = new Set(r.after.insta), ids = r.cards.map((c, i) => (want.has(c.key) ? savedIds[i] : null)).filter(Boolean); if (ids.length) { instaSheet(bookId, { only: ids }); return true; } }
-  toast(`카드 ${r.cards.length}장을 저장했어요`, 5200, { label: '인스타로 보내기', run: () => instaSheet(bookId, { only: savedIds }) });
+  const sendIds = extra && extra.length ? r.cards.map((c, i) => (extra.some((x) => x.key === c.key) ? savedIds[i] : null)).filter(Boolean) : savedIds; // 인사이트로 만든 카드면 그 카드만 골라 둔다
+  toast(`카드 ${r.cards.length}장을 저장했어요`, 5200, { label: '인스타로 보내기', run: () => instaSheet(bookId, { only: sendIds }) });
   return true;
 }
 async function cardSheet(bookId, text, { back = false, source = '', onExcerpt = null, reextract = false } = {}) {
@@ -2620,6 +2644,8 @@ async function cacheOcrAssets() {
 async function init() {
   applyTextSize();
   bindInputs(); bindStage(); bindTrack(); bindFab();
+  setInsightDeps({ openSheet, closeSheet, toast, shareFiles, deckSheet: (bookId, cards) => deckSheet(bookId, null, 'one', null, null, { extra: cards }),
+    onChange: async (bookId) => { if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId); } });
   // 되돌리기 알림은 다른 곳을 만지면 바로 사라진다
   document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);
   S.openFolder = hashFolder();

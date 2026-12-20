@@ -25,6 +25,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "copy":
             UIPasteboard.general.string = body["text"] as? String ?? ""
             replyHandler(true, nil)
+        case "paste": // AI 인사이트: 복사해 온 AI 답을 붙여넣기 (누를 때만 읽는다)
+            replyHandler(UIPasteboard.general.string ?? "", nil)
         case "fileBegin":
             do { replyHandler(try begin(body["name"] as? String ?? "file"), nil) } catch { replyHandler(nil, error.localizedDescription) }
         case "fileChunk":
