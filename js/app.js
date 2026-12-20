@@ -492,9 +492,23 @@ function fabOpen(on) {
     $('#actCoverMake').setAttribute('aria-label', $('#actCoverMake span').textContent); $('#actIntro').setAttribute('aria-label', $('#actIntro span').textContent);
   }
 }
+// 아래 ⋯ : 넣기 · 만들기를 글자 목록으로
+function moreMenu(anchor) {
+  if (!S.book || S.preview) return;
+  const exN = (S.book.excerpts || []).length;
+  dropMenu(anchor, [
+    { label: '사진 찍기', run: () => $('#inShoot').click() },
+    { label: '앨범에서 가져오기', run: () => $('#actAdd').click() },
+    { label: '파일에서 가져오기', run: () => $('#inFile').click() },
+    null,
+    { label: S.items.some((x) => x.kind === 'cover') ? '표지 바꾸기' : '표지 만들기', run: () => coverSheet() },
+    { label: hasIntro() ? '첫 장 고치기' : '첫 장 만들기', run: () => $('#actIntro').click() },
+    { label: '발췌한 문장', n: exN, run: () => excerptsSheet(S.book.id) },
+  ]);
+}
 const hasIntro = () => S.items.some((x) => x.kind === 'card' && cardKeyOf(x) === 'intro');
 function bindFab() {
-  $('#fabBtn').onclick = () => fabOpen($('#fabList').hidden);
+  $('#fabBtn').onclick = (e) => moreMenu(e.currentTarget);
   $('#fabBack').onclick = () => fabOpen(false);
   $('#fabList').addEventListener('click', (e) => { if (e.target.closest('button')) setTimeout(() => fabOpen(false), 0); }); // 고른 뒤에는 접는다
 }
@@ -2351,6 +2365,7 @@ function bindInputs() {
   pick('#inShoot', (f) => addPhotos(f, 'photo'));
   pick('#inAdd1', (f) => addPhotos(f, 'photo'));
   pick('#inAdd', (f) => addPhotos(f, 'photo'));
+  pick('#inFile', (f) => addPhotos(f, 'photo')); // 파일 앱 등에서 고르기
   pick('#inReplace', (f) => replaceCurrent(f[0]));
   pick('#inReshoot', (f) => reshootCover(f[0]));
   pick('#inCoverAlbum', (f) => reshootCover(f[0]));
