@@ -1,7 +1,7 @@
 // 카드 묶음 편집기: 책 한 권의 표지 · 발췌 문장 카드들 · 마무리 카드를 옆으로 넘기며 한꺼번에 꾸민다.
 // 화면 구성은 설계 시안(휴대폰 카드 편집 화면)과 같다: 위 줄(뒤로 · 카드 편집 · 모아보기 · 저장), 넘기는 카드, 점, 아래 메뉴(비율 · 테마 · 색 · 사진 · 글)
 import { openAlbum } from './native.js';
-import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, setPart, pickEm, emSpans, SAFE, renderDeckCard, photoLayer, loadDeckFonts } from './deckcard.js';
+import { PALS, THEMES, DFONTS, RATIO_H, colorOf, flowIdx, palOf, themeOf, setPart, pickEm, emSpans, SAFE, renderDeckCard, photoLayer, loadDeckFonts, introLayout, INTRO_LAYS } from './deckcard.js';
 import { newCanvas } from './draw.js';
 import { icon } from './icons.js';
 import { imagesToPdf } from './pdf.js';
@@ -108,7 +108,7 @@ export function openDeckEditor(opts) {
     const NAVS = NAV;
     const CAN_RATIO = true; // 비율은 어느 편집에서나 바꿀 수 있다 (비율은 묶음 전체에 함께 적용)
     const sv = saved && saved.v === 1 ? saved : null;
-    const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '9:16', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, ces: {}, cr: {}, clh: {}, ct: {}, ce: {}, cf: {}, itemIds: {}, tb: {}, im: {},
+    const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '9:16', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, ces: {}, cr: {}, clh: {}, ct: {}, ce: {}, cf: {}, itemIds: {}, tb: {}, im: {}, lay: {}, ph: {}, slotSel: null, appPick: null, appAll: false,
       sel: 0, tab: null, pstep: null, scope: SCOPE0, guide: false, view: opts.startView || 'edit', pick: opts.startView === 'grid' ? [] : null, hid: (sv && sv.hidden) || [], big: 0, emphOpen: false, showBook: false };
     if (sv) for (const c of sv.cards || []) {
       const i = CARDS.findIndex((x) => x.key === c.key);
@@ -123,7 +123,9 @@ export function openDeckEditor(opts) {
       if (c.cr) s.cr[i] = c.cr;
       if (c.lh) s.clh[i] = c.lh;
       if (c.tb) s.tb[i] = c.tb;
-      if (c.im) s.im[i] = c.im;
+      if (c.im) s.im[i] = c.im === 'covers' || c.im === 'photos' ? 'grid' : c.im; // 예전 표지 모음 · 사진 모음은 사진 틀로 연다
+      if (c.lay) s.lay[i] = c.lay; else if (c.im === 'covers') s.lay[i] = 'band16'; else if (c.im === 'photos') s.lay[i] = 'row3';
+      if (Array.isArray(c.ph)) s.ph[i] = c.ph.map((e) => (e == null ? null : typeof e === 'object' ? e : { id: e }));
       if (c.em) s.ems[i] = c.em;
       if (c.itemId) s.itemIds[i] = c.itemId;
       if (c.cc && c.cc.bgk === 'photo' && !c.cc.img && c.itemId && opts.photoOf) { try { const b = await opts.photoOf(c.itemId); if (b) s.cc[i].img = b; else s.cc[i].bgk = 'flat'; } catch (e) { s.cc[i].bgk = 'flat'; } }
@@ -136,18 +138,24 @@ export function openDeckEditor(opts) {
     let coverBmp = null;
     try { if (opts.coverBlob) coverBmp = await createImageBitmap(opts.coverBlob); } catch (e) { coverBmp = null; }
     const bmps = new Map(); // Blob → ImageBitmap
-    // 모음 첫 화면의 작은 그림: 큰 사진을 그대로 쓰면 저장할 때 아이폰에서 빠질 수 있어 긴 쪽 700px로 줄여 둔다
+    // 사진 틀 칸의 그림: 큰 사진을 그대로 쓰면 저장할 때 아이폰에서 빠질 수 있어 칸 크기에 맞춰 줄여 둔다 (긴 쪽 max px)
     const pics = new Map();
-    const picOf = (b) => {
+    const picOf = (b, max = 700) => {
       if (!b) return Promise.resolve(null);
-      if (!pics.has(b)) pics.set(b, new Promise((res) => {
+      if (!pics.has(b)) pics.set(b, new Map());
+      const m = pics.get(b);
+      if (!m.has(max)) m.set(max, new Promise((res) => {
         const u = URL.createObjectURL(b), im = new Image();
-        im.onload = () => { const sc = Math.min(1, 700 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.naturalWidth * sc)); cv.height = Math.max(1, Math.round(im.naturalHeight * sc)); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv); };
+        im.onload = () => { const sc = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.naturalWidth * sc)); cv.height = Math.max(1, Math.round(im.naturalHeight * sc)); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv); };
         im.onerror = () => { URL.revokeObjectURL(u); res(null); };
         im.src = u;
       }));
-      return pics.get(b);
+      return m.get(max);
     };
+    // 칸에 넣은 사진: 앱에 있는 사진은 id로, 새로 고른 사진은 파일로 들고 있다
+    const idBlobs = new Map();
+    const entBlob = (e) => { if (!e) return Promise.resolve(null); if (e.file) return Promise.resolve(e.file); if (!e.id || !opts.itemBlob) return Promise.resolve(null); if (!idBlobs.has(e.id)) idBlobs.set(e.id, opts.itemBlob(e.id).catch(() => null)); return idBlobs.get(e.id); };
+    let entN = Date.now() % 1e7; // 다시 연 편집기에서도 겹치지 않게
     const bmpOf = async (b) => { if (!b) return null; if (!bmps.has(b)) { try { bmps.set(b, await createImageBitmap(b)); } catch (e) { bmps.set(b, null); } } return bmps.get(b); };
     let dirty = !!opts.dirty0, closed = false;
 
@@ -167,6 +175,8 @@ export function openDeckEditor(opts) {
       </div>
       <input type="file" accept="image/*" hidden data-f="album">
       <input type="file" accept="image/*" capture="environment" hidden data-f="cam">
+      <input type="file" accept="image/*" multiple hidden data-f="albums">
+      <input type="file" accept="image/*" capture="environment" hidden data-f="cam2">
       <input type="color" data-f="bgpicker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
       <input type="color" data-f="picker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
       <div class="layer"></div>`;
@@ -256,17 +266,18 @@ export function openDeckEditor(opts) {
       const c = colorAt(i), card = CARDS[i];
       return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture, deco: thAt(i).deco || '', soft: !!thAt(i).soft }, layout: layoutAt(i), pg: i,
         bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' || c.ph ? phOf(c) : null, fs: s.cs[i] || 1, emSize: s.ces[i] || 1, lineH: s.clh[i] || 0, roles: card.kind === 'quote' ? s.cr[i] || null : null, emc: s.emc || '', ratio: s.ratio,
-        text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i, boxes: s.tb[i] || null, intro: card.kind === 'intro' ? s.im[i] || 'text' : null, ghostBox: s.gbox && s.gbox.i === i ? s.gbox.k : -1 };
+        text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i, boxes: s.tb[i] || null, intro: card.kind === 'intro' ? s.im[i] || 'text' : null, lay: card.kind === 'intro' ? s.lay[i] || 'ring' : null, phs: card.kind === 'intro' && s.im[i] === 'grid' ? (s.ph[i] || []).map((e) => (e ? e.id || e.u || 1 : 0)) : null, hl: s.slotSel && s.slotSel.i === i ? s.slotSel.k : null, plus: true, ghostBox: s.gbox && s.gbox.i === i ? s.gbox.k : -1 };
     };
-    const draw = async (i, size, guide) => {
+    const draw = async (i, size, guide, final = false) => {
       const d = specOf(i), c = colorAt(i);
       d.img = d.bgk === 'photo' ? await bmpOf(c.img) : null;
       if (d.bgk === 'photo' && !d.img) d.bgk = 'flat';
       if (d.kind === 'cover') d.coverImg = coverBmp;
-      if (d.kind === 'intro' && (d.intro === 'covers' || d.intro === 'photos')) { // 첫 화면 모음: 같은 폴더 책 표지들 · 이 책 사진들
-        const list = d.intro === 'covers' ? ((opts.collage && opts.collage.covers) || []) : bookPhotos.slice(0, 3).map((p) => p.thumb instanceof Blob ? p.thumb : p.blob);
-        d.pics = (await Promise.all(list.map(picOf))).filter(Boolean);
+      if (d.kind === 'intro' && d.intro === 'grid') { // 첫 화면 사진 틀: 칸마다 고른 사진
+        const L = introLayout(d.lay, s.ratio), ents = s.ph[i] || [], max = d.lay === 'one' ? 1400 : d.lay === 'row3' || d.lay === 'four' ? 900 : 500;
+        d.pics = await Promise.all(L.cells.map((_, k) => entBlob(ents[k]).then((b) => picOf(b, max))));
       }
+      if (final) { d.plus = false; d.hl = null; }
       d.guide = !!guide;
       return renderDeckCard(d, size);
     };
@@ -298,6 +309,11 @@ export function openDeckEditor(opts) {
       const hb = (s.tb[i] || []).findIndex((b) => fx >= b.x && fx <= b.x + b.w && fy >= b.y && fy <= b.y + b.h);
       if (s.tab === 'photo' || s.tgrp) return; // 사진 탭은 카드를 끌어 사진을 옮기는 곳
       if (hb >= 0) { set({ fab: null, emphOpen: false }); editBox(i, hb, false); return; }
+      if (CARDS[i].kind === 'intro' && s.im[i] === 'grid') { // 사진 틀 칸을 누르면 그 칸에 넣을 사진을 고른다
+        const k = introLayout(s.lay[i] || 'ring', s.ratio).cells.findIndex((c) => fx >= c.x && fx <= c.x + c.w && fy >= c.y && fy <= c.y + c.h);
+        if (k >= 0) { set({ fab: null, emphOpen: false, slotSel: s.slotSel && s.slotSel.i === i && s.slotSel.k === k ? null : { i, k } }); return; }
+        if (s.slotSel) { set({ slotSel: null }); return; }
+      }
       set({ emphOpen: false, fab: s.fab ? null : { i, x: fx, y: fy } });
     }
 
@@ -609,27 +625,78 @@ export function openDeckEditor(opts) {
     const pickCancel = () => { const p = snap; snap = null; if (p) dirty = p.dirty; set({ ...(p ? p.st : {}), tgrp: false, tsub: null, emcOpen: false, emTool: 'pen' }); };
     // 잠깐 떠서 무엇이 켜졌는지 알려 주는 말풍선 (다시 그리지 않고 스스로 사라진다)
     const tip = (t) => { s.tip = t; clearTimeout(tipT); tipT = setTimeout(() => { s.tip = null; const e = layer.querySelector('[data-k="tip"]'); if (e) e.remove(); }, 1800); };
-    // 첫 화면 모양: 글 · 표지 모음 · 사진 모음. 고르면 미리 넣어 둔 제목 상자(pre)만 그 모양 자리로 옮긴다
-    const INTRO_MODES = [['text', '글'], ['covers', '표지 모음'], ['photos', '사진 모음']];
-    const introPreset = (m) => {
+    // 첫 화면 모양: 글 · 사진 틀. 틀을 고르면 미리 넣어 둔 제목 상자(pre)만 그 틀의 제목 자리로 옮기고, 직접 만든 글 상자는 그대로 둔다
+    const introPreset = (m, lay) => {
       const bt = book.title || '';
-      if (m === 'covers') return [{ x: 0.12, y: 0.42, w: 0.76, h: 0.16, t: (opts.collage && opts.collage.title) || '내 서재', pre: true }];
-      if (m === 'photos') return [{ x: 0.08, y: 0.12, w: 0.84, h: 0.13, t: bt, pre: true }, { x: 0.12, y: 0.27, w: 0.76, h: 0.07, t: '밑줄 친 문장과 장면들', wt: 400, pre: true }];
-      return [{ x: 0.1, y: 0.4, w: 0.8, h: 0.16, t: bt, pre: true }];
+      if (m !== 'grid') return [{ x: 0.1, y: 0.4, w: 0.8, h: 0.16, t: bt, pre: true }];
+      const L = introLayout(lay, s.ratio), out = [{ ...L.title, t: bt, pre: true }];
+      if (L.sub) out.push({ ...L.sub, t: '밑줄 친 문장과 장면들', wt: 400, pre: true });
+      return out;
     };
-    const setIntro = (m) => {
-      const i = s.sel, old = s.tb[i] || [], pre0 = old.find((b) => b.pre) || old[0]; // 미리 넣은 제목이 없으면 처음 만든 글 상자를 제목으로 옮긴다
+    const setIntro = (m, lay) => {
+      const i = s.sel; lay = lay || s.lay[i] || 'ring';
+      const old = s.tb[i] || [], pre = old.filter((b) => b.pre), pre0 = pre[0] || old[0]; // 미리 넣은 제목이 없으면 처음 만든 글 상자를 제목으로 옮긴다
       const mine = old.filter((b) => !b.pre && b !== pre0);
-      const next = introPreset(m);
-      const prevFirst = introPreset(s.im[i] || 'text')[0];
-      if (pre0 && (!pre0.pre || pre0.t !== prevFirst.t) && String(pre0.t || '').trim()) next[0] = { ...next[0], t: pre0.t }; // 고쳐 쓴 제목은 그대로 옮긴다
-      change({ im: { ...s.im, [i]: m }, tb: { ...s.tb, [i]: [...next, ...mine] } });
-      if (m === 'covers' && !((opts.collage && opts.collage.covers) || []).length) tip('담을 책 표지가 아직 없어 빈 칸으로 보여요');
-      if (m === 'photos' && !bookPhotos.length) tip('이 책에 찍어 둔 사진이 아직 없어 빈 칸으로 보여요');
+      const next = introPreset(m, lay);
+      if (pre0 && String(pre0.t || '').trim()) next[0] = { ...next[0], t: pre0.t }; // 고쳐 쓴 제목은 그대로 옮긴다
+      if (pre[1] && next[1] && String(pre[1].t || '').trim()) next[1] = { ...next[1], t: pre[1].t };
+      change({ im: { ...s.im, [i]: m }, lay: { ...s.lay, [i]: lay }, tb: { ...s.tb, [i]: [...next, ...mine] }, slotSel: null });
+      if (m === 'grid' && !(s.ph[i] || []).some(Boolean)) tip('칸을 누르거나 아래 단추로 사진을 채워요');
+    };
+    // 사진 넣기: 누른 칸부터, 그다음은 빈 칸에 차례로
+    const place = (ents) => {
+      const i = s.sel, n = introLayout(s.lay[i] || 'ring', s.ratio).cells.length, ph = [...(s.ph[i] || [])];
+      while (ph.length < n) ph.push(null);
+      const start = s.slotSel && s.slotSel.i === i ? s.slotSel.k : null, order = start != null ? [start] : [];
+      for (let k = 0; k < n; k++) if (k !== start && !ph[k]) order.push(k);
+      let used = 0;
+      for (const e of ents) { if (used >= order.length) break; ph[order[used++]] = e; }
+      change({ ph: { ...s.ph, [i]: ph }, slotSel: null, appPick: null });
+      if (!order.length) tip('빈 칸이 없어요 · 바꿀 칸을 먼저 눌러요');
+      else if (ents.length > used) tip(`칸이 모자라 ${ents.length - used}장은 넣지 못했어요`);
+    };
+    const fileEnts = (fs) => fs.map((f) => ({ file: f, u: 'n' + ++entN }));
+    const clearSlot = () => { const sl = s.slotSel; if (!sl) return; const ph = [...(s.ph[sl.i] || [])]; ph[sl.k] = null; change({ ph: { ...s.ph, [sl.i]: ph }, slotSel: null }); };
+    const fillAlbum = () => openAlbum(fileIn.albums, (fs) => { if (fs.length) place(fileEnts(fs)); }, true);
+    const fillCam = () => fileIn.cam2.click();
+    // 앱에 찍은 사진: 처음 열 때 한 번 불러 둔다
+    let appList = null; const apUrls = new Map();
+    const openApp = async () => {
+      set({ appPick: [] });
+      if (!appList) { try { appList = opts.appPhotos ? await opts.appPhotos() : bookPhotos.map((p) => ({ id: p.id, thumb: p.thumb instanceof Blob ? p.thumb : p.blob, bookId: book.id })); } catch (e) { appList = []; } if (s.appPick) refresh(); }
+    };
+    const appSheet = () => {
+      const all = s.appAll, list = (appList || []).filter((p) => all || p.bookId === book.id), sel = s.appPick || [];
+      const tog = (on, label, fn) => `<button ${A(fn)} aria-pressed="${on}" style="height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:700;background:${on ? '#1E1C1A' : '#EFEBE5'};color:${on ? '#FFF' : '#1E1C1A'}">${label}</button>`;
+      const cells = !appList ? '<p style="grid-column:1/-1;text-align:center;color:#8A847A;font-size:14px;padding:24px 0">불러오는 중…</p>'
+        : !list.length ? `<p style="grid-column:1/-1;text-align:center;color:#8A847A;font-size:14px;padding:24px 0">${all ? '앱에 찍은 사진이 아직 없어요' : '이 책에 찍은 사진이 없어요 · 모든 책을 눌러 봐요'}</p>`
+        : list.map((p) => { const n = sel.indexOf(p.id) + 1; return `<button ${A(() => { const a = [...(s.appPick || [])], k = a.indexOf(p.id); if (k >= 0) a.splice(k, 1); else a.push(p.id); set({ appPick: a }); })} aria-label="사진${n ? ' ' + n + '번째로 고름' : ''}" style="position:relative;aspect-ratio:3/4;border-radius:6px;overflow:hidden;background:#EFEBE5;padding:0;outline:${n ? '3px solid #1E1C1A' : 'none'};outline-offset:-3px"><img data-ap="${p.id}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">${n ? `<span style="position:absolute;top:4px;right:4px;min-width:22px;height:22px;border-radius:11px;background:#1E1C1A;color:#FFF;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">${n}</span>` : ''}</button>`; }).join('');
+      return `<div role="dialog" aria-label="앱에 찍은 사진" style="position:absolute;left:0;right:0;bottom:0;z-index:30;max-height:66%;display:flex;flex-direction:column;background:#FFFFFF;border-radius:18px 18px 0 0;box-shadow:0 -8px 24px rgba(30,20,10,.18);padding:14px 14px calc(14px + var(--sab,0px))">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px"><b style="font-size:15px;flex:1">앱에 찍은 사진</b>${tog(!all, '이 책', () => set({ appAll: false }))}${tog(all, '모든 책', () => set({ appAll: true }))}<button ${A(() => set({ appPick: null }))} aria-label="닫기" style="width:36px;height:36px;font-size:20px;color:#5E5850">✕</button></div>
+        <div data-keep="ap" style="flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px">${cells}</div>
+        <button ${A(() => { const ids = s.appPick || []; if (!ids.length) return tip('넣을 사진을 눌러 골라요'); place(ids.map((id) => ({ id }))); })} style="margin-top:10px;height:46px;border-radius:23px;background:#1E1C1A;color:#FFF;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none">${sel.length ? sel.length + '장 넣기' : '사진을 눌러 골라요'}</button>
+      </div>`;
+    };
+    const layIcon = (lay) => {
+      const L = introLayout(lay, s.ratio), w = 22, h = Math.round(22 * (RATIO_H[s.ratio] || 533) / 300);
+      return `<svg aria-hidden="true" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="2" fill="none" stroke="currentColor" stroke-opacity=".5"/>${L.cells.map((c) => `<rect x="${(c.x * w).toFixed(1)}" y="${(c.y * h).toFixed(1)}" width="${Math.max(0.8, c.w * w).toFixed(1)}" height="${Math.max(0.8, c.h * h).toFixed(1)}" fill="currentColor"/>`).join('')}<rect x="${(L.title.x * w).toFixed(1)}" y="${(L.title.y * h + L.title.h * h * 0.35).toFixed(1)}" width="${(L.title.w * w).toFixed(1)}" height="${Math.max(1, L.title.h * h * 0.3).toFixed(1)}" fill="currentColor" fill-opacity=".45"/></svg>`;
     };
     const introBar = () => {
-      const cur = s.im[s.sel] || 'text';
-      return `<div class="floatbar" role="group" aria-label="첫 화면 모양"><div>${INTRO_MODES.map(([m, name]) => `<button ${A(() => setIntro(m))} aria-pressed="${cur === m}" style="height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:700;background:${cur === m ? '#FFFFFF' : 'transparent'};color:${cur === m ? '#1E1C1A' : '#E8E1D7'}">${name}</button>`).join('')}</div></div>`;
+      const i = s.sel, cur = s.im[i] === 'grid' ? 'grid' : 'text', lay = s.lay[i] || 'ring';
+      const pill = (on, label, fn) => `<button ${A(fn)} aria-pressed="${on}" style="height:36px;padding:0 13px;border-radius:18px;font-size:13px;font-weight:700;background:${on ? '#FFFFFF' : 'transparent'};color:${on ? '#1E1C1A' : '#E8E1D7'}">${label}</button>`;
+      const act = (label, fn, aria) => `<button ${A(fn)}${aria ? ` aria-label="${aria}"` : ''} style="height:36px;padding:0 12px;border-radius:18px;font-size:13px;font-weight:700;color:#E8E1D7">${label}</button>`;
+      const SEP = '<span aria-hidden="true" style="width:1px;height:20px;background:rgba(255,255,255,.2);margin:0 2px"></span>';
+      let up = '';
+      if (cur === 'grid') {
+        up += `<div role="group" aria-label="사진 틀" data-keep="lay" style="max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none;gap:2px">${INTRO_LAYS.map(([id, name]) => `<button ${A(() => setIntro('grid', id))} aria-label="${name}" aria-pressed="${lay === id}" style="flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border-radius:14px;background:${lay === id ? '#FFFFFF' : 'transparent'};color:${lay === id ? '#1E1C1A' : '#E8E1D7'};font-size:11px;font-weight:700">${layIcon(id)}<span>${name}</span></button>`).join('')}</div>`;
+        const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null, filled = sl && (s.ph[i] || [])[sl.k];
+        // 아래 줄 하나에: 글 · 사진 틀 바꾸기 + 사진 채우기. 칸을 누르면 그 칸 이름과 빼기 · 닫기로 바뀐다
+        const fill = `${act(sl ? '앨범' : '앨범 여러 장', fillAlbum)}${act('찍기', fillCam)}${act('앱 사진', openApp)}`;
+        up += sl ? `<div><span style="padding:0 8px 0 10px;font-size:13px;font-weight:700;color:#FFFFFF">${sl.k + 1}번 칸</span>${SEP}${fill}${filled ? SEP + act('빼기', clearSlot) : ''}${act('✕', () => set({ slotSel: null }), '칸 고르기 끝')}</div>`
+          : `<div>${pill(false, '글', () => setIntro('text'))}${SEP}${fill}</div>`;
+        return `<div class="floatbar" role="group" aria-label="첫 화면 모양">${up}</div>`;
+      }
+      return `<div class="floatbar" role="group" aria-label="첫 화면 모양"><div>${pill(true, '글', () => setIntro('text'))}${pill(false, '사진 틀', () => setIntro('grid'))}</div></div>`;
     };
     const fabDraw = () => {
       slots.forEach((sl) => sl.el.querySelectorAll('.fab').forEach((e) => e.remove()));
@@ -912,6 +979,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
         const c = colorAt(s.sel), img = await bmpOf(c.img);
         if (img) for (const cv of flts) { const l = photoLayer(img, 104, 104, { zoom: 1, filter: cv.dataset.flt }, 104 / 300); cv.width = 104; cv.height = 104; cv.getContext('2d').drawImage(l, 0, 0); }
       }
+      layer.querySelectorAll('img[data-ap]').forEach((im) => { const id = im.dataset.ap; if (!apUrls.has(id)) { const p = (appList || []).find((x) => String(x.id) === id); if (p && p.thumb) apUrls.set(id, URL.createObjectURL(p.thumb)); } if (apUrls.has(id)) im.src = apUrls.get(id); });
       layer.querySelectorAll('img[data-bp]').forEach((im) => { const p = bookPhotos[+im.dataset.bp]; if (p && !im.src) im.src = URL.createObjectURL(p.thumb instanceof Blob ? p.thumb : p.blob); });
       layer.querySelectorAll('canvas[data-th]').forEach((t) => copyThumbs(+t.dataset.th));
     };
@@ -926,7 +994,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       if (s.tab === 'text') h += textBar();
       else if (s.tab === 'photo' || s.tab === 'fx') h += photoBar(s.tab);
       else if (s.tab === 'theme') h += themeBar(); else if (s.tab === 'color') h += colorBar(); else if (s.tab) h += sheet();
-      else if (s.view === 'edit' && CARDS[s.sel] && CARDS[s.sel].kind === 'intro') h += introBar();
+      else if (s.view === 'edit' && CARDS[s.sel] && CARDS[s.sel].kind === 'intro') { h += introBar(); if (s.appPick) h += appSheet(); }
       if (s.spread && s.view === 'edit') h += spread();
       if (s.view === 'grid') h += grid();
       if (s.view === 'big') h += big();
@@ -978,9 +1046,11 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
 
     // 사진 고르기
     const fileIn = { album: root.querySelector('[data-f="album"]'), cam: root.querySelector('[data-f="cam"]') };
+    const fileIn2 = { albums: root.querySelector('[data-f="albums"]'), cam2: root.querySelector('[data-f="cam2"]') }; Object.assign(fileIn, fileIn2);
+    Object.values(fileIn2).forEach((el) => el.addEventListener('change', () => { const fs = [...(el.files || [])]; el.value = ''; if (fs.length) place(fileEnts(fs)); })); // 사진 틀 칸 채우기
     // 앨범은 아이폰 앱에서 바로 열고 한 장 고르면 끝 (웹 파일 선택이 띄우는 '1장 선택됨' 확인 화면을 거치지 않게)
     const pick = (k) => (k === 'album' ? openAlbum(fileIn.album, (f) => { if (f[0]) { setOne({ bgk: 'photo', img: f[0] }); set({ pstep: null, showBook: false, tab: null }); } }) : fileIn[k].click());
-    Object.values(fileIn).forEach((el) => el.addEventListener('change', () => { const f = el.files && el.files[0]; if (f) { setOne({ bgk: 'photo', img: f }); set({ pstep: null, showBook: false, tab: null }); } el.value = ''; }));
+    [fileIn.album, fileIn.cam].forEach((el) => el.addEventListener('change', () => { const f = el.files && el.files[0]; if (f) { setOne({ bgk: 'photo', img: f }); set({ pstep: null, showBook: false, tab: null }); } el.value = ''; }));
     root.querySelector('[data-f="bgpicker"]').addEventListener('input', (e) => { const c = colorAt(s.sel); setOne({ hex: e.target.value.toUpperCase(), bgk: c.bgk === 'grad' ? 'grad' : 'flat' }); });
     root.querySelector('[data-f="picker"]').addEventListener('input', (e) => change({ emc: e.target.value.toUpperCase() }));
 
@@ -989,7 +1059,9 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     const ratioBtn = root.querySelector('[data-k="ratio"]');
     const RATIOS = [['9:16', 9, 16], ['4:5', 12, 15], ['1:1', 14, 14]];
     const drawRatio = () => { if (!ratioBtn) return; const r = RATIOS.find(([id]) => id === s.ratio) || RATIOS[0]; ratioBtn.innerHTML = `<span aria-hidden="true" style="width:${r[1]}px;height:${r[2]}px;border:1.6px solid #1E1C1A;border-radius:2px;box-sizing:border-box"></span>${r[0]}`; ratioBtn.setAttribute('aria-label', `비율 ${r[0]}, 눌러서 바꾸기`); };
-    if (ratioBtn) ratioBtn.addEventListener('click', () => { const k = RATIOS.findIndex(([id]) => id === s.ratio); change({ ratio: RATIOS[(k + 1) % RATIOS.length][0] }); if (!WHOLE && !s.ratioTold) { s.ratioTold = true; toast('비율은 모든 카드에 함께 바뀌어요'); } });
+    if (ratioBtn) ratioBtn.addEventListener('click', () => { const k = RATIOS.findIndex(([id]) => id === s.ratio); const nr = RATIOS[(k + 1) % RATIOS.length][0], tb = { ...s.tb };
+      CARDS.forEach((c, i) => { if (c.kind !== 'intro' || s.im[i] !== 'grid' || !tb[i]) return; const L = introLayout(s.lay[i] || 'ring', nr); let n = 0; tb[i] = tb[i].map((b) => { if (!b.pre) return b; const r = n++ === 0 ? L.title : L.sub; return r ? { ...b, ...r } : b; }); }); // 사진 틀 제목은 비율이 바뀌어도 틀 자리에
+      change({ ratio: nr, tb, slotSel: null }); if (!WHOLE && !s.ratioTold) { s.ratioTold = true; toast('비율은 모든 카드에 함께 바뀌어요'); } });
     { // 한장씩 · 모아보기 스위치: 도구를 쓰는 중이면 도구를 둔 채 펼쳐 보고(spread), 아니면 모아보기(고르기 가능)
       const sw = root.querySelector('.vsw');
       if (sw) sw.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; if (inl) inl.finish();
@@ -1001,7 +1073,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     root.querySelector('[data-k="close"]').addEventListener('click', () => { if (s.view !== 'edit') return set({ view: 'edit' }); if (dirty && !confirm('저장하지 않고 나갈까요? 고친 내용은 사라져요.')) return; finish(null); });
     // 묶음 설정 (keepImg: 편집기를 다시 열 때는 아직 저장 안 한 사진도 그대로 넘긴다)
     const deckOf = (keepImg) => ({ v: 1, th: s.th, ratio: s.ratio, emph: s.emph, emc: s.emc, hidden: s.hid,
-      cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc && !keepImg) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, ct: s.ct[i] || null, ce: s.ce[i] || null, fs: s.cs[i] || null, cf: s.cf[i] || null, es: s.ces[i] || null, cr: s.cr[i] || null, lh: s.clh[i] || null, em: s.ems[i] || null, tb: s.tb[i] || null, im: s.im[i] || null, itemId: s.itemIds[i] || null }; }) });
+      cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc && !keepImg) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, ct: s.ct[i] || null, ce: s.ce[i] || null, fs: s.cs[i] || null, cf: s.cf[i] || null, es: s.ces[i] || null, cr: s.cr[i] || null, lh: s.clh[i] || null, em: s.ems[i] || null, tb: s.tb[i] || null, im: s.im[i] || null, lay: s.lay[i] || null, ph: s.ph[i] ? s.ph[i].map((e) => (!e ? null : e.id ? e.id : e.file ? { file: e.file, u: e.u } : null)) : null, itemId: s.itemIds[i] || null }; }) });
     // 카드를 더하거나 빼면 지금 고친 것을 그대로 안고 편집기를 새로 연다
     const restart = (cards, extra = {}) => {
       if (inl) inl.finish();
@@ -1019,7 +1091,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       if (inl) { inl.finish(); return; }
       const deck = deckOf(false);
       const cards = CARDS.map((c, i) => { const cc = colorAt(i), sp = specOf(i); return { key: c.key, kind: c.kind, itemId: s.itemIds[i] || null, text: c.text || '', source: c.source || '', spec: sp, bgBlob: cc.bgk === 'photo' && cc.img ? cc.img : null }; });
-      finish({ deck, cards, removed: opts.removed || [], render: (i, size) => draw(i, size, false), after: saveAfter });
+      finish({ deck, cards, removed: opts.removed || [], render: (i, size) => draw(i, size, false, true), after: saveAfter });
     });
     // 모아 보기에서 고른 카드: 편집 · 공유 · 인스타 · 빼기
     let saveAfter = null;
@@ -1031,7 +1103,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       toast(fmt === 'pdf' ? `카드 ${list.length}장을 PDF로 만드는 중이에요` : `카드 ${list.length}장을 이미지로 만드는 중이에요`);
       try {
         const blobs = [];
-        for (const i of list) { const cv = await draw(i, null, false); blobs.push(await new Promise((ok) => cv.toBlob(ok, 'image/png'))); }
+        for (const i of list) { const cv = await draw(i, null, false, true); blobs.push(await new Promise((ok) => cv.toBlob(ok, 'image/png'))); }
         const files = fmt === 'pdf'
           ? [new File([await imagesToPdf(blobs, { title: bt })], `${bt}-카드${list.length}장.pdf`, { type: 'application/pdf' })]
           : blobs.map((b, k) => new File([b], `${bt}-${String(list[k] + 1).padStart(2, '0')}.png`, { type: 'image/png' }));
@@ -1056,6 +1128,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       root.remove(); style.remove(); bub.remove(); document.body.classList.remove('ce-open');
       if (appEl) appEl.inert = wasInert;
       layer.querySelectorAll('img[data-bp]').forEach((im) => im.src && URL.revokeObjectURL(im.src));
+      apUrls.forEach((u) => URL.revokeObjectURL(u));
       if (!quiet) resolve(r);
     }
 

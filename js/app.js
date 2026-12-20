@@ -2044,16 +2044,12 @@ function deckCardsOf(book, items) {
   const ia = out.findIndex((c) => c.kind === 'intro'); if (ia > 0) out.unshift(...out.splice(ia, 1)); // 첫 화면 카드는 늘 맨 앞
   return out;
 }
-// 첫 화면 「표지 모음」 재료: 같은 폴더 책들의 첫 장(표지) 작은 그림. 폴더 밖 책이면 서재 전체에서. 16권까지
-async function collageOf(book) {
-  try {
-    const [books, folders] = await Promise.all([DB.listBooks(), DB.listFolders()]);
-    const f = book.folderId ? folders.find((x) => x.id === book.folderId) : null;
-    const same = (f ? books.filter((b) => b.folderId === f.id) : books).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 16);
-    const firsts = await Promise.all(same.map((b) => DB.firstItem(b.id).catch(() => null)));
-    const covers = firsts.map((it) => it && (it.thumb instanceof Blob && it.thumb.size ? it.thumb : it.blob instanceof Blob && it.blob.size ? it.blob : null)).filter(Boolean);
-    return { covers, title: f ? f.name : '내 서재' };
-  } catch (e) { return { covers: [], title: '내 서재' }; }
+// 첫 화면 사진 틀의 「앱 사진」: 모든 책의 사진(표지·찍은 사진·페이지). 작은 그림만
+async function appPhotoList(bookId) {
+  const books = (await DB.listBooks()).sort((a, b) => (a.id === bookId ? -1 : b.id === bookId ? 1 : (b.createdAt || 0) - (a.createdAt || 0)));
+  const out = [];
+  for (const b of books) for (const x of await DB.listItems(b.id)) if (['cover', 'photo', 'page', 'barcode'].includes(x.kind) && x.blob instanceof Blob && x.blob.size) out.push({ id: x.id, bookId: b.id, thumb: x.thumb instanceof Blob && x.thumb.size ? x.thumb : x.blob });
+  return out;
 }
 async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all', focus = null, from = null, { addIntro = false } = {}) {
   const book = await DB.getBook(bookId);
@@ -2072,7 +2068,8 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   }
   closeSheet(true);
   const r = await openDeckEditor({
-    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast, focus, from, addIntro, startTool: addIntro ? 'intro' : null, collage: await collageOf(book),
+    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast, focus, from, addIntro, startTool: addIntro ? 'intro' : null,
+    itemBlob: async (id) => { const it = await DB.getItem(id); return it && it.blob instanceof Blob && it.blob.size ? it.blob : null; }, appPhotos: () => appPhotoList(bookId),
     startView: mode === 'all' && !startKey ? 'grid' : null, // 카드 전체 편집은 모아 보기에서 골라 시작한다
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
     bookPhotos: await bookPhotoList(bookId), coverBlob: coverPhoto,
@@ -2094,6 +2091,16 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
       } else it = await DB.addItem(bookId, { kind: 'card', blob, thumb, bg: c.bgBlob || null, w: canvas.width, h: canvas.height, mime: blob.type, meta });
       r.deck.cards[i].itemId = it.id; savedIds.push(it.id);
       if (!firstId) firstId = it.id;
+    }
+    // 첫 화면 사진 틀에 앨범·카메라로 새로 넣은 사진은 이 책의 사진으로 저장하고, 틀에는 그 사진의 번호만 남긴다
+    for (const dc of r.deck.cards || []) {
+      if (!Array.isArray(dc.ph)) continue;
+      for (let k = 0; k < dc.ph.length; k++) {
+        const e = dc.ph[k];
+        if (!e || typeof e !== 'object' || !(e.file instanceof Blob)) { if (e && typeof e === 'object') dc.ph[k] = null; continue; }
+        const rec = await saveCanvasItem(bookId, await photoCanvas(e.file), { kind: 'photo', meta: { from: 'album', name: e.file.name || '', for: 'intro' } });
+        dc.ph[k] = rec.id;
+      }
     }
     for (const id of r.removed || []) { if (savedIds.includes(id)) continue; try { await DB.trashItem(id); dropUrls(id); } catch (e) { /* 이미 없음 */ } } // 편집기에서 뺀 카드(첫 화면)는 휴지통으로
     const b = await DB.getBook(bookId); b.deck = r.deck;
