@@ -61,6 +61,49 @@ export function setPart(t, pg, kind = 'quote') {
   return { deco: dc || '', layout: ly || t.layout };
 }
 export const RATIO_H = { '4:5': 375, '1:1': 300, '9:16': 533.33 };
+// ── 첫 화면 사진 틀 ── 칸(cells)·제목(title)·작은 글(sub) 자리를 카드 크기의 0~1로 돌려준다
+export const INTRO_LAYS = [['ring', '가장자리'], ['band16', '위아래 16'], ['band8', '위아래 8'], ['row3', '석 장'], ['four', '넉 장'], ['one', '한 장']];
+export function introLayout(lay, ratio = '9:16') {
+  const W = 300, H = RATIO_H[ratio] || 533.33, sf = SAFE[ratio] || [0, 0, 0], sx = sf[0], st = sf[1], sb = sf[2];
+  const R = (x, y, w, h) => ({ x: x / W, y: y / H, w: w / W, h: h / H });
+  const cells = [];
+  if (lay === 'band16' || lay === 'band8') { // 제목 띠 위아래로 반씩
+    const cols = lay === 'band16' ? 4 : 2, rows = 2, g = 5, in2 = 18;
+    const ax = in2 + 12, ay0 = in2 + 14, ay1 = H - in2 - 26, b0 = H * 0.42, b1 = H * 0.58;
+    let cw = (W - 2 * ax - (cols - 1) * g) / cols;
+    const ch = Math.min(cw * 1.45, (b0 - g - ay0 - (rows - 1) * g) / rows, (ay1 - b1 - g - (rows - 1) * g) / rows);
+    cw = Math.min(cw, ch / 1.45);
+    const x0 = (W - (cols * cw + (cols - 1) * g)) / 2;
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) cells.push(R(x0 + q * (cw + g), b0 - g - (rows - r) * ch - (rows - 1 - r) * g, cw, ch));
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) cells.push(R(x0 + q * (cw + g), b1 + g + r * (ch + g), cw, ch));
+    return { cells, title: R(36, b0 + 4, 228, b1 - b0 - 8), sub: null, frame: true, foot: 'brand' };
+  }
+  if (lay === 'ring') { // 책 표지가 바깥을 두른다: 위 5 · 양옆 1씩(카드가 길면 여러 줄) · 아래 5
+    const g = 6, gv = 12, in2 = 18, ax = in2 + 12, availH = H - 2 * (in2 + 14);
+    let cw = (W - 2 * ax - 4 * g) / 5, ch = cw / 0.7;
+    if (3 * ch + 2 * gv > availH) { ch = (availH - 2 * gv) / 3; cw = ch * 0.7; }
+    const m = Math.max(1, Math.floor((availH - 2 * ch - 2 * gv + g) / (ch + g)));
+    const midH = m * ch + (m - 1) * g, tot = 2 * ch + 2 * gv + midH;
+    const x0 = (W - (5 * cw + 4 * g)) / 2, y0 = (H - tot) / 2, ym = y0 + ch + gv, yb = ym + midH + gv;
+    for (let q = 0; q < 5; q++) cells.push(R(x0 + q * (cw + g), y0, cw, ch));
+    for (let r = 0; r < m; r++) { cells.push(R(x0, ym + r * (ch + g), cw, ch)); cells.push(R(x0 + 4 * (cw + g), ym + r * (ch + g), cw, ch)); }
+    for (let q = 0; q < 5; q++) cells.push(R(x0 + q * (cw + g), yb, cw, ch));
+    const tx = x0 + cw + g + 4, tw = 3 * cw + 2 * g - 8, th = Math.min(midH, Math.max(ch * 0.7, midH * 0.4));
+    return { cells, title: R(tx, ym + (midH - th) / 2, tw, th), sub: null, frame: true, foot: null };
+  }
+  // 위에 제목, 아래에 사진
+  const mx = Math.max(sx, 16), ty = st + 22, th = 54, fy = H - Math.max(sb, 22);
+  const title = R(mx + 8, ty, W - 2 * mx - 16, th);
+  if (lay === 'row3') {
+    const g = 6, cw = (W - 2 * mx - 2 * g) / 3, py = ty + th + 54, ch = Math.min(cw * 1.77, fy - 26 - py);
+    for (let q = 0; q < 3; q++) cells.push(R(mx + q * (cw + g), py, cw, ch));
+    return { cells, title, sub: R(mx + 24, ty + th + 6, W - 2 * mx - 48, 28), frame: false, foot: 'line' };
+  }
+  const g = 6, py = ty + th + 18, ah = fy - 22 - py, aw = W - 2 * mx;
+  if (lay === 'four') { const cw = (aw - g) / 2, ch = (ah - g) / 2; for (let r = 0; r < 2; r++) for (let q = 0; q < 2; q++) cells.push(R(mx + q * (cw + g), py + r * (ch + g), cw, ch)); }
+  else cells.push(R(mx, py, aw, ah));
+  return { cells, title, sub: null, frame: false, foot: 'line' };
+}
 export const RATIO_PX = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] };
 export const SAFE = { '4:5': [10, 0, 0], '1:1': [38, 0, 0], '9:16': [0, 70, 70] }; // [좌우, 위, 아래]
 
@@ -405,7 +448,7 @@ export function renderDeckCard(d, size) {
 
   // ── 위 · 아래 작은 글씨 ──
   g.textBaseline = 'alphabetic';
-  if (d.series !== false && !(kind === 'intro' && (d.intro === 'covers' || d.intro === 'photos'))) { // 모음 첫 화면은 자기 테두리·아래 글씨가 있어 위 번호를 빼둔다
+  if (d.series !== false && !(kind === 'intro' && d.intro === 'grid')) { // 모음 첫 화면은 자기 테두리·아래 글씨가 있어 위 번호를 빼둔다
   g.fillStyle = headInk || (photo ? T : T0).sub; g.font = font(9 * k, 700, FONT_UI); // 상자 밖 글씨는 바탕 색에 맞춘다
   spaced(g, 'READING ATLAS. ' + String(d.no || 1).padStart(3, '0'), hxK * k, hyK * k, 1.6 * k, 'left'); // 맨 위에 조금 더 붙인다
   if (d.handle) { g.font = font(9 * k, 400, FONT_UI); if (foot) spaced(g, '@' + d.handle, W - hxK * k, hyK * k, 1 * k, 'right'); else spaced(g, '@' + d.handle, W / 2, H - (14 + sb) * k - 2 * k, 1 * k, 'center'); }
@@ -581,41 +624,28 @@ export function renderDeckCard(d, size) {
     g.textAlign = 'left';
   }
 
-  // ── 첫 화면 모양: 표지 모음(책 표지 바둑판 + 금색 두 줄 테두리) · 사진 모음(위 제목 + 사진 석 장) ──
-  if (kind === 'intro' && (d.intro === 'covers' || d.intro === 'photos')) {
-    const pics = (Array.isArray(d.pics) ? d.pics : []).filter(Boolean);
-    const inkH = /^#/.test(T.ink) ? T.ink : '#1E1C1A'; // 모음 첫 화면은 포인트색 없이 글씨색만 옅게 쓴 무채색으로
-    const ph0 = (j) => { g.fillStyle = rgba(inkH, j % 2 ? 0.12 : 0.07); }; // 사진이 없을 때 자리 색
-    const put = (img, x, y, w, h, j) => {
-      if (img) { const sc = Math.max(w / img.width, h / img.height), sw = w / sc, sh = h / sc; g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h); }
-      else { ph0(j); g.fillRect(x, y, w, h); }
-    };
+  // ── 첫 화면 사진 틀: 틀(introLayout)의 칸마다 고른 사진을 꽉 차게. 빈 칸은 옅은 무채색 ──
+  if (kind === 'intro' && d.intro === 'grid') {
+    const L = introLayout(d.lay, d.ratio), pics = Array.isArray(d.pics) ? d.pics : [];
+    const inkH = /^#/.test(T.ink) ? T.ink : '#1E1C1A'; // 포인트색 없이 글씨색만 옅게 쓴 무채색
     g.save();
-    if (d.intro === 'covers') {
+    if (L.frame) {
       const ins = 14 * k, in2 = ins + 4 * k;
       g.strokeStyle = rgba(inkH, 0.45); g.lineWidth = 1 * k; g.strokeRect(ins, ins, W - 2 * ins, H - 2 * ins);
       g.strokeStyle = rgba(inkH, 0.25); g.strokeRect(in2, in2, W - 2 * in2, H - 2 * in2);
-      // 위·아래 반씩 나눠 놓는다 (8권이면 위 4 · 아래 4). 한 줄 칸 수는 반쪽 권수에 맞춘다
-      const n = pics.length ? Math.min(pics.length, 16) : 12, hTop = Math.ceil(n / 2), hBot = n - hTop;
-      const cols = hTop <= 3 ? hTop : hTop <= 4 ? 2 : hTop <= 6 ? 3 : 4;
-      const top = Math.ceil(hTop / cols), bot = Math.ceil(hBot / cols), gap = 5 * k;
-      const ax0 = in2 + 12 * k, ax1 = W - ax0, ay0 = in2 + 14 * k, ay1 = H - in2 - 26 * k, b0 = H * 0.42, b1 = H * 0.58; // 가운데 띠(b0~b1)는 제목 자리
-      let cw = (ax1 - ax0 - (cols - 1) * gap) / cols;
-      const fitH = (span, r) => (r ? (span - (r - 1) * gap) / r : Infinity);
-      const ch = Math.min(cw * 1.45, fitH(b0 - gap - ay0, top), fitH(ay1 - b1 - gap, bot), n <= 3 ? H * 0.24 : Infinity); // 몇 권 없으면 너무 크지 않게
-      cw = Math.min(cw, ch / 1.45);
-      const rowW = (c) => c * cw + (c - 1) * gap;
-      let j = 0;
-      const half = (cnt, rows, yAt) => { for (let r = 0; r < rows; r++) { const c = Math.min(cols, cnt - r * cols), x0 = (W - rowW(c)) / 2; for (let q = 0; q < c; q++, j++) put(pics.length ? pics[j % pics.length] : null, x0 + q * (cw + gap), yAt(r), cw, ch, j); } };
-      half(hTop, top, (r) => b0 - gap - (top - r) * ch - (top - 1 - r) * gap);
-      half(hBot, bot, (r) => b1 + gap + r * (ch + gap));
-      g.fillStyle = T.sub; g.font = font(8 * k, 400, FONT_UI); spaced(g, 'READING ATLAS', W / 2, H - in2 - 10 * k, 2 * k, 'center');
-    } else {
-      const m = pics.length ? Math.min(3, pics.length) : 3, gap = 4 * k, mx = Math.max(sx, 16) * k;
-      let cw = (W - 2 * mx - (m - 1) * gap) / m; const ch = Math.min(cw * 5 / 3, H * 0.4); cw = Math.min(cw, ch * 0.6);
-      const x0 = (W - (m * cw + (m - 1) * gap)) / 2, y0 = H * 0.42;
-      for (let j = 0; j < m; j++) put(pics[j] || null, x0 + j * (cw + gap), y0, cw, ch, j);
-      const fy = H - Math.max(sb, 22) * k;
+    }
+    L.cells.forEach((c, j) => {
+      const x = c.x * W, y = c.y * H, w = c.w * W, h = c.h * H, img = pics[j];
+      if (img) { const sc = Math.max(w / img.width, h / img.height), sw = w / sc, sh = h / sc; g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h); }
+      else {
+        g.fillStyle = rgba(inkH, j % 2 ? 0.11 : 0.07); g.fillRect(x, y, w, h);
+        if (d.plus) { const r = Math.min(w, h) * 0.16; g.strokeStyle = rgba(inkH, 0.35); g.lineWidth = 1.4 * k; g.beginPath(); g.moveTo(x + w / 2 - r, y + h / 2); g.lineTo(x + w / 2 + r, y + h / 2); g.moveTo(x + w / 2, y + h / 2 - r); g.lineTo(x + w / 2, y + h / 2 + r); g.stroke(); }
+      }
+      if (d.hl === j) { g.strokeStyle = '#D9533F'; g.lineWidth = 3 * k; g.strokeRect(x + 1.5 * k, y + 1.5 * k, w - 3 * k, h - 3 * k); }
+    });
+    if (L.foot === 'brand') { g.fillStyle = T.sub; g.font = font(8 * k, 400, FONT_UI); spaced(g, 'READING ATLAS', W / 2, H - 28 * k, 2 * k, 'center'); }
+    if (L.foot === 'line') {
+      const mx = Math.max(sx, 16) * k, fy = H - Math.max(sb, 22) * k;
       g.font = font(9 * k, 400, FONT_UI); g.fillStyle = T.sub;
       g.textAlign = 'left'; g.fillText([d.title, d.author].filter(Boolean).join(' · ').slice(0, 40), mx, fy);
       g.textAlign = 'right'; g.fillText('독서 아틀라스', W - mx, fy); g.textAlign = 'left';

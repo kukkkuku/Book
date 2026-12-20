@@ -30,6 +30,7 @@ import { runSync, getSyncState, setSyncState, isSyncing } from './sync.js';
 import { signIn, signOut, getClientId, setClientId, builtInClientId, currentToken, preloadGsi } from './gauth.js';
 import { Drive } from './gdrive.js';
 import { getScheme, setScheme } from './scheme.js';
+import { applyTextSize } from './textsize.js';
 
 // 새로 받은 사진: 크기를 줄이고, 옆으로 누웠으면 세운다
 const photoCanvas = async (file, side = 2200) => uprightPhoto(await fileToCanvas(file, side));
@@ -2512,6 +2513,7 @@ async function cacheOcrAssets() {
 }
 
 async function init() {
+  applyTextSize();
   bindInputs(); bindStage(); bindTrack(); bindFab();
   // 되돌리기 알림은 다른 곳을 만지면 바로 사라진다
   document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);
