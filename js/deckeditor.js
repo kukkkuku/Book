@@ -665,7 +665,7 @@ export function openDeckEditor(opts) {
       while (ph.length < n) ph.push(null);
       const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null;
       if (sl) ph[sl.k] = { c: hex === 'mix' ? MIX[sl.k % MIX.length] : hex };
-      else { let j = 0; for (let k = 0; k < n; k++) if (!ph[k]) ph[k] = { c: hex === 'mix' ? MIX[j++ % MIX.length] : hex }; if (!j && hex === 'mix' && !ph.some((e) => !e)) { /* 빈 칸 없음 */ } }
+      else { let j = 0; for (let k = 0; k < n; k++) if (!ph[k]) ph[k] = { c: hex === 'mix' ? MIX[j % MIX.length] : hex }, j++; if (!j) return tip('빈 칸이 없어요 · 색을 칠할 칸을 먼저 눌러요'); }
       change({ ph: { ...s.ph, [i]: ph }, swatch: false, slotSel: null });
     };
     const fileEnts = (fs) => fs.map((f) => ({ file: f, u: 'n' + ++entN }));
@@ -705,7 +705,7 @@ export function openDeckEditor(opts) {
         const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null, filled = sl && (s.ph[i] || [])[sl.k];
         // 아래 줄 하나에: 글 · 사진 틀 바꾸기 + 사진 채우기. 칸을 누르면 그 칸 이름과 빼기 · 닫기로 바뀐다
         const fill = `${act('앨범', fillAlbum, sl ? '앨범에서 고르기' : '앨범에서 여러 장 고르기')}${act('찍기', fillCam)}${act('앱 사진', openApp)}${act(sl ? '색' : '색 채우기', () => set({ swatch: !s.swatch }), sl ? '이 칸을 색으로 채우기' : '빈 칸을 색으로 채우기')}`;
-        if (s.swatch) up += `<div role="group" aria-label="${sl ? '이 칸 색' : '빈 칸 색'}" style="max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none;gap:6px;padding:6px 8px">${SW.map((c) => `<button ${A(() => fillColor(c))} aria-label="색 ${c}" style="flex:none;width:28px;height:28px;border-radius:50%;background:${c};box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)"></button>`).join('')}<button ${A(() => fillColor('mix'))} aria-label="여러 색 돌아가며" style="flex:none;width:28px;height:28px;border-radius:50%;background:conic-gradient(${MIX.join(',')});box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)"></button></div>`;
+        if (s.swatch) up += `<div role="group" aria-label="${sl ? '이 칸 색' : '빈 칸 색'}" style="max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none;gap:5px;padding:6px 8px">${SW.map((c) => `<button ${A(() => fillColor(c))} aria-label="색 ${c}" style="flex:none;width:26px;height:26px;border-radius:50%;background:${c};box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)"></button>`).join('')}<button ${A(() => fillColor('mix'))} aria-label="여러 색 돌아가며" style="flex:none;width:26px;height:26px;border-radius:50%;background:conic-gradient(${MIX.join(',')});box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)"></button></div>`;
         up += sl ? `<div><span style="padding:0 8px 0 10px;font-size:13px;font-weight:700;color:#FFFFFF">${sl.k + 1}번 칸</span>${SEP}${fill}${filled ? SEP + act('빼기', clearSlot) : ''}${act('✕', () => set({ slotSel: null }), '칸 고르기 끝')}</div>`
           : `<div>${pill(false, '글', () => setIntro('text'))}${SEP}${fill}</div>`;
         return `<div class="floatbar" role="group" aria-label="첫 화면 모양">${up}</div>`;
