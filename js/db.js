@@ -55,6 +55,16 @@ export async function setMeta(key, value) {
   await txDone(tx);
 }
 
+// ── 기기 간 동기화용 「지움 기록」: 무엇을 언제 지웠는지 남겨 다른 기기에도 지우게 한다 (b:책 · i:사진 · f:폴더) ──
+export async function readTombs() { return (await getMeta('syncTombs', null)) || {}; }
+export async function writeTombs(t) { await setMeta('syncTombs', t); }
+async function addTombs(keys) {
+  if (!keys.length) return;
+  const t = await readTombs(), now = Date.now();
+  for (const k of keys) t[k] = now;
+  await writeTombs(t);
+}
+
 export function newBookRecord(fields = {}) {
   const now = Date.now();
   return {
@@ -101,6 +111,7 @@ export async function deleteBook(id) {
   const tkeys = await wrap(tx.objectStore('trash').index('bookId').getAllKeys(IDBKeyRange.only(id)));
   for (const k of tkeys) tx.objectStore('trash').delete(k);
   await txDone(tx);
+  await addTombs(['b:' + id, ...keys.map((k) => 'i:' + k)]);
 }
 
 
@@ -176,6 +187,7 @@ export async function putItem(item) {
   const db = await open();
   const enc = await encodeItem(item);
   if (enc.status === 'missing' && item.status !== 'missing') item.status = 'missing';
+  enc.updatedAt = item.updatedAt = Date.now();
   const tx = db.transaction('items', 'readwrite');
   tx.objectStore('items').put(enc);
   await txDone(tx);
@@ -200,6 +212,7 @@ export async function deleteItem(id) {
   const tx = db.transaction('items', 'readwrite');
   tx.objectStore('items').delete(id);
   await txDone(tx);
+  await addTombs(['i:' + id]);
 }
 
 // ── 휴지통: 지운 이미지는 바로 없어지지 않고 따로 보관해 두었다가 되돌릴 수 있다 ──
@@ -212,6 +225,7 @@ export async function trashItem(id) {
   tx.objectStore('trash').put(rec);
   tx.objectStore('items').delete(id);
   await txDone(tx);
+  await addTombs(['i:' + id]);
   return rec.id;
 }
 // 되돌리면 원래 순서(seq) 그대로 돌아간다
@@ -221,6 +235,7 @@ export async function restoreItem(id) {
   const rec = await wrap(tx.objectStore('trash').get(id));
   if (!rec) { tx.abort(); return null; }
   delete rec.trashedAt;
+  rec.updatedAt = Date.now(); // 지움 기록보다 늦게 고친 것이 되어 다른 기기에서도 되살아난다
   tx.objectStore('items').put(rec);
   tx.objectStore('trash').delete(id);
   await txDone(tx);
@@ -299,6 +314,7 @@ export async function listFolders() {
 }
 export async function putFolder(folder) {
   const db = await open();
+  folder.updatedAt = Date.now();
   const tx = db.transaction('folders', 'readwrite');
   tx.objectStore('folders').put(folder);
   await txDone(tx);
@@ -312,12 +328,67 @@ export async function deleteFolder(id) {
   tx.objectStore('folders').delete(id);
   const bs = tx.objectStore('books');
   const all = await wrap(bs.getAll());
-  for (const b of all) if (b.folderId === id) { b.folderId = ''; bs.put(b); }
+  for (const b of all) if (b.folderId === id) { b.folderId = ''; b.updatedAt = Date.now(); bs.put(b); }
   await txDone(tx);
+  await addTombs(['f:' + id]);
 }
 export async function patchBook(id, fields) {
   const b = await getBook(id);
   if (!b) return null;
   Object.assign(b, fields);
   return putBook(b);
+}
+
+// ── 기기 간 동기화용: 기록을 고친 시각 그대로 읽고 쓴다(고친 시각을 새로 찍지 않는다) ──
+const BYTE_FIELDS = ['blobData', 'thumbData', 'bgData'];
+/** 사진 기록을 바이트 없이 훑는다(바이트는 크기만 알려 준다) */
+export async function itemMetas() {
+  const db = await open();
+  return new Promise((res, rej) => {
+    const out = [];
+    const req = db.transaction('items').objectStore('items').openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return res(out);
+      const v = { ...c.value }, sizes = {};
+      for (const k of BYTE_FIELDS) if (v[k] instanceof ArrayBuffer) { sizes[k] = v[k].byteLength; delete v[k]; }
+      out.push({ meta: v, sizes });
+      c.continue();
+    };
+    req.onerror = () => rej(req.error);
+  });
+}
+export async function rawBooks() {
+  const db = await open();
+  return wrap(db.transaction('books').objectStore('books').getAll());
+}
+export async function rawPut(store, rec) {
+  const db = await open();
+  const tx = db.transaction(store, 'readwrite');
+  tx.objectStore(store).put(rec);
+  await txDone(tx);
+}
+/** 다른 기기에서 지운 것을 이 기기에서도 지운다. 사진은 휴지통으로 보내 30일 동안 되돌릴 수 있다 */
+export async function syncRemove(kind, id) {
+  const db = await open();
+  if (kind === 'i') {
+    const tx = db.transaction(['items', 'trash'], 'readwrite');
+    const rec = await wrap(tx.objectStore('items').get(id));
+    if (rec) { rec.trashedAt = Date.now(); tx.objectStore('trash').put(rec); tx.objectStore('items').delete(id); }
+    await txDone(tx);
+  } else if (kind === 'f') {
+    const tx = db.transaction('folders', 'readwrite');
+    tx.objectStore('folders').delete(id);
+    await txDone(tx);
+  } else if (kind === 'b') {
+    // 책의 사진은 휴지통으로 옮긴 뒤 책을 지운다(사진은 30일 동안 남는다)
+    const tx = db.transaction(['books', 'items', 'trash'], 'readwrite');
+    const keys = await wrap(tx.objectStore('items').index('bookId').getAllKeys(IDBKeyRange.only(id)));
+    for (const k of keys) {
+      const rec = await wrap(tx.objectStore('items').get(k));
+      if (rec) { rec.trashedAt = Date.now(); tx.objectStore('trash').put(rec); tx.objectStore('items').delete(k); }
+    }
+    tx.objectStore('books').delete(id);
+    await txDone(tx);
+  }
 }

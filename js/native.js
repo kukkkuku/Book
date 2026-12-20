@@ -8,6 +8,7 @@ const handler = window.webkit && window.webkit.messageHandlers && window.webkit.
 export const isNative = !!(handler && window.__atlasApp);
 export const nativeBuiltAt = isNative ? window.__atlasApp.builtAt : '';
 const call = (op, args = {}) => handler.postMessage({ op, ...args });
+export const nativeCall = (op, args = {}) => (isNative ? call(op, args) : Promise.reject(new Error('아이폰 앱에서만 돼요')));
 
 const CHUNK = 3 * 1024 * 1024; // 3의 배수: 조각마다 따로 base64로 바꿔도 된다
 const toBase64 = (blob) => new Promise((res, rej) => {

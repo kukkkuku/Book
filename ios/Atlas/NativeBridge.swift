@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import Vision
 import WebKit
 
-/// 웹 화면(js/native.js)이 부르는 아이폰 기능: 공유 창(파일 저장 · 사진 저장 · 인스타그램) · 복사 · 사진 속 글자 읽기.
+/// 웹 화면(js/native.js)이 부르는 아이폰 기능: 공유 창(파일 저장 · 사진 저장 · 인스타그램) · 복사 · 사진 속 글자 읽기 · 구글 로그인(동기화).
 /// 파일은 조각으로 나눠 받아 임시 폴더에 모은다(큰 백업 · PDF도 메모리를 많이 쓰지 않게).
 final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var files: [Int: URL] = [:]
@@ -48,6 +48,13 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "scan":
             guard let top = Self.topViewController() else { return replyHandler(nil, nil) }
             BarcodeScanner.present(from: top) { code in replyHandler(code, nil) }
+        case "gSignIn":
+            GoogleLogin.shared.signIn(clientId: body["clientId"] as? String ?? "", reply: replyHandler)
+        case "gToken":
+            GoogleLogin.shared.refresh(clientId: body["clientId"] as? String ?? "", reply: replyHandler)
+        case "gSignOut":
+            GoogleLogin.shared.signOut()
+            replyHandler(true, nil)
         case "share":
             share(body["ids"] as? [Int] ?? [], text: body["text"] as? String ?? "", from: message.webView, replyHandler)
         default:

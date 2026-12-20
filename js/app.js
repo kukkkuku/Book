@@ -26,6 +26,9 @@ import { openDeckEditor } from './deckeditor.js';
 import { enableBookDrag } from './dragdrop.js';
 import { isNative, nativeBuiltAt, moveLegacy, uprightPhoto, openAlbum, scanBarcodeLive } from './native.js';
 import { makeBackup, restoreBackup } from './backup.js';
+import { runSync, getSyncState, setSyncState, isSyncing } from './sync.js';
+import { signIn, signOut, getClientId, setClientId, builtInClientId, currentToken, preloadGsi } from './gauth.js';
+import { Drive } from './gdrive.js';
 
 // 새로 받은 사진: 크기를 줄이고, 옆으로 누웠으면 세운다
 const photoCanvas = async (file, side = 2200) => uprightPhoto(await fileToCanvas(file, side));
@@ -1364,6 +1367,79 @@ function backupBox() {
     file, msg, out);
 }
 
+// ───────────────────────── 기기 간 동기화(구글 드라이브) ─────────────────────────
+function syncBox() {
+  const msg = el('p', { class: 'hint', style: 'margin:8px 0 0;white-space:pre-line', 'aria-live': 'polite' });
+  const say = (text, cls = '') => { msg.textContent = text; msg.className = ('hint ' + cls).trim(); };
+  const cid = el('input', { type: 'text', value: builtInClientId() ? '' : getClientId(), placeholder: '….apps.googleusercontent.com', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': '구글 클라이언트 ID' });
+  const cidWrap = builtInClientId() ? null : el('div', {},
+    el('label', {}, isNative ? '구글 클라이언트 ID (아이폰용)' : '구글 클라이언트 ID (웹용)'), cid,
+    el('p', { class: 'hint', style: 'margin:6px 0 0', text: '구글 클라우드에서 한 번만 만들어 넣어요. 비밀번호가 아닌 공개 값이에요.' }));
+  const status = el('p', { class: 'hint', style: 'margin:0 0 8px' });
+  const btns = el('div', { class: 'row', style: 'flex-wrap:wrap' });
+  let working = false;
+  const run = async (fn) => {
+    if (working) return;
+    working = true;
+    try { await fn(); } catch (e) {
+      say('× ' + (e.message || e), 'err');
+    } finally { working = false; paint(); }
+  };
+  const syncNow = async () => {
+    const r = await runSync((t) => say(t));
+    say(`✓ 맞췄어요 · 받은 것 ${r.got} · 보낸 것 ${r.sent}${r.removed ? ` · 지운 것 ${r.removed}` : ''}${r.warnings.length ? '\n' + r.warnings.join('\n') : ''}`, 'ok');
+  };
+  const login = () => run(async () => {
+    if (cidWrap) setClientId(cid.value);
+    if (!getClientId()) return say('먼저 구글 클라이언트 ID를 넣어 주세요', 'err');
+    say('구글 로그인 창을 여는 중…');
+    const token = await signIn();
+    const email = await new Drive(token).about().catch(() => '');
+    setSyncState({ enabled: true, email });
+    await syncNow();
+  });
+  const paint = () => {
+    const st = getSyncState();
+    status.textContent = st.enabled
+      ? `${st.email || '구글 계정'}으로 동기화해요${st.lastAt ? ` · 마지막 ${fmtDate(st.lastAt)} ${new Date(st.lastAt).toTimeString().slice(0, 5)}` : ''}`
+      : '아이폰 앱과 PC에서 같은 서재를 써요. 내 구글 드라이브의 「앱 전용 칸」에 저장하고, 드라이브의 다른 파일은 보지 않아요.';
+    if (cidWrap) cidWrap.hidden = st.enabled;
+    btns.replaceChildren(...(st.enabled ? [
+      el('button', { class: 'btn accent', id: 'syncNow', type: 'button', text: '지금 동기화', onclick: () => run(async () => {
+        if (!(await currentToken())) { say('로그인이 풀렸어요. 다시 로그인하는 중…'); await signIn(); }
+        await syncNow();
+      }) }),
+      el('button', { class: 'btn sub', id: 'syncOut', type: 'button', text: '로그아웃', onclick: () => run(async () => {
+        await signOut(); setSyncState({ enabled: false, email: '' }); say('로그아웃했어요. 이 기기 자료는 그대로 있어요');
+      }) }),
+    ] : [el('button', { class: 'btn accent', id: 'syncLogin', type: 'button', text: '구글로 로그인하고 동기화', onclick: login })]));
+  };
+  paint();
+  preloadGsi();
+  return el('div', { class: 'ai-box', id: 'syncBox' },
+    el('h3', { class: 'menu-h', style: 'margin-top:0', text: '기기 간 동기화' }),
+    status, cidWrap, btns, msg);
+}
+// 앱을 열 때 · 다시 돌아올 때(5분에 한 번) 로그인이 살아 있으면 조용히 맞춘다
+async function autoSync(force = false) {
+  const st = getSyncState();
+  if (!st.enabled || isSyncing() || !navigator.onLine) return;
+  if (!force && Date.now() - st.lastAt < 5 * 60000) return;
+  if (!(await currentToken())) return;
+  try { await runSync(); } catch (e) { console.warn('자동 동기화 실패', e); }
+}
+window.addEventListener('atlas-sync-done', async (e) => {
+  const r = e.detail || {};
+  if (!r.got && !r.removed) return;
+  try {
+    await renderLibrary();
+    if (S.book && S.view !== 'library') {
+      if (await DB.getBook(S.book.id)) await reloadItems();
+      toast('다른 기기에서 바뀐 내용을 받았어요');
+    }
+  } catch (err) { console.warn(err); }
+});
+
 async function openSettings() {
   const field = (label, k, ph, help, link, linkText) => [
     el('label', {}, label),
@@ -1414,6 +1490,7 @@ async function openSettings() {
     el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기의 이 브라우저에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }),
     box,
     ANALYSIS ? aiBox : null,
+    syncBox(),
     backupBox(),
     el('div', { class: 'note', text: isNative ? `보관 공간: ${est || '확인할 수 없어요'}\n자료는 이 아이폰의 앱 안에만 있어요. 앱을 지우면 함께 지워지니 가끔 백업 파일을 만들어 두세요.` : `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 가끔 백업 파일을 만들어 두세요.`, style: 'white-space:pre-line' }),
     versionRow(),
@@ -2469,6 +2546,8 @@ async function init() {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   setTimeout(() => { checkVersionOnce().catch(() => {}); }, 4000);
+  setTimeout(() => { autoSync(true); }, 1500);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
   // 글자 인식 엔진은 첫 촬영 전에 미리 데워 둔다 (실패해도 무방)
   setTimeout(() => {
     warmUpOcr().then(cacheOcrAssets).catch(() => {});
