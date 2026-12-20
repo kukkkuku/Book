@@ -1558,6 +1558,8 @@ function showView(v) {
   $('#app').dataset.view = v;
 }
 
+// 설정 단추는 제목 줄 오른쪽에 둔다(맨 위 한 줄을 혼자 차지하지 않게). 처음 한 번 잡아 두고 그릴 때마다 옮겨 붙인다
+let SETTINGS_BTN = null;
 async function renderLibrary() {
   const [books, folders] = await Promise.all([DB.listBooks(), DB.listFolders()]);
   if (S.openFolder && !folders.some((f) => f.id === S.openFolder)) { S.openFolder = ''; setHashFolder(''); }
@@ -1567,7 +1569,11 @@ async function renderLibrary() {
   const loose = books.filter((b) => !b.folderId || !folders.some((f) => f.id === b.folderId));
   const shown = active ? inFolder(active.id) : loose;
   libBooks = books; libFolders = folders;
-  const add = el('button', { class: 'btn-main', id: 'btnAddBook', onclick: () => startCapture(), text: '책 추가' });
+  // 책이 없을 때는 가운데 빈 카드가 「책 추가」를 맡으므로 위 단추는 숨긴다(같은 단추가 겹치지 않게)
+  const emptyCard = !shown.length && (!!active || !books.length);
+  const add = !emptyCard ? el('button', { class: 'btn-main', id: 'btnAddBook', onclick: () => startCapture(), text: '책 추가' }) : null;
+  SETTINGS_BTN = SETTINGS_BTN || $('#btnSettings');
+  const actions = el('div', { class: 'lib-actions' }, add, SETTINGS_BTN);
   const parts = [];
 
   if (active) {
@@ -1577,9 +1583,9 @@ async function renderLibrary() {
         el('button', { id: 'folderRename', 'aria-label': '폴더 이름 바꾸기', onclick: () => renameFolder(active), icon: 'write' }),
         el('button', { id: 'folderDelete', class: 'del', 'aria-label': '폴더 지우기', onclick: () => removeFolder(active, inFolder(active.id).length), icon: 'trash' }))));
     const ttl = el('div', { class: 'ttl' }, svgEl(folderSvg(active.id, inFolder(active.id).length)), el('h1', { class: 'page-title', text: active.name }));
-    parts.push(el('div', { class: 'lib-head' }, ttl, add));
+    parts.push(el('div', { class: 'lib-head' }, ttl, actions));
   } else {
-    parts.push(el('div', { class: 'lib-head' }, el('h1', { class: 'page-title', text: '서재' }), add));
+    parts.push(el('div', { class: 'lib-head' }, el('h1', { class: 'page-title', text: '서재' }), actions));
     const grid = el('div', { class: 'folder-grid', id: 'folderGrid' });
     for (const f of folders) {
       const n = inFolder(f.id).length;

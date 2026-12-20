@@ -32,7 +32,7 @@ await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
 const waitDone = async () => { await page.waitForFunction(() => { const s = document.querySelector('#status'); return s && !s.hidden && /보관 완료|찾지 못|확정하지|검색 결과가 없어요/.test(s.innerText); }, null, { timeout: 120000 }); await page.waitForFunction(() => !document.body.classList.contains('busy')); };
 
 // 1) 키 없음: Google 429 + Open Library 빈 응답 → 실패 안내와 키 넣기 버튼
-await page.click('#btnAddBook'); await page.waitForSelector('#bookView:not([hidden])');
+await page.click('#btnAddBook, #emptyAdd, #folderEmpty'); await page.waitForSelector('#bookView:not([hidden])');
 await page.setInputFiles('#inBarcode', path.join(here, 'fixtures', 'barFull.jpg'));
 await waitDone();
 const failTxt = await page.locator('#status').innerText();
@@ -44,7 +44,7 @@ await page.waitForSelector('#sheet [data-key="kakao"]');
 // 2) 잘못된 키 → 키 문제로 표시
 await page.fill('#sheet [data-key="kakao"]', 'WRONG'); await page.fill('#sheet [data-key="nl"]', 'WRONG');
 await page.click('#sheet .btn.accent');
-await page.click('#btnBack'); await page.click('#btnAddBook');
+await page.click('#btnBack'); await page.click('#btnAddBook, #emptyAdd, #folderEmpty');
 await page.setInputFiles('#inBarcode', path.join(here, 'fixtures', 'barFull.jpg'));
 await waitDone();
 const badTxt = await page.locator('#status').innerText();
@@ -55,7 +55,7 @@ await page.click('#btnBack'); await page.click('#btnSettings');
 await page.waitForSelector('#sheet [data-key="kakao"]');
 await page.fill('#sheet [data-key="kakao"]', 'KEY-K'); await page.fill('#sheet [data-key="nl"]', 'KEY-N');
 await page.click('#sheet .btn.accent');
-await page.click('#btnAddBook');
+await page.click('#btnAddBook, #emptyAdd, #folderEmpty');
 await page.setInputFiles('#inBarcode', path.join(here, 'fixtures', 'barFull.jpg'));
 await waitDone();
 const r = await page.evaluate(() => { const S = window.__atlas.S; return { title: S.book && S.book.title, authors: S.book && S.book.authors, pub: S.book && S.book.publisher, desc: S.book && S.book.description.length, toc: S.book && S.book.toc.map((t) => t.raw), tocSource: S.book && S.book.tocSource, isbn: S.book && S.book.isbn, outcome: S.lastRecog.outcome }; });
@@ -83,7 +83,7 @@ ok('이미 있는 목차는 덮어쓰지 않는다', rf2.length === 1 && rf2[0] 
 await page.waitForFunction(() => !document.body.classList.contains('busy'));
 
 // 5) 제목 직접 검색에도 국내 출처가 쓰인다
-await page.click('#btnBack'); await page.click('#btnAddBook'); await page.click('#manualBtn');
+await page.click('#btnBack'); await page.click('#btnAddBook, #emptyAdd, #folderEmpty'); await page.click('#manualBtn');
 await page.fill('#sheet input[type=search]', '사피엔스'); await page.click('#sheet .btn.accent');
 await page.waitForSelector('#sheet .cand');
 ok('제목 검색 후보에 카카오·국립중앙도서관 결과가 나온다', hit.kakao.length > 2 && hit.nl.length > 2 && /사피엔스/.test(await page.locator('#sheet .cand').first().innerText()), `kakao ${hit.kakao.length}회 / nl ${hit.nl.length}회`);

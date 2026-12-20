@@ -81,7 +81,7 @@ async function toLibrary() {
   if ((await view()) === 'book') { await page.click('#btnBack'); }
   await page.waitForSelector('#library:not([hidden])');
 }
-async function newBook() { await toLibrary(); await page.click('#btnAddBook'); await page.waitForSelector('#bookView:not([hidden])'); }
+async function newBook() { await toLibrary(); await page.click('#btnAddBook, #emptyAdd, #folderEmpty'); await page.waitForSelector('#bookView:not([hidden])'); }
 async function openBook(name) { await toLibrary(); await page.locator('.book-card', { hasText: name }).locator('.hit').first().click(); await page.waitForSelector('#bookView:not([hidden])'); await page.waitForFunction(() => window.__atlas.S.book); }
 async function analyze(type) { await page.click('#actAnalyze'); await page.click(`#analyzeMenu [data-cmd="${type}"]`); }
 const curType = () => page.evaluate(() => { const S = window.__atlas.S; const it = S.items[S.idx]; return it && it.kind === 'analysis' ? it.analysisType : ''; });
@@ -90,13 +90,13 @@ const logSeq = async () => (await page.evaluate(() => window.__log)).map((x) => 
 await page.goto(BASE + '/index.html');
 await page.waitForFunction(() => window.__atlas && window.__atlas.ready);
 await shot('01-library-empty');
-ok('서재 첫 화면: 책 추가 버튼 · 오른쪽 설정 버튼 · 새 폴더', await page.locator('#btnAddBook').isVisible() && await page.locator('#btnSettings').isVisible() && await page.locator('#folderNew').isVisible());
+ok('서재 첫 화면(책 없음): 빈 카드의 책 추가 · 제목 줄 설정 버튼 · 새 폴더', await page.locator('#emptyAdd').isVisible() && await page.locator('#btnAddBook').count() === 0 && await page.locator('#btnSettings').isVisible() && await page.locator('#folderNew').isVisible());
 // 책이 없을 때의 빈 영역도 책 추가 버튼이다
 await page.click('#emptyAdd');
 await page.waitForSelector('#bookView:not([hidden])');
 ok('서재가 비어 있을 때 "아직 책이 없어요" 영역을 눌러도 촬영 화면으로 넘어간다', /표지에서 책 제목을 읽어요/.test(await page.locator('#bookTitle').innerText()));
 await page.click('#btnBack'); await page.waitForSelector('#library:not([hidden])');
-await page.click('#btnAddBook');
+await page.click('#btnAddBook, #emptyAdd, #folderEmpty');
 await page.waitForSelector('#bookView:not([hidden])');
 await shot('01b-capture');
 ok('책 추가를 누르면 촬영 화면: 표지 찍기·바코드 찍기·사진 선택', await page.locator('#actCover').isVisible() && await page.locator('#actBarcode').isVisible() && await page.locator('#actPick').isVisible() && /표지에서 책 제목을 읽어요/.test(await page.locator('#bookTitle').innerText()));
@@ -491,7 +491,7 @@ await page.locator('.folder-tile[data-folder]').first().click();
 await page.waitForSelector('#folderEmpty');
 ok('폴더를 열면 비어 있다고 알린다', /이 폴더는 비어 있어요/.test(await page.locator('#libBody').innerText()));
 // 폴더 안에서 책 추가 → 그 폴더에 들어간다
-await page.click('#btnAddBook');
+await page.click('#btnAddBook, #emptyAdd, #folderEmpty');
 await page.waitForSelector('#bookView:not([hidden])');
 await page.setInputFiles('#inBarcode', fx('barCropOnlyDigits.jpg'));
 await waitStatus(/이미 보관한 책이에요|보관 완료/); await idle();
