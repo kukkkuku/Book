@@ -1370,58 +1370,66 @@ function backupBox() {
 }
 
 // ───────────────────────── 기기 간 동기화(구글 드라이브) ─────────────────────────
-function syncBox() {
-  const msg = el('p', { class: 'hint', style: 'margin:8px 0 0;white-space:pre-line', 'aria-live': 'polite' });
+// 설정 → 기기 간 동기화(I-grab과 같은 모양): 설명 · 계정 · 마지막 동기화 · 자동 · 지금 동기화(진행 막대) · 로그아웃
+function syncPage() {
+  const msg = el('p', { class: 'hint', style: 'margin:4px 2px 0;white-space:pre-line', 'aria-live': 'polite' });
   const say = (text, cls = '') => { msg.textContent = text; msg.className = ('hint ' + cls).trim(); };
   const cid = el('input', { type: 'text', value: builtInClientId() ? '' : getClientId(), placeholder: '….apps.googleusercontent.com', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': '구글 클라이언트 ID' });
-  const cidWrap = builtInClientId() ? null : el('div', {},
+  const cidWrap = builtInClientId() ? null : el('div', { style: 'margin-bottom:12px' },
     el('label', {}, isNative ? '구글 클라이언트 ID (아이폰용)' : '구글 클라이언트 ID (웹용)'), cid,
     el('p', { class: 'hint', style: 'margin:6px 0 0', text: '구글 클라우드에서 한 번만 만들어 넣어요. 비밀번호가 아닌 공개 값이에요.' }));
-  const status = el('p', { class: 'hint', style: 'margin:0 0 8px' });
-  const btns = el('div', { class: 'row', style: 'flex-wrap:wrap' });
-  let working = false;
+  const info = el('div');
+  const acts = el('div', { class: 'set-group' });
+  const foot = el('p', { class: 'hint set-foot' });
+  let working = false, step = '';
   const run = async (fn) => {
-    if (working) return;
-    working = true;
+    if (working || isSyncing()) return;
+    working = true; say(''); paint();
     try { await fn(); } catch (e) {
       say('× ' + (e.message || e), 'err');
-    } finally { working = false; paint(); }
+    } finally { working = false; step = ''; paint(); }
   };
   const syncNow = async () => {
-    const r = await runSync((t) => say(t));
-    if (r.remoteEmpty && !r.sent) return say('드라이브에 아직 받을 자료가 없어요. 다른 기기에서 같은 계정으로 동기화하면, 이 기기도 몇 분 안에 저절로 받아요', 'ok');
+    const r = await runSync((t) => { step = t; paint(); });
+    if (r.remoteEmpty && !r.sent) return say('드라이브에 아직 받을 자료가 없어요. 다른 기기에서 같은 계정으로 앱을 열면, 이 기기도 저절로 받아요', 'ok');
     say(`✓ 맞췄어요 · 받은 것 ${r.got} · 보낸 것 ${r.sent}${r.removed ? ` · 지운 것 ${r.removed}` : ''}${r.warnings.length ? '\n' + r.warnings.join('\n') : ''}`, 'ok');
   };
   const login = () => run(async () => {
     if (cidWrap) setClientId(cid.value);
-    if (!getClientId()) return say('먼저 구글 클라이언트 ID를 넣어 주세요', 'err');
-    say('구글 로그인 창을 여는 중…');
+    if (!getClientId()) throw new Error('먼저 구글 클라이언트 ID를 넣어 주세요');
+    step = '구글 로그인 창을 여는 중…'; paint();
     const token = await signIn();
     const email = await new Drive(token).about().catch(() => '');
     setSyncState({ enabled: true, email });
     await syncNow();
   });
+  const line = (label, value) => el('div', { class: 'set-row static' }, el('span', { class: 'set-lb', text: label }), el('span', { class: 'set-val', text: value }));
   const paint = () => {
     const st = getSyncState();
-    status.textContent = st.enabled
-      ? `${st.email || '구글 계정'}으로 동기화해요${st.lastAt ? ` · 마지막 ${fmtDate(st.lastAt)} ${new Date(st.lastAt).toTimeString().slice(0, 5)}` : ''}`
-      : '아이폰 앱과 PC에서 같은 서재를 써요. 내 구글 드라이브의 「앱 전용 칸」에 저장하고, 드라이브의 다른 파일은 보지 않아요.';
+    const busy = working || isSyncing();
     if (cidWrap) cidWrap.hidden = st.enabled;
-    btns.replaceChildren(...(st.enabled ? [
-      el('button', { class: 'btn accent', id: 'syncNow', type: 'button', text: '지금 동기화', onclick: () => run(async () => {
-        if (!(await currentToken())) { say('로그인이 풀렸어요. 다시 로그인하는 중…'); await signIn(); }
-        await syncNow();
-      }) }),
-      el('button', { class: 'btn sub', id: 'syncOut', type: 'button', text: '로그아웃', onclick: () => run(async () => {
-        await signOut(); setSyncState({ enabled: false, email: '' }); say('로그아웃했어요. 이 기기 자료는 그대로 있어요');
-      }) }),
-    ] : [el('button', { class: 'btn accent', id: 'syncLogin', type: 'button', text: '구글로 로그인하고 동기화', onclick: login })]));
+    info.replaceChildren(...(st.enabled ? [setGroup(
+      line('계정', st.email || '구글 계정'),
+      line('마지막 동기화', agoText(st.lastAt)),
+      line('자동으로', '열 때 · 켜 둔 동안 2분마다'))] : []));
+    const main = el('button', { class: 'set-row set-act', type: 'button', id: st.enabled ? 'syncNow' : 'syncLogin', disabled: busy, onclick: st.enabled ? () => run(async () => {
+      if (!(await currentToken())) { step = '로그인이 풀려 다시 로그인하는 중…'; paint(); await signIn(); }
+      await syncNow();
+    }) : login }, busy ? stepProgress(step || '동기화하는 중…') : el('span', { class: 'set-lb', text: st.enabled ? '지금 동기화' : '구글로 로그인' }));
+    acts.replaceChildren(...[main, st.enabled ? el('button', { class: 'set-row set-out', type: 'button', id: 'syncOut', disabled: busy, text: '로그아웃', onclick: () => run(async () => {
+      await signOut(); setSyncState({ enabled: false, email: '' }); say('로그아웃했어요. 이 기기 자료는 그대로 있어요');
+    }) }) : null].filter(Boolean));
+    foot.textContent = st.enabled ? '같은 것을 두 기기에서 고치면 더 늦게 고친 쪽이 남고, 한 기기에서 지운 것은 다른 기기에서도 지워져요.' : '로그인 창에는 앱 이름이 「Reading Atlas」로 보여요(영어 서재 · I-grab과 같은 로그인이에요).';
   };
   paint();
   preloadGsi();
-  return el('div', { class: 'ai-box', id: 'syncBox' },
-    el('h3', { class: 'menu-h', style: 'margin-top:0', text: '기기 간 동기화' }),
-    status, cidWrap, btns, msg);
+  // 자동 동기화가 돌고 있으면 그 진행도 여기서 보이게, 끝나면 다시 그린다
+  const alive = () => document.body.contains(acts);
+  const onStep = (e) => { if (!alive()) return window.removeEventListener('atlas-sync-step', onStep); if (!working) { step = e.detail; paint(); } };
+  const onDone = () => { if (!alive()) return window.removeEventListener('atlas-sync-done', onDone); if (!working) { step = ''; setTimeout(paint, 0); } };
+  window.addEventListener('atlas-sync-step', onStep);
+  window.addEventListener('atlas-sync-done', onDone);
+  return [el('p', { class: 'hint', text: '구글로 로그인하면 폴더 · 책 · 사진 · 발췌를 내 구글 드라이브의 이 앱 전용 숨김 폴더에 두고 아이폰 · 아이패드 · PC끼리 맞춰요. 드라이브의 다른 파일은 볼 수 없어요.' }), cidWrap, info, acts, msg, foot];
 }
 // 앱을 열 때 · 다시 돌아올 때 · 켜 둔 동안 2분마다, 로그인이 살아 있으면 조용히 맞춘다
 // 자동 동기화: 열거나 돌아왔을 때 바로(20초에 한 번까지), 켜 둔 동안 2분마다, 다 못 받았으면(다른 기기가 아직 올리는 중) 20초 뒤에 다시
@@ -1435,7 +1443,7 @@ async function autoSync(opening = false) {
   if (fast) fastLeft--;
   syncTried = Date.now();
   if (!(await currentToken())) return;
-  try { await runSync(); } catch (e) { console.warn('자동 동기화 실패', e); }
+  try { await runSync((t) => window.dispatchEvent(new CustomEvent('atlas-sync-step', { detail: t }))); } catch (e) { console.warn('자동 동기화 실패', e); }
 }
 window.addEventListener('atlas-sync-done', async (e) => {
   const r = e.detail || {};
@@ -1460,7 +1468,7 @@ function schemeBox() {
     seg);
 }
 
-async function openSettings() {
+async function openSettings(page) {
   const field = (label, k, ph, help, link, linkText) => [
     el('label', {}, label),
     el('input', { type: 'text', value: S.keys[k] || '', placeholder: ph, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': label, dataset: { key: k } }),
@@ -1505,23 +1513,71 @@ async function openSettings() {
         try { await testAI(cfg); aiResult.textContent = '✓ 연결됐어요. 이제 분석을 AI로 만들어요'; aiResult.className = 'hint ok'; } catch (e) { aiResult.textContent = '× ' + (e.message || e); aiResult.className = 'hint err'; }
       } })),
     aiResult);
+  const saveKeys = async () => {
+    for (const i of box.querySelectorAll('input[data-key]')) S.keys[i.dataset.key] = i.value.trim();
+    S.keys.ai = readAi();
+    await DB.setMeta('keys', S.keys);
+  };
+  // 설정은 짧은 목록만 먼저 보여 주고, 누른 항목만 따로 연다(I-grab처럼). 키 · AI는 나올 때(‹ 설정 · 닫기) 저장한다
+  const keyCount = ['kakao', 'nl', 'google'].filter((k) => S.keys[k]).length;
+  const pages = {
+    keys: () => setPage('도서 조회 키', [el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }), box], saveKeys),
+    ai: () => setPage('AI 분석', unhead(aiBox), saveKeys),
+    scheme: () => setPage('화면 색', unhead(schemeBox())),
+    backup: () => setPage('백업 · 옮기기', unhead(backupBox())),
+    sync: () => setPage('기기 간 동기화', syncPage()),
+    info: () => setPage('보관 공간 · 버전', [
+      el('div', { class: 'note', text: isNative ? `보관 공간: ${est || '확인할 수 없어요'}\n자료는 이 아이폰의 앱 안에만 있어요. 앱을 지우면 함께 지워지니 동기화를 켜 두거나 가끔 백업 파일을 만들어 두세요.` : `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 가끔 백업 파일을 만들어 두세요.`, style: 'white-space:pre-line' }),
+      versionRow(),
+    ]),
+  };
+  if (page && pages[page]) return pages[page]();
+  const st = getSyncState();
   openSheet([
     el('h2', { text: '설정' }),
-    schemeBox(),
-    el('h3', { class: 'menu-h', text: '도서 조회 키' }),
-    el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기의 이 브라우저에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }),
-    box,
-    ANALYSIS ? aiBox : null,
-    syncBox(),
-    backupBox(),
-    el('div', { class: 'note', text: isNative ? `보관 공간: ${est || '확인할 수 없어요'}\n자료는 이 아이폰의 앱 안에만 있어요. 앱을 지우면 함께 지워지니 가끔 백업 파일을 만들어 두세요.` : `보관 공간: ${est || '확인할 수 없어요'} · 자동 삭제 방지 ${persisted ? '켜짐' : '요청 중/미적용'}\n자료는 이 브라우저의 기기 저장소에만 있어요. Safari에서 오랫동안 안 열면 지워질 수 있으니 가끔 백업 파일을 만들어 두세요.`, style: 'white-space:pre-line' }),
-    versionRow(),
-    el('button', { class: 'btn accent block', onclick: async () => {
-      for (const i of box.querySelectorAll('input[data-key]')) S.keys[i.dataset.key] = i.value.trim();
-      S.keys.ai = readAi();
-      await DB.setMeta('keys', S.keys); closeSheet(true); toast('설정을 저장했어요');
-    }, text: '저장' }),
+    setGroup(
+      setRow('refresh', '기기 간 동기화', st.enabled ? `켜짐 · ${agoText(st.lastAt)}` : '꺼짐', pages.sync, 'setSync'),
+      setRow('download', '백업 · 옮기기', null, pages.backup, 'setBackup')),
+    setGroup(
+      setRow('dark', '화면 색', SCHEME_LABEL[getScheme()] || '', pages.scheme, 'setScheme'),
+      setRow('book', '도서 조회 키', keyCount ? `${keyCount}개` : '없음', pages.keys, 'setKeys'),
+      ANALYSIS ? setRow('sparkle', 'AI 분석', aiReady(S.keys.ai || {}) ? '켜짐' : '꺼짐', pages.ai, 'setAi') : null),
+    setGroup(setRow('folder', '보관 공간 · 버전', VERSION.label || VERSION.sha || '', pages.info, 'setInfo')),
   ]);
+}
+
+// ── 설정 화면 조각(아이폰 설정 · I-grab과 같은 모양) ──
+const SCHEME_LABEL = { system: '기기 따라가기', light: '밝게', dark: '어둡게' };
+function setRow(icon, label, value, onclick, id) {
+  return el('button', { class: 'set-row', type: 'button', id, onclick },
+    ico(icon, 'set-ic'), el('span', { class: 'set-lb', text: label }),
+    value != null ? el('span', { class: 'set-val', text: value }) : null,
+    el('span', { class: 'set-chev', 'aria-hidden': 'true', text: '›' }));
+}
+const setGroup = (...rows) => el('div', { class: 'set-group' }, ...rows.filter(Boolean));
+/** 한 항목 화면: 위에 「‹ 설정」, 제목, 내용. 나올 때(뒤로 · 닫기) onLeave */
+function setPage(title, body, onLeave) {
+  let left = false;
+  const leave = async () => { if (left) return; left = true; if (onLeave) await onLeave(); };
+  const back = el('button', { class: 'set-back', type: 'button', id: 'setBack', text: '‹ 설정', onclick: async () => { await leave(); openSettings(); } });
+  openSheet([back, el('h2', { text: title }), ...[].concat(body)], { onClose: leave });
+}
+/** 상자 안의 작은 제목은 화면 제목과 겹치니 뺀다 */
+function unhead(box) { const h = box.querySelector(':scope > h3.menu-h'); if (h) h.remove(); box.classList.add('plain'); return box; }
+function agoText(ms) {
+  if (!ms) return '아직 안 함';
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return `${m}분 전`;
+  return `${fmtDate(ms)} ${new Date(ms).toTimeString().slice(0, 5)}`;
+}
+/** 진행 글에 「12 / 31」이 있으면 글 + 숫자 + 막대로 그린다 */
+function stepProgress(t) {
+  const m = /(\d+)\s*\/\s*(\d+)\D*$/.exec(t || '');
+  const text = m ? t.slice(0, m.index).replace(/[…\s]+$/, '') : (t || '동기화하는 중…');
+  const wrap = el('span', { class: 'set-prog', role: 'status' }, el('span', { class: 'set-prog-top' }, el('span', { class: 'set-lb', text }), m ? el('span', { class: 'set-val', text: `${m[1]} / ${m[2]}` }) : null));
+  if (m && +m[2] > 0) wrap.append(el('span', { class: 'set-bar' }, el('i', { style: `width:${Math.min(100, (+m[1] / +m[2]) * 100)}%` })));
+  return wrap;
 }
 
 // ───────────────────────── 다운로드 · 공유 ─────────────────────────
