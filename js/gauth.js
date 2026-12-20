@@ -5,8 +5,8 @@
 // 클라이언트 ID는 비밀이 아닌 공개 값이다. 아래에 넣어 두면 사용자는 로그인만 하면 되고, 비어 있으면 설정에서 넣는다.
 import { isNative, nativeCall } from './native.js';
 
-const WEB_CLIENT_ID = '';
-const IOS_CLIENT_ID = '';
+const WEB_CLIENT_ID = '954915020108-3gjsav6f962dt48k52vutucssqhjde3q.apps.googleusercontent.com';
+const IOS_CLIENT_ID = '954915020108-uo2lfpt42svcf3fjattvs6i94p6743tv.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const CID_KEY = isNative ? 'atlas-google-ios-client-id' : 'atlas-google-client-id';
 const TOKEN_KEY = 'atlas-google-token';

@@ -34,7 +34,7 @@ eReader와 같은 구조입니다: **서재(폴더 캐릭터 + 책 카드) → �
 - **사진 바이트**: 지문(크기 + 고르게 뽑은 바이트)이 바뀐 사진만 올리고 받는다. 지문은 `meta.syncHash`에 기억해 매번 다시 계산하지 않는다. 쓰지 않게 된 사진 파일은 드라이브에서 지운다
 - **동기화하지 않는 것**: 조회 키 · AI 키 같은 이 기기 설정, 휴지통
 - **로그인**(`js/gauth.js`): 웹은 Google Identity Services 토큰(이 탭에만, 약 1시간). 아이폰 앱은 앱 화면(app://) 안에서 구글이 로그인 창을 막으므로 아이폰 로그인 창(ASWebAuthenticationSession, PKCE)을 앱이 띄우고(`ios/Atlas/GoogleLogin.swift`), 새로 고침 열쇠는 이 기기 키체인에만 둔다 → 한 번 로그인하면 창 없이 이어진다
-- **한 번만 준비**(구글 클라우드 콘솔, 같은 프로젝트에서): ① Google Drive API 사용 ② OAuth 동의 화면(외부 · 테스트, 내 계정을 테스트 사용자로) ③ OAuth 클라이언트 ID **웹 애플리케이션**: 승인된 자바스크립트 원본 `https://kukkkuku.github.io` ④ OAuth 클라이언트 ID **iOS**: 번들 ID `com.kukkkuku.atlas` ⑤ 두 ID(공개 값)를 `js/gauth.js`의 `WEB_CLIENT_ID` · `IOS_CLIENT_ID`에 넣거나, 각 기기 설정의 「구글 클라이언트 ID」 칸에 넣는다. 영어 서재용 웹 클라이언트가 이미 있으면 그 프로젝트 · 웹 ID를 그대로 써도 된다(같은 주소라서)
+- **한 번만 준비**(구글 클라우드 콘솔, 같은 프로젝트에서): ① Google Drive API 사용 ② OAuth 동의 화면(외부 · 테스트, 내 계정을 테스트 사용자로) ③ OAuth 클라이언트 ID **웹 애플리케이션**: 승인된 자바스크립트 원본 `https://kukkkuku.github.io` ④ OAuth 클라이언트 ID **iOS**: 번들 ID `com.kukkkuku.atlas` ⑤ 두 ID(공개 값)를 `js/gauth.js`의 `WEB_CLIENT_ID` · `IOS_CLIENT_ID`에 넣거나, 각 기기 설정의 「구글 클라이언트 ID」 칸에 넣는다. → 2026-12-20 프로젝트 「Reading Atlas」(reading-atlas-518304)에 만들어 `js/gauth.js`에 넣었다(웹 클라이언트는 시험용 `http://localhost:5190`도 승인). 테스트 중이라 테스트 사용자로 넣은 계정만 로그인된다
 - 시험: 가짜 구글 드라이브로 두 기기 시나리오(받기 · 제목 고치기 · 휴지통 전달 · 되돌리기 · 다시 자른 사진 · 새 사진 · 책 · 폴더 지우기 · 바뀐 게 없으면 다시 올리지 않기 · 드라이브 정리) 확인. **실제 구글 로그인은 클라이언트 ID를 만든 뒤 확인해야 한다**
 
 ## 배포 (GitHub Pages)
