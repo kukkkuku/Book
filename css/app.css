@@ -1210,3 +1210,13 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 .set-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .3s; }
 .ai-box.plain { background: none; box-shadow: none; padding: 0; margin: 0; }
 #sheet h2 + .set-group, #sheet h2 + .hint { margin-top: 18px; }
+/* 모아보기에서 꾹 눌러 끌어 순서 바꾸기 */
+.pg-tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.pg-tile.dragging { opacity: .35; }
+.pg-tile { position: relative; }
+.pg-tile.drop-before::before, .pg-tile.drop-after::after { content: ''; position: absolute; top: 0; bottom: 22px; width: 4px; border-radius: 2px; background: var(--coral, #F0655B); }
+.pg-tile.drop-before::before { left: -6px; }
+.pg-tile.drop-after::after { right: -6px; }
+.reorder-ghost { position: fixed; z-index: 90; width: 80px; pointer-events: none; border-radius: 8px; overflow: visible; box-shadow: 0 12px 28px rgba(0,0,0,.3); transform: rotate(-3deg); }
+.reorder-ghost img { display: block; width: 100%; border-radius: 8px; }
+.reorder-ghost b { position: absolute; top: -8px; right: -8px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--coral, #F0655B); color: #fff; font-size: 13px; display: flex; align-items: center; justify-content: center; }

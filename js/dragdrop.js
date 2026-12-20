@@ -123,3 +123,73 @@ export function enableBookDrag(root, o) {
   root.addEventListener('click', (e) => { if (Date.now() - lastDrop < 250) { e.stopPropagation(); e.preventDefault(); } }, true);
   root.addEventListener('contextmenu', (e) => { if (e.target.closest(SEL)) e.preventDefault(); });
 }
+
+// 책 화면 모아보기에서 페이지(카드 · 사진)를 꾹 눌러 끌어 다른 자리에 놓으면 순서를 바꾼다.
+// 고른 것(선택 모드)을 끌면 고른 것 모두가 함께 옮겨 간다. 놓는 자리는 타일의 왼쪽 반이면 그 앞, 오른쪽 반이면 그 뒤.
+/**
+ * @param {HTMLElement} root 모아보기 칸(#pageGrid, 스크롤되는 칸)
+ * @param {{ canDrag:()=>boolean, moving:(id:string)=>string[], thumb:(id:string)=>string, onDrop:(ids:string[], target:string, after:boolean)=>void }} o
+ */
+export function enableGridReorder(root, o) {
+  let d = null, pos = { x: 0, y: 0 }, ghost = null, srcEls = [], tgt = null, lastDrop = 0;
+  const SEL = '.pg-tile[data-id]';
+  const clearMark = () => root.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
+  const targetAt = (x, y) => {
+    const t = document.elementFromPoint(x, y), tile = t && t.closest(SEL);
+    if (!tile || !root.contains(tile) || d.ids.includes(tile.dataset.id)) return null;
+    const r = tile.getBoundingClientRect();
+    return { el: tile, id: tile.dataset.id, after: x > r.left + r.width / 2 };
+  };
+  const place = () => { if (ghost) { ghost.style.left = pos.x - 40 + 'px'; ghost.style.top = pos.y - 110 + 'px'; } };
+  const activate = () => {
+    if (!d || d.active) return;
+    d.active = true;
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* 진동 없는 기기 */ }
+    d.ids = o.moving(d.id);
+    ghost = document.createElement('div'); ghost.className = 'reorder-ghost';
+    const u = o.thumb(d.id); if (u) { const im = document.createElement('img'); im.src = u; im.alt = ''; ghost.append(im); }
+    if (d.ids.length > 1) { const b = document.createElement('b'); b.textContent = d.ids.length; ghost.append(b); }
+    document.body.append(ghost);
+    srcEls = d.ids.map((id) => root.querySelector(`${SEL}[data-id="${CSS.escape(id)}"]`)).filter(Boolean);
+    srcEls.forEach((n) => n.classList.add('dragging'));
+    place();
+    d.scroller = setInterval(() => { const r = root.getBoundingClientRect(); if (pos.y < r.top + 70) root.scrollTop -= 12; else if (pos.y > r.bottom - 90) root.scrollTop += 12; }, 16);
+  };
+  const stop = () => {
+    if (d) { clearTimeout(d.timer); clearInterval(d.scroller); }
+    if (ghost) ghost.remove();
+    srcEls.forEach((n) => n.classList.remove('dragging')); clearMark();
+    ghost = null; srcEls = []; tgt = null; d = null;
+    window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', stop);
+  };
+  function onMove(e) {
+    if (!d) return;
+    pos = { x: e.clientX, y: e.clientY };
+    if (!d.active) { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > (d.touch ? 8 : 6)) { if (d.touch) stop(); else activate(); } return; }
+    place();
+    const t = targetAt(e.clientX, e.clientY);
+    if (!t || !tgt || t.id !== tgt.id || t.after !== tgt.after) { clearMark(); tgt = t; if (t) t.el.classList.add(t.after ? 'drop-after' : 'drop-before'); }
+  }
+  function onUp() {
+    if (!d) return;
+    if (!d.active) return stop();
+    lastDrop = Date.now();
+    const ids = d.ids, t = tgt;
+    stop();
+    if (t) o.onDrop(ids, t.id, t.after);
+  }
+  root.addEventListener('pointerdown', (e) => {
+    if (d || !o.canDrag()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const tile = e.target.closest(SEL);
+    if (!tile || !root.contains(tile)) return;
+    const touch = e.pointerType !== 'mouse';
+    pos = { x: e.clientX, y: e.clientY };
+    d = { id: tile.dataset.id, ids: [tile.dataset.id], sx: e.clientX, sy: e.clientY, touch, active: false };
+    if (touch) d.timer = setTimeout(activate, 380);
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', stop);
+  });
+  window.addEventListener('touchmove', (e) => { if (d && d.active) e.preventDefault(); }, { passive: false });
+  root.addEventListener('click', (e) => { if (Date.now() - lastDrop < 300) { e.stopPropagation(); e.preventDefault(); } }, true);
+  root.addEventListener('contextmenu', (e) => { if (e.target.closest(SEL)) e.preventDefault(); });
+}

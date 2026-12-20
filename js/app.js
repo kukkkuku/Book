@@ -23,7 +23,7 @@ import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles,
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
 import { openDeckEditor } from './deckeditor.js';
-import { enableBookDrag } from './dragdrop.js';
+import { enableBookDrag, enableGridReorder } from './dragdrop.js';
 import { isNative, nativeBuiltAt, moveLegacy, uprightPhoto, openAlbum, scanBarcodeLive } from './native.js';
 import { makeBackup, restoreBackup } from './backup.js';
 import { runSync, getSyncState, setSyncState, isSyncing } from './sync.js';
@@ -376,7 +376,7 @@ function toggleGrid(force) {
     el('div', { class: 'pg-grid' + (sel ? ' selecting' : '') }, ...S.items.map((it, i) => [it, i]).filter(([it]) => gridKind === 'all' || kindGroup(it) === gridKind).map(([it, i]) => {
       const u = urlFor(it, 'thumb') || urlFor(it);
       const on = sel && sel.has(it.id);
-      return el('button', { class: 'pg-tile' + (!sel && i === S.idx ? ' on' : '') + (on ? ' picked' : ''), 'aria-pressed': sel ? String(!!on) : null, 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => {
+      return el('button', { class: 'pg-tile' + (!sel && i === S.idx ? ' on' : '') + (on ? ' picked' : ''), 'data-id': it.id, 'aria-pressed': sel ? String(!!on) : null, 'aria-label': `${i + 1}번째 · ${itemLabel(it)}`, onclick: () => {
         if (sel) { on ? sel.delete(it.id) : sel.add(it.id); toggleGrid(true); return; }
         S.idx = i; toggleGrid(false); hideStatus(); renderStage(); requestAnimationFrame(() => scrollTrackTo(i, false));
       } },
@@ -390,7 +390,37 @@ function toggleGrid(force) {
       el('button', { class: 'pg-act', 'aria-label': '인스타로 보내기', disabled: !sel.size, onclick: () => { const ids = pickedIds(sel); toggleGrid(false); instaSheet(S.book.id, { only: ids }); } }, ico('insta'), el('span', { text: '인스타' })),
       el('button', { class: 'pg-act', 'aria-label': '카드뉴스 만들기', disabled: !sel.size, onclick: () => cardsFromMany(pickedIds(sel)) }, ico('cards'), el('span', { text: '카드뉴스' })),
       el('button', { class: 'pg-act danger', 'aria-label': sel.size ? `${sel.size}장 삭제` : '삭제', disabled: !sel.size, onclick: () => deleteMany(pickedIds(sel)) }, ico('trash'), el('span', { text: '삭제' }))) : null].filter(Boolean));
-  g.hidden = false; g.scrollTop = keep; drawViewBtn(); drawKind();
+  g.hidden = false; g.scrollTop = keep; drawViewBtn(); drawKind(); initGridDrag();
+}
+// 모아보기에서 꾹 눌러 끌어 순서 바꾸기: 옮긴 뒤 책의 페이지 번호(seq)를 새 순서대로 다시 매긴다(쓰던 번호들을 그대로 나눠 쓴다)
+async function moveItems(ids, targetId, after) {
+  if (!S.book || S.busy || !ids.length || ids.includes(targetId)) return;
+  const order = S.items.map((x) => x.id), mv = order.filter((id) => ids.includes(id)), rest = order.filter((id) => !ids.includes(id));
+  const at = rest.indexOf(targetId); if (at < 0) return;
+  rest.splice(at + (after ? 1 : 0), 0, ...mv);
+  const seqs = S.items.map((x) => x.seq || 0).sort((a, b) => a - b);
+  setBusy(true);
+  try {
+    for (let k = 0; k < rest.length; k++) {
+      const cur = S.items.find((x) => x.id === rest[k]);
+      if (!cur || cur.seq === seqs[k]) continue;
+      const rec = await DB.getItem(rest[k]); if (!rec) continue;
+      rec.seq = seqs[k]; await DB.putItem(rec);
+    }
+    await reloadItems();
+  } catch (e) { toast('순서를 바꾸지 못했어요: ' + (e.message || e)); }
+  finally { setBusy(false); }
+  toggleGrid(true);
+}
+let gridDragOn = false;
+function initGridDrag() {
+  if (gridDragOn) return; gridDragOn = true;
+  enableGridReorder($('#pageGrid'), {
+    canDrag: () => !!S.book && !S.busy && !$('#pageGrid').hidden,
+    moving: (id) => (gridSel && gridSel.has(id) ? pickedIds(gridSel) : [id]),
+    thumb: (id) => { const it = S.items.find((x) => x.id === id); return it ? urlFor(it, 'thumb') || urlFor(it) || '' : ''; },
+    onDrop: (ids, target, after) => moveItems(ids, target, after),
+  });
 }
 // 고른 순서가 아니라 페이지 순서대로
 const pickedIds = (sel) => S.items.filter((x) => sel.has(x.id)).map((x) => x.id);
@@ -2107,11 +2137,16 @@ function deckCardsOf(book, items) {
   const ia = out.findIndex((c) => c.kind === 'intro'); if (ia > 0) out.unshift(...out.splice(ia, 1)); // 첫 화면 카드는 늘 맨 앞
   return out;
 }
-// 첫 화면 사진 틀의 「앱 사진」: 모든 책의 사진(표지·찍은 사진·페이지). 작은 그림만
+// 첫 화면 사진 틀의 「앱 사진」: 모든 책의 사진(표지·찍은 사진·페이지)과 만든 카드. 작은 그림만
 async function appPhotoList(bookId) {
   const books = (await DB.listBooks()).sort((a, b) => (a.id === bookId ? -1 : b.id === bookId ? 1 : (b.createdAt || 0) - (a.createdAt || 0)));
   const out = [];
-  for (const b of books) for (const x of await DB.listItems(b.id)) if (['cover', 'photo', 'page', 'barcode'].includes(x.kind) && x.blob instanceof Blob && x.blob.size) out.push({ id: x.id, bookId: b.id, thumb: x.thumb instanceof Blob && x.thumb.size ? x.thumb : x.blob });
+  for (const b of books) for (const x of await DB.listItems(b.id)) {
+    if (!(x.blob instanceof Blob && x.blob.size)) continue;
+    const card = x.kind === 'card';
+    if (card && cardKeyOf(x) === 'intro') continue; // 첫 화면 자기 자신은 칸에 넣지 않는다
+    if (card || ['cover', 'photo', 'page', 'barcode'].includes(x.kind)) out.push({ id: x.id, bookId: b.id, card, thumb: x.thumb instanceof Blob && x.thumb.size ? x.thumb : x.blob });
+  }
   return out;
 }
 async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all', focus = null, from = null, { addIntro = false } = {}) {

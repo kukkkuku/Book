@@ -535,8 +535,8 @@ export function renderDeckCard(d, size) {
         items.push({ kind: 'small', t: 'READ. COLLECT. CONNECT.', font: font(10 * k, 400, FONT_UI), ink: T.sub, ls: 2 * k, h: 14 * k });
         return { items, gap: 10 * k };
       }
-      if ((hasD('number') || hasD('bignum')) && kind === 'quote') items.push({ kind: 'num', t: String(d.pg || 1).padStart(2, '0'), h: (hasD('bignum') ? 88 : 50) * k, big: hasD('bignum') });
-      if (hasD('pill') && kind === 'quote') items.push({ kind: 'pill', t: String(d.pg || 1).padStart(2, '0'), h: 22 * k });
+      if ((hasD('number') || hasD('bignum')) && kind === 'quote') items.push({ kind: 'num', t: String(d.num || d.pg || 1).padStart(2, '0'), h: (hasD('bignum') ? 88 : 50) * k, big: hasD('bignum') });
+      if (hasD('pill') && kind === 'quote') items.push({ kind: 'pill', t: String(d.num || d.pg || 1).padStart(2, '0'), h: 22 * k });
       if (lay === 'quote' || (hasD('split') && kind === 'quote')) items.push({ kind: 'mark', h: 34 * k });
       if (lay === 'left') items.push({ kind: 'rule', h: 3 * k });
       const txt = String(d.text || ''), spans = on ? emSpans(d.em, txt.length) : [];
