@@ -78,17 +78,17 @@ export function introLayout(lay, ratio = '9:16') {
     for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) cells.push(R(x0 + q * (cw + g), b1 + g + r * (ch + g), cw, ch));
     return { cells, title: R(36, b0 + 4, 228, b1 - b0 - 8), sub: null, frame: true, foot: 'brand' };
   }
-  if (lay === 'ring') { // 책 표지가 바깥을 두른다: 위 5 · 양옆 1씩 · 아래 5 (12칸). 카드가 길면 양옆 칸만 조금 길게
-    const g = 6, gv = 14, in2 = 18, ax = in2 + 12, availH = H - 2 * (in2 + 14);
+  if (lay === 'ring') { // 책 표지가 바깥을 두른다: 위 5 · 양옆 1씩 · 아래 5 (12칸). 테두리 없이 카드 폭을 꽉 채운다. 카드가 길면 양옆 칸만 조금 길게
+    const g = 5, gv = 12, ax = 16, ay = 24, availH = H - 2 * ay;
     let cw = (W - 2 * ax - 4 * g) / 5, ch = cw / 0.7;
     if (3 * ch + 2 * gv > availH) { ch = (availH - 2 * gv) / 3; cw = ch * 0.7; }
-    const midH = Math.min(ch * 2, availH - 2 * ch - 2 * gv, Math.max(ch * 1.1, availH * 0.75 - 2 * ch - 2 * gv)), tot = 2 * ch + 2 * gv + midH;
+    const midH = Math.min(ch * 1.6, availH - 2 * ch - 2 * gv, Math.max(ch * 1.1, availH * 0.7 - 2 * ch - 2 * gv)), tot = 2 * ch + 2 * gv + midH;
     const x0 = (W - (5 * cw + 4 * g)) / 2, y0 = (H - tot) / 2, ym = y0 + ch + gv, yb = ym + midH + gv;
     for (let q = 0; q < 5; q++) cells.push(R(x0 + q * (cw + g), y0, cw, ch));
     cells.push(R(x0, ym, cw, midH)); cells.push(R(x0 + 4 * (cw + g), ym, cw, midH));
     for (let q = 0; q < 5; q++) cells.push(R(x0 + q * (cw + g), yb, cw, ch));
-    const tx = x0 + cw + g + 4, tw = 3 * cw + 2 * g - 8, th = midH * 0.7;
-    return { cells, title: R(tx, ym + (midH - th) / 2, tw, th), sub: null, frame: true, foot: null };
+    const tx = x0 + cw + g + 6, tw = 3 * cw + 2 * g - 12, th = midH * 0.6;
+    return { cells, title: R(tx, ym + (midH - th) / 2, tw, th), sub: null, frame: false, foot: null };
   }
   // 위에 제목, 아래에 사진
   const mx = Math.max(sx, 16), ty = st + 22, th = 54, fy = H - Math.max(sb, 22);

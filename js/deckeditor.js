@@ -134,6 +134,7 @@ export function openDeckEditor(opts) {
     if (opts.startKey) { const i = CARDS.findIndex((x) => x.key === opts.startKey); if (i >= 0) s.sel = i; }
     if (!VIS.includes(s.sel)) s.sel = VIS[0];
     if (opts.startTool === 'box') { s.tab = 'text'; s.tsub = 'box'; }
+    CARDS.forEach((c, i) => { if (c.kind !== 'intro' || s.im[i] !== 'grid' || !s.tb[i]) return; const L = introLayout(s.lay[i] || 'ring', s.ratio); let n = 0; s.tb[i] = s.tb[i].map((b) => { if (!b.pre) return b; const r = n++ === 0 ? L.title : L.sub; return r ? { ...b, ...r } : b; }); }); // 틀 모양이 바뀌었어도 미리 넣은 제목은 틀 제목 자리에
     if (opts.startTool === 'intro') { const ii = CARDS.findIndex((c) => c.kind === 'intro'); if (ii >= 0 && !(s.tb[ii] || []).length) { s.im[ii] = s.im[ii] || 'text'; s.tb[ii] = [{ x: 0.1, y: 0.4, w: 0.8, h: 0.16, t: book.title || '', pre: true }]; } }
     let coverBmp = null;
     try { if (opts.coverBlob) coverBmp = await createImageBitmap(opts.coverBlob); } catch (e) { coverBmp = null; }
