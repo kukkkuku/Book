@@ -205,9 +205,17 @@ export async function runSync(onStep = () => {}) {
     await DB.writeTombs(tomb);
     await DB.setMeta('syncHash', nextCache);
 
-    // 지워졌거나 바뀌어 이제 쓰지 않는 사진 파일 정리
+    // 이제 쓰지 않는 사진 파일 정리: 지운 사진, 그리고 새 사진이 이미 올라가 바뀐 사진의 예전 파일만 지운다.
+    // 목록에 아직 없는 사진 파일은 다른 기기가 지금 올리는 중일 수 있으니(목록은 사진 뒤에 따라온다) 절대 건드리지 않는다.
     const keep = new Set(Object.values(items.merged).map((m) => pName(m.id, m.bh)));
-    for (const f of files) if (f.name.startsWith('atlas-p-') && !keep.has(f.name)) await drive.remove(f.id).catch(() => {});
+    const gone = Object.keys(tomb).filter((k) => k.startsWith('i:') && !items.merged[k.slice(2)]).map((k) => `atlas-p-${k.slice(2)}-`);
+    const replaced = new Set(Object.entries(rCore.items || {})
+      .filter(([id, m]) => items.merged[id] && items.merged[id].bh !== m.bh && idOf.has(pName(id, items.merged[id].bh)))
+      .map(([id, m]) => pName(id, m.bh)));
+    for (const f of files) {
+      if (!f.name.startsWith('atlas-p-') || keep.has(f.name)) continue;
+      if (replaced.has(f.name) || gone.some((p) => f.name.startsWith(p))) await drive.remove(f.id).catch(() => {});
+    }
 
     res.warnings = [...new Set(res.warnings)];
     setSyncState({ lastAt: res.at, last: res });
