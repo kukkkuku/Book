@@ -1424,10 +1424,16 @@ function syncBox() {
     status, cidWrap, btns, msg);
 }
 // 앱을 열 때 · 다시 돌아올 때 · 켜 둔 동안 2분마다, 로그인이 살아 있으면 조용히 맞춘다
-async function autoSync(force = false) {
+// 자동 동기화: 열거나 돌아왔을 때 바로(20초에 한 번까지), 켜 둔 동안 2분마다, 다 못 받았으면(다른 기기가 아직 올리는 중) 20초 뒤에 다시
+let syncTried = 0, fastLeft = 15;
+async function autoSync(opening = false) {
   const st = getSyncState();
+  if (opening) fastLeft = 15;
   if (!st.enabled || isSyncing() || !navigator.onLine || document.visibilityState !== 'visible') return;
-  if (!force && Date.now() - st.lastAt < 2 * 60000) return;
+  const fast = !opening && fastLeft > 0 && st.last && st.last.warnings && st.last.warnings.length;
+  if (Date.now() - Math.max(st.lastAt || 0, syncTried) < (opening || fast ? 20000 : 120000)) return;
+  if (fast) fastLeft--;
+  syncTried = Date.now();
   if (!(await currentToken())) return;
   try { await runSync(); } catch (e) { console.warn('자동 동기화 실패', e); }
 }
@@ -2571,8 +2577,8 @@ async function init() {
   }
   setTimeout(() => { checkVersionOnce().catch(() => {}); }, 4000);
   setTimeout(() => { autoSync(true); }, 1500);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
-  setInterval(() => { autoSync(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(true); });
+  setInterval(() => { autoSync(); }, 20000);
   // 글자 인식 엔진은 첫 촬영 전에 미리 데워 둔다 (실패해도 무방)
   setTimeout(() => {
     warmUpOcr().then(cacheOcrAssets).catch(() => {});
