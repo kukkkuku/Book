@@ -266,7 +266,7 @@ export function openDeckEditor(opts) {
       const c = colorAt(i), card = CARDS[i];
       return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture, deco: thAt(i).deco || '', soft: !!thAt(i).soft }, layout: layoutAt(i), pg: i,
         bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' || c.ph ? phOf(c) : null, fs: s.cs[i] || 1, emSize: s.ces[i] || 1, lineH: s.clh[i] || 0, roles: card.kind === 'quote' ? s.cr[i] || null : null, emc: s.emc || '', ratio: s.ratio,
-        text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i, boxes: s.tb[i] || null, intro: card.kind === 'intro' ? s.im[i] || 'text' : null, lay: card.kind === 'intro' ? s.lay[i] || 'ring' : null, phs: card.kind === 'intro' && s.im[i] === 'grid' ? (s.ph[i] || []).map((e) => (e ? e.id || e.u || 1 : 0)) : null, hl: s.slotSel && s.slotSel.i === i ? s.slotSel.k : null, plus: true, ghostBox: s.gbox && s.gbox.i === i ? s.gbox.k : -1 };
+        text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i, boxes: s.tb[i] || null, intro: card.kind === 'intro' ? s.im[i] || 'text' : null, lay: card.kind === 'intro' ? s.lay[i] || 'ring' : null, phs: card.kind === 'intro' && s.im[i] === 'grid' ? (s.ph[i] || []).map((e) => (e ? e.id || e.u || e.c || 1 : 0)) : null, hl: s.slotSel && s.slotSel.i === i ? s.slotSel.k : null, plus: true, ghostBox: s.gbox && s.gbox.i === i ? s.gbox.k : -1 };
     };
     const draw = async (i, size, guide, final = false) => {
       const d = specOf(i), c = colorAt(i);
@@ -276,6 +276,7 @@ export function openDeckEditor(opts) {
       if (d.kind === 'intro' && d.intro === 'grid') { // 첫 화면 사진 틀: 칸마다 고른 사진
         const L = introLayout(d.lay, s.ratio), ents = s.ph[i] || [], max = d.lay === 'one' ? 1400 : d.lay === 'row3' || d.lay === 'four' ? 900 : 500;
         d.pics = await Promise.all(L.cells.map((_, k) => entBlob(ents[k]).then((b) => picOf(b, max))));
+        d.cols = L.cells.map((_, k) => (ents[k] && ents[k].c) || null); // 사진 대신 색으로 채운 칸
       }
       if (final) { d.plus = false; d.hl = null; }
       d.guide = !!guide;
@@ -651,9 +652,20 @@ export function openDeckEditor(opts) {
       for (let k = 0; k < n; k++) if (k !== start && !ph[k]) order.push(k);
       let used = 0;
       for (const e of ents) { if (used >= order.length) break; ph[order[used++]] = e; }
-      change({ ph: { ...s.ph, [i]: ph }, slotSel: null, appPick: null });
+      change({ ph: { ...s.ph, [i]: ph }, slotSel: null, appPick: null, swatch: false });
       if (!order.length) tip('빈 칸이 없어요 · 바꿀 칸을 먼저 눌러요');
       else if (ents.length > used) tip(`칸이 모자라 ${ents.length - used}장은 넣지 못했어요`);
+    };
+    // 색으로 채우기: 칸을 골랐으면 그 칸만, 아니면 빈 칸 모두. '여러 색'은 차분한 색을 돌아가며
+    const SW = ['#1E1C1A', '#5E5850', '#A39B8F', '#D8D2C8', '#EFEBE5', '#2E3A6B', '#7A2E2E', '#C9A45C', '#4F6B5A', '#B5838D'];
+    const MIX = ['#2E3A6B', '#C9A45C', '#7A2E2E', '#4F6B5A', '#A39B8F', '#B5838D', '#5E5850', '#D8D2C8'];
+    const fillColor = (hex) => {
+      const i = s.sel, n = introLayout(s.lay[i] || 'ring', s.ratio).cells.length, ph = [...(s.ph[i] || [])];
+      while (ph.length < n) ph.push(null);
+      const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null;
+      if (sl) ph[sl.k] = { c: hex === 'mix' ? MIX[sl.k % MIX.length] : hex };
+      else { let j = 0; for (let k = 0; k < n; k++) if (!ph[k]) ph[k] = { c: hex === 'mix' ? MIX[j++ % MIX.length] : hex }; if (!j && hex === 'mix' && !ph.some((e) => !e)) { /* 빈 칸 없음 */ } }
+      change({ ph: { ...s.ph, [i]: ph }, swatch: false, slotSel: null });
     };
     const fileEnts = (fs) => fs.map((f) => ({ file: f, u: 'n' + ++entN }));
     const clearSlot = () => { const sl = s.slotSel; if (!sl) return; const ph = [...(s.ph[sl.i] || [])]; ph[sl.k] = null; change({ ph: { ...s.ph, [sl.i]: ph }, slotSel: null }); };
@@ -691,7 +703,8 @@ export function openDeckEditor(opts) {
         up += `<div role="group" aria-label="사진 틀" data-keep="lay" style="max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none;gap:2px">${INTRO_LAYS.map(([id, name]) => `<button ${A(() => setIntro('grid', id))} aria-label="${name}" aria-pressed="${lay === id}" style="flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border-radius:14px;background:${lay === id ? '#FFFFFF' : 'transparent'};color:${lay === id ? '#1E1C1A' : '#E8E1D7'};font-size:11px;font-weight:700">${layIcon(id)}<span>${name}</span></button>`).join('')}</div>`;
         const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null, filled = sl && (s.ph[i] || [])[sl.k];
         // 아래 줄 하나에: 글 · 사진 틀 바꾸기 + 사진 채우기. 칸을 누르면 그 칸 이름과 빼기 · 닫기로 바뀐다
-        const fill = `${act(sl ? '앨범' : '앨범 여러 장', fillAlbum)}${act('찍기', fillCam)}${act('앱 사진', openApp)}`;
+        const fill = `${act('앨범', fillAlbum, sl ? '앨범에서 고르기' : '앨범에서 여러 장 고르기')}${act('찍기', fillCam)}${act('앱 사진', openApp)}${act(sl ? '색' : '색 채우기', () => set({ swatch: !s.swatch }), sl ? '이 칸을 색으로 채우기' : '빈 칸을 색으로 채우기')}`;
+        if (s.swatch) up += `<div role="group" aria-label="${sl ? '이 칸 색' : '빈 칸 색'}" style="max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none;gap:6px;padding:6px 8px">${SW.map((c) => `<button ${A(() => fillColor(c))} aria-label="색 ${c}" style="flex:none;width:28px;height:28px;border-radius:50%;background:${c};box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)"></button>`).join('')}<button ${A(() => fillColor('mix'))} aria-label="여러 색 돌아가며" style="flex:none;width:28px;height:28px;border-radius:50%;background:conic-gradient(${MIX.join(',')});box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)"></button></div>`;
         up += sl ? `<div><span style="padding:0 8px 0 10px;font-size:13px;font-weight:700;color:#FFFFFF">${sl.k + 1}번 칸</span>${SEP}${fill}${filled ? SEP + act('빼기', clearSlot) : ''}${act('✕', () => set({ slotSel: null }), '칸 고르기 끝')}</div>`
           : `<div>${pill(false, '글', () => setIntro('text'))}${SEP}${fill}</div>`;
         return `<div class="floatbar" role="group" aria-label="첫 화면 모양">${up}</div>`;
@@ -1073,7 +1086,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     root.querySelector('[data-k="close"]').addEventListener('click', () => { if (s.view !== 'edit') return set({ view: 'edit' }); if (dirty && !confirm('저장하지 않고 나갈까요? 고친 내용은 사라져요.')) return; finish(null); });
     // 묶음 설정 (keepImg: 편집기를 다시 열 때는 아직 저장 안 한 사진도 그대로 넘긴다)
     const deckOf = (keepImg) => ({ v: 1, th: s.th, ratio: s.ratio, emph: s.emph, emc: s.emc, hidden: s.hid,
-      cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc && !keepImg) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, ct: s.ct[i] || null, ce: s.ce[i] || null, fs: s.cs[i] || null, cf: s.cf[i] || null, es: s.ces[i] || null, cr: s.cr[i] || null, lh: s.clh[i] || null, em: s.ems[i] || null, tb: s.tb[i] || null, im: s.im[i] || null, lay: s.lay[i] || null, ph: s.ph[i] ? s.ph[i].map((e) => (!e ? null : e.id ? e.id : e.file ? { file: e.file, u: e.u } : null)) : null, itemId: s.itemIds[i] || null }; }) });
+      cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc && !keepImg) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, ct: s.ct[i] || null, ce: s.ce[i] || null, fs: s.cs[i] || null, cf: s.cf[i] || null, es: s.ces[i] || null, cr: s.cr[i] || null, lh: s.clh[i] || null, em: s.ems[i] || null, tb: s.tb[i] || null, im: s.im[i] || null, lay: s.lay[i] || null, ph: s.ph[i] ? s.ph[i].map((e) => (!e ? null : e.id ? e.id : e.file ? { file: e.file, u: e.u } : e.c ? { c: e.c } : null)) : null, itemId: s.itemIds[i] || null }; }) });
     // 카드를 더하거나 빼면 지금 고친 것을 그대로 안고 편집기를 새로 연다
     const restart = (cards, extra = {}) => {
       if (inl) inl.finish();

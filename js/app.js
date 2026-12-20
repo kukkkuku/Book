@@ -2097,7 +2097,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
       if (!Array.isArray(dc.ph)) continue;
       for (let k = 0; k < dc.ph.length; k++) {
         const e = dc.ph[k];
-        if (!e || typeof e !== 'object' || !(e.file instanceof Blob)) { if (e && typeof e === 'object') dc.ph[k] = null; continue; }
+        if (!e || typeof e !== 'object' || !(e.file instanceof Blob)) { if (e && typeof e === 'object') dc.ph[k] = e.c ? { c: e.c } : null; continue; } // 색으로 채운 칸은 그대로
         const rec = await saveCanvasItem(bookId, await photoCanvas(e.file), { kind: 'photo', meta: { from: 'album', name: e.file.name || '', for: 'intro' } });
         dc.ph[k] = rec.id;
       }

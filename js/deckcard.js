@@ -78,17 +78,16 @@ export function introLayout(lay, ratio = '9:16') {
     for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) cells.push(R(x0 + q * (cw + g), b1 + g + r * (ch + g), cw, ch));
     return { cells, title: R(36, b0 + 4, 228, b1 - b0 - 8), sub: null, frame: true, foot: 'brand' };
   }
-  if (lay === 'ring') { // 책 표지가 바깥을 두른다: 위 5 · 양옆 1씩(카드가 길면 여러 줄) · 아래 5
-    const g = 6, gv = 12, in2 = 18, ax = in2 + 12, availH = H - 2 * (in2 + 14);
+  if (lay === 'ring') { // 책 표지가 바깥을 두른다: 위 5 · 양옆 1씩 · 아래 5 (12칸). 카드가 길면 양옆 칸만 조금 길게
+    const g = 6, gv = 14, in2 = 18, ax = in2 + 12, availH = H - 2 * (in2 + 14);
     let cw = (W - 2 * ax - 4 * g) / 5, ch = cw / 0.7;
     if (3 * ch + 2 * gv > availH) { ch = (availH - 2 * gv) / 3; cw = ch * 0.7; }
-    const m = Math.max(1, Math.floor((availH - 2 * ch - 2 * gv + g) / (ch + g)));
-    const midH = m * ch + (m - 1) * g, tot = 2 * ch + 2 * gv + midH;
+    const midH = Math.min(ch * 2, availH - 2 * ch - 2 * gv, Math.max(ch * 1.1, availH * 0.75 - 2 * ch - 2 * gv)), tot = 2 * ch + 2 * gv + midH;
     const x0 = (W - (5 * cw + 4 * g)) / 2, y0 = (H - tot) / 2, ym = y0 + ch + gv, yb = ym + midH + gv;
     for (let q = 0; q < 5; q++) cells.push(R(x0 + q * (cw + g), y0, cw, ch));
-    for (let r = 0; r < m; r++) { cells.push(R(x0, ym + r * (ch + g), cw, ch)); cells.push(R(x0 + 4 * (cw + g), ym + r * (ch + g), cw, ch)); }
+    cells.push(R(x0, ym, cw, midH)); cells.push(R(x0 + 4 * (cw + g), ym, cw, midH));
     for (let q = 0; q < 5; q++) cells.push(R(x0 + q * (cw + g), yb, cw, ch));
-    const tx = x0 + cw + g + 4, tw = 3 * cw + 2 * g - 8, th = Math.min(midH, Math.max(ch * 0.7, midH * 0.4));
+    const tx = x0 + cw + g + 4, tw = 3 * cw + 2 * g - 8, th = midH * 0.7;
     return { cells, title: R(tx, ym + (midH - th) / 2, tw, th), sub: null, frame: true, foot: null };
   }
   // 위에 제목, 아래에 사진
@@ -635,8 +634,9 @@ export function renderDeckCard(d, size) {
       g.strokeStyle = rgba(inkH, 0.25); g.strokeRect(in2, in2, W - 2 * in2, H - 2 * in2);
     }
     L.cells.forEach((c, j) => {
-      const x = c.x * W, y = c.y * H, w = c.w * W, h = c.h * H, img = pics[j];
-      if (img) { const sc = Math.max(w / img.width, h / img.height), sw = w / sc, sh = h / sc; g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h); }
+      const x = c.x * W, y = c.y * H, w = c.w * W, h = c.h * H, img = pics[j], col = Array.isArray(d.cols) ? d.cols[j] : null;
+      if (col) { g.fillStyle = col; g.fillRect(x, y, w, h); }
+      else if (img) { const sc = Math.max(w / img.width, h / img.height), sw = w / sc, sh = h / sc; g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h); }
       else {
         g.fillStyle = rgba(inkH, j % 2 ? 0.11 : 0.07); g.fillRect(x, y, w, h);
         if (d.plus) { const r = Math.min(w, h) * 0.16; g.strokeStyle = rgba(inkH, 0.35); g.lineWidth = 1.4 * k; g.beginPath(); g.moveTo(x + w / 2 - r, y + h / 2); g.lineTo(x + w / 2 + r, y + h / 2); g.moveTo(x + w / 2, y + h / 2 - r); g.lineTo(x + w / 2, y + h / 2 + r); g.stroke(); }
