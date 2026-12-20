@@ -95,6 +95,7 @@ export function openDeckEditor(opts) {
   return new Promise(async (resolve) => {
     await loadDeckFonts();
     const CARDS = opts.only === 'cover' ? [{ key: 'cover', kind: 'cover' }] : opts.cards && opts.cards.length ? opts.cards.map((c) => ({ ...c })) : [{ key: 'cover', kind: 'cover' }, ...excerpts.filter((x) => !((saved && saved.hidden) || []).includes(x.id)).map((x) => ({ key: x.id, kind: 'quote', text: x.text, source: x.source || '' })), { key: 'end', kind: 'end' }];
+    if (opts.addIntro && !CARDS.some((c) => c.kind === 'intro')) CARDS.unshift({ key: 'intro', kind: 'intro', text: '', source: '' }); // ＋더보기 → 첫 장 만들기
     const N = CARDS.length;
     // 고른 카드만 편집(opts.focus = 카드 key 목록): 넘겨 보기 · 점 · 모아 보기에 그 카드들만 둔다. 색 흐름은 묶음 전체 기준 그대로
     const FOC = Array.isArray(opts.focus) && opts.focus.length ? CARDS.map((c, i) => (opts.focus.includes(c.key) ? i : -1)).filter((i) => i >= 0) : null;
@@ -965,7 +966,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       if (inl) inl.finish();
       const deck = deckOf(true);
       finish(null, true);
-      openDeckEditor({ ...opts, cards, saved: deck, startKey: extra.startKey || null, startTool: extra.startTool || null, startView: extra.startView || null, dirty0: true, ...(extra.focus ? { focus: extra.focus, mode: 'one' } : {}), removed: [...(opts.removed || []), ...(extra.removed || [])] }).then(resolve);
+      openDeckEditor({ ...opts, addIntro: false, cards, saved: deck, startKey: extra.startKey || null, startTool: extra.startTool || null, startView: extra.startView || null, dirty0: true, ...(extra.focus ? { focus: extra.focus, mode: 'one' } : {}), removed: [...(opts.removed || []), ...(extra.removed || [])] }).then(resolve);
     };
     const cardsNow = () => CARDS.map((c, i) => ({ ...c, itemId: s.itemIds[i] || c.itemId || null }));
     const introAt = () => CARDS.findIndex((c) => c.kind === 'intro');

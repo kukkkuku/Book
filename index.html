@@ -88,11 +88,16 @@
       <div id="fabBack" hidden></div>
       <div id="fabList" hidden>
         <button class="fi" id="actAnalyze" aria-haspopup="menu" aria-expanded="false" aria-label="분석하기"><span>분석하기</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/><circle cx="12" cy="11" r="1.8" fill="#F0655B" stroke="none"/></svg></i></button>
-        <button class="fi" id="actEdit" aria-label="이 페이지 편집"><span>이 페이지 편집</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/><path d="M14 20h6" stroke="#F0655B"/></svg></i></button>
+        <button class="fi" id="actExcerpt" aria-label="발췌한 문장"><span>발췌한 문장</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7" stroke="#F0655B"/></svg></i></button>
+        <button class="fi" id="actIntro" aria-label="첫 장 만들기"><span>첫 장 만들기</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7" stroke="#F0655B"/></svg></i></button>
+        <button class="fi" id="actCoverMake" aria-label="표지 만들기"><span>표지 만들기</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11" stroke="#F0655B"/></svg></i></button>
         <button class="fi" id="actAdd" aria-label="앨범에서 사진 넣기"><span>앨범에서 넣기</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.8" fill="#F0655B" stroke="none"/></svg></i></button>
-        <button class="fi shoot" id="actShoot" aria-label="사진 찍기"><span>사진 찍기</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h4l2-3h5l2 3h4v11.5h-17z"/><circle cx="12" cy="13.3" r="3.4"/></svg></i></button>
       </div>
-      <button id="fabBtn" aria-label="기능 열기" aria-expanded="false"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <div id="bookActs">
+        <button id="actEdit" class="ba"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>편집</span></button>
+        <button id="actShoot" class="ba shoot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h4l2-3h5l2 3h4v11.5h-17z"/><circle cx="12" cy="13.3" r="3.4"/></svg><span>사진 찍기</span></button>
+        <button id="fabBtn" class="ba" aria-label="더보기" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg><span>더보기</span></button>
+      </div>
     </div>
   </section>
 </div>

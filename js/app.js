@@ -485,8 +485,14 @@ function fabOpen(on) {
   const list = $('#fabList'); if (!list) return;
   list.hidden = !on; $('#fabBack').hidden = !on;
   $('#fabBtn').classList.toggle('on', on); $('#fabBtn').setAttribute('aria-expanded', String(on));
-  $('#fabBtn').setAttribute('aria-label', on ? '기능 닫기' : '기능 열기');
+  $('#fabBtn').setAttribute('aria-label', on ? '더보기 닫기' : '더보기');
+  if (on && S.book) { // 이미 있으면 ‘바꾸기 · 고치기’로
+    $('#actCoverMake span').textContent = S.items.some((x) => x.kind === 'cover') ? '표지 바꾸기' : '표지 만들기';
+    $('#actIntro span').textContent = hasIntro() ? '첫 장 고치기' : '첫 장 만들기';
+    $('#actCoverMake').setAttribute('aria-label', $('#actCoverMake span').textContent); $('#actIntro').setAttribute('aria-label', $('#actIntro span').textContent);
+  }
 }
+const hasIntro = () => S.items.some((x) => x.kind === 'card' && cardKeyOf(x) === 'intro');
 function bindFab() {
   $('#fabBtn').onclick = () => fabOpen($('#fabList').hidden);
   $('#fabBack').onclick = () => fabOpen(false);
@@ -1072,10 +1078,11 @@ async function openMenu({ lib = false, anchor = null } = {}) {
   const trashN = await DB.countTrash(b.id).catch(() => 0);
   const exN = (b.excerpts || []).length;
   const inBook = (fn) => async () => { if (lib) await openBookFromLibrary(b.id); fn(); }; // 책 화면에 결과가 보이는 일은 책을 연 뒤에
-  // 다른 곳에 있는 일은 두지 않는다: 정보 수정은 책 화면 제목 옆 ✎, 폴더 이동은 책 카드를 꾹 눌러 끌기, 카드뉴스는 발췌한 문장에서
+  // 다른 곳에 있는 일은 두지 않는다: 정보 수정은 책 화면 제목 옆 ✎, 카드뉴스는 발췌한 문장에서 (폴더 이동은 끌기와 메뉴 둘 다)
   dropMenu(anchor, [
     { label: '전체 편집', run: inBook(() => { gridKind = 'all'; gridSel = new Set(); toggleGrid(true); }) }, // 이 책의 사진 · 카드 전부를 모아 보고 골라서 편집 (종류는 위 탭에서)
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(b.id) },
+    { label: '폴더 옮기기', run: () => moveSheet(b, async () => { toast('폴더를 옮겼어요'); }) },
     ...(ANALYSIS ? [{ label: '분석 자료 입력', run: inBook(() => openMaterials()) }] : []), // 분석이 꺼져 있으면 목차·메모는 쓸 곳이 없어 숨긴다
     { label: '삭제한 사진', n: trashN, run: () => trashSheet(b.id) },
     null,
@@ -1925,7 +1932,7 @@ function deckCardsOf(book, items) {
   const ia = out.findIndex((c) => c.kind === 'intro'); if (ia > 0) out.unshift(...out.splice(ia, 1)); // 첫 화면 카드는 늘 맨 앞
   return out;
 }
-async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all', focus = null, from = null) {
+async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all', focus = null, from = null, { addIntro = false } = {}) {
   const book = await DB.getBook(bookId);
   if (!book) return;
   const items = await DB.listItems(bookId);
@@ -1942,7 +1949,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   }
   closeSheet(true);
   const r = await openDeckEditor({
-    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast, focus, from,
+    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast, focus, from, addIntro, startTool: addIntro ? 'box' : null,
     startView: mode === 'all' && !startKey ? 'grid' : null, // 카드 전체 편집은 모아 보기에서 골라 시작한다
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
     bookPhotos: await bookPhotoList(bookId), coverBlob: coverPhoto,
@@ -2358,6 +2365,9 @@ function bindInputs() {
   $('#actEdit').onclick = () => editCurrent();
   $('#actAdd').onclick = () => openAlbum($('#inAdd'), (f) => addPhotos(f, 'photo'), true); // 앨범에서 여러 장을 한꺼번에
   $('#actAnalyze').onclick = () => toggleAnalyzeMenu();
+  $('#actCoverMake').onclick = () => coverSheet();
+  $('#actIntro').onclick = () => { if (!S.book) return; const has = hasIntro(); deckSheet(S.book.id, 'intro', 'one', null, null, { addIntro: !has }); };
+  $('#actExcerpt').onclick = () => S.book && excerptsSheet(S.book.id);
   $('#actAnalyze').hidden = !ANALYSIS; $('#bookView').classList.toggle('no-analysis', !ANALYSIS);
   $('#menuBack').onclick = () => closeAnalyzeMenu();
   $('#btnSettings').onclick = openSettings;

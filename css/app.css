@@ -1109,3 +1109,22 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 .vsw button{width:36px;height:28px;border-radius:14px;display:grid;place-items:center;background:transparent;opacity:.45;transition:background .15s,opacity .15s}
 .vsw button.on{background:#FFFFFF;opacity:1;box-shadow:0 1px 4px rgba(70,45,25,.16)}
 
+
+/* ═════════ 책 화면 아래: 편집 · 사진 찍기 · 더보기 (더보기는 작은 버튼이 위로 떠오른다) ═════════ */
+#bookActs { position: absolute; left: 0; right: 0; bottom: calc(10px + var(--sab)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 22px; pointer-events: none; }
+#bookActs > * { pointer-events: auto; }
+#bookActs .ba { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; color: var(--ink); font-size: 11.5px; font-weight: 700; }
+#bookActs .ba svg { width: 48px; height: 48px; padding: 12px; box-sizing: border-box; border-radius: 24px; background: #fff; box-shadow: var(--shadow); fill: none; stroke: #1e1c1a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+#bookActs #actEdit { justify-self: start; } #bookActs #fabBtn { justify-self: end; }
+#bookActs #actEdit[hidden] { display: flex !important; visibility: hidden; }
+#bookActs .ba.shoot svg { width: 62px; height: 62px; padding: 16px; border-radius: 31px; background: var(--coral); stroke: #fff; box-shadow: 0 6px 16px rgba(217,83,63,.3); }
+#bookActs #fabBtn svg circle { fill: #1e1c1a; stroke: none; }
+#bookActs .ba:active svg { transform: scale(.93); }
+#bookActs #fabBtn { position: static; width: auto; height: auto; border-radius: 0; box-shadow: none; transform: none; }
+#bookActs #fabBtn.on svg { background: #2a2723; } #bookActs #fabBtn.on svg circle { fill: #fff; }
+#rowBook #fabList { right: 16px; bottom: calc(96px + var(--sab)); }
+#rowBook #fabBack { background: rgba(30,28,26,.18); -webkit-backdrop-filter: none; backdrop-filter: none; }
+#bookView.hasbook #track { padding-bottom: calc(92px + var(--sab)); }
+#bookView.hasbook #dock { bottom: calc(100px + var(--sab)); }
+#bookActs { align-items: end; }
+#bookActs #fabBtn.on svg { transform: none; }
