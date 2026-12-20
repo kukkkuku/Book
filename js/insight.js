@@ -218,3 +218,39 @@ export function shareCheck(book, items) {
   if (!pages.length) out.push({ lv: 'ok', id: 'nopages', text: '책장 사진은 없어요.' });
   return out;
 }
+
+// ── 6. 일반 글로 받은 답 → 캡션 (JSON이 아닐 때). 이미 READING ATLAS. 형식이면 그대로 ──
+export function textCaption(book, text) {
+  const t = str(text, 5000);
+  if (!t) return '';
+  if (/^READING ATLAS\./i.test(t)) return t;
+  const src = [authorsOf(book).join(', '), book.publisher || ''].filter(Boolean).join(' · ');
+  const tags = CAP_TAGS.filter((x) => !t.includes(x));
+  return ['READING ATLAS.', t, [`📖 ${book.title || ''}`, src ? `— ${src}` : ''].filter(Boolean).join('\n'), CAP_SLOGAN, tags.join(' ')].filter(Boolean).join('\n\n');
+}
+/** 같은 답을 두 번 적용해도 결과가 둘로 쌓이지 않게: 같은 글(hash)로 가져온 결과가 있으면 그것을 쓴다 */
+export async function addImportOnce(bookId, data, hash, from = '') {
+  const b = await DB.getBook(bookId);
+  const hit = importsOf(b).find((i) => i.hash && i.hash === hash);
+  if (hit) return hit;
+  const imp = await addImport(bookId, data, from);
+  const b2 = await DB.getBook(bookId);
+  b2.insights = importsOf(b2).map((i) => (i.id === imp.id ? { ...i, hash } : i));
+  await DB.putBook(b2);
+  return { ...imp, hash };
+}
+
+// ── 7. 인스타 게시글 작업 임시 저장: ChatGPT · Claude로 갔다가 앱이 다시 시작돼도 이어서 연다 (이 기기에만 · 이틀 뒤 버림) ──
+const DRAFT_TTL = 2 * 86400000;
+export async function saveDraft(d) { try { await DB.setMeta('igDraft', { ...d, at: Date.now() }); } catch (e) { /* 저장 공간 부족 등: 이어 열기만 안 된다 */ } }
+export async function saveDraftFiles(files) {
+  try { await DB.setMeta('igDraftFiles', await Promise.all(files.map(async (f) => ({ name: f.name, type: f.type, buf: await f.arrayBuffer() })))); } catch (e) { /* 위와 같음 */ }
+}
+export async function loadDraft() {
+  const d = await DB.getMeta('igDraft', null);
+  if (!d || !d.bookId || Date.now() - (d.at || 0) > DRAFT_TTL) return null;
+  const fs = (await DB.getMeta('igDraftFiles', null)) || [];
+  const files = fs.filter((x) => x && x.buf instanceof ArrayBuffer && x.buf.byteLength).map((x) => new File([x.buf], x.name, { type: x.type }));
+  return files.length ? { ...d, files } : null;
+}
+export async function clearDraft() { try { await DB.setMeta('igDraft', null); await DB.setMeta('igDraftFiles', null); } catch (e) { /* 무시 */ } }

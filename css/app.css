@@ -1255,3 +1255,14 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 .ins-check i { font-style: normal; font-weight: 900; flex: none; width: 18px; text-align: center; color: var(--ok); }
 .ins-check.warn i { color: var(--accent); }
 #sheet .ex-item.ins-item { background: var(--surface); }
+/* 인스타 보내기 창의 AI 3단계 (insightui.js aiPanel) */
+.ins-panel { margin: 16px 0 4px; padding: 4px 14px 14px; border-radius: 18px; background: var(--note); }
+.ins-panel .ins-step b { letter-spacing: .4px; }
+.ins-thumbs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; -webkit-overflow-scrolling: touch; }
+.ins-th { flex: none; width: 52px; height: 70px; border-radius: 8px; overflow: hidden; padding: 0; box-shadow: inset 0 0 0 2px transparent; opacity: .45; position: relative; }
+.ins-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ins-th.on { opacity: 1; box-shadow: 0 0 0 2.5px var(--coral); }
+.ins-err.ok:not([hidden]) { color: var(--ok-text) !important; }
+#sheet .ex-item.ins-mini { background: var(--surface); padding: 10px 44px 10px 12px; margin-bottom: 8px; }
+.ins-mini .ins-head { font-size: calc(15px * var(--ts, 1)); margin: 6px 0 0; }
+#sheet .ins-panel .btn.sub { background: var(--surface); }
