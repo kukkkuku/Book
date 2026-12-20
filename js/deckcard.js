@@ -584,8 +584,8 @@ export function renderDeckCard(d, size) {
   // ── 첫 화면 모양: 표지 모음(책 표지 바둑판 + 금색 두 줄 테두리) · 사진 모음(위 제목 + 사진 석 장) ──
   if (kind === 'intro' && (d.intro === 'covers' || d.intro === 'photos')) {
     const pics = (Array.isArray(d.pics) ? d.pics : []).filter(Boolean);
-    const acc = /^#/.test(T.accent) ? T.accent : '#C9A45C';
-    const ph0 = (j) => { g.fillStyle = j % 2 ? rgba(acc, 0.22) : rgba(/^#/.test(T.ink) ? T.ink : '#1E1C1A', 0.08); }; // 사진이 없을 때 자리 색
+    const inkH = /^#/.test(T.ink) ? T.ink : '#1E1C1A'; // 모음 첫 화면은 포인트색 없이 글씨색만 옅게 쓴 무채색으로
+    const ph0 = (j) => { g.fillStyle = rgba(inkH, j % 2 ? 0.12 : 0.07); }; // 사진이 없을 때 자리 색
     const put = (img, x, y, w, h, j) => {
       if (img) { const sc = Math.max(w / img.width, h / img.height), sw = w / sc, sh = h / sc; g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h); }
       else { ph0(j); g.fillRect(x, y, w, h); }
@@ -593,8 +593,8 @@ export function renderDeckCard(d, size) {
     g.save();
     if (d.intro === 'covers') {
       const ins = 14 * k, in2 = ins + 4 * k;
-      g.strokeStyle = acc; g.lineWidth = 1 * k; g.globalAlpha = 0.85; g.strokeRect(ins, ins, W - 2 * ins, H - 2 * ins);
-      g.globalAlpha = 0.5; g.strokeRect(in2, in2, W - 2 * in2, H - 2 * in2); g.globalAlpha = 1;
+      g.strokeStyle = rgba(inkH, 0.45); g.lineWidth = 1 * k; g.strokeRect(ins, ins, W - 2 * ins, H - 2 * ins);
+      g.strokeStyle = rgba(inkH, 0.25); g.strokeRect(in2, in2, W - 2 * in2, H - 2 * in2);
       // 위·아래 반씩 나눠 놓는다 (8권이면 위 4 · 아래 4). 한 줄 칸 수는 반쪽 권수에 맞춘다
       const n = pics.length ? Math.min(pics.length, 16) : 12, hTop = Math.ceil(n / 2), hBot = n - hTop;
       const cols = hTop <= 3 ? hTop : hTop <= 4 ? 2 : hTop <= 6 ? 3 : 4;
