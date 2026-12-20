@@ -108,7 +108,7 @@ export function openDeckEditor(opts) {
     const NAVS = NAV;
     const CAN_RATIO = true; // 비율은 어느 편집에서나 바꿀 수 있다 (비율은 묶음 전체에 함께 적용)
     const sv = saved && saved.v === 1 ? saved : null;
-    const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '9:16', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, ces: {}, cr: {}, clh: {}, ct: {}, ce: {}, cf: {}, itemIds: {}, tb: {},
+    const s = { th: (sv && sv.th) || 'mini', ratio: (sv && sv.ratio) || '9:16', emph: (sv && sv.emph) || null, emc: (sv && sv.emc) || '', cc: {}, cl: {}, cs: {}, ems: {}, ces: {}, cr: {}, clh: {}, ct: {}, ce: {}, cf: {}, itemIds: {}, tb: {}, im: {},
       sel: 0, tab: null, pstep: null, scope: SCOPE0, guide: false, view: opts.startView || 'edit', pick: opts.startView === 'grid' ? [] : null, hid: (sv && sv.hidden) || [], big: 0, emphOpen: false, showBook: false };
     if (sv) for (const c of sv.cards || []) {
       const i = CARDS.findIndex((x) => x.key === c.key);
@@ -123,6 +123,7 @@ export function openDeckEditor(opts) {
       if (c.cr) s.cr[i] = c.cr;
       if (c.lh) s.clh[i] = c.lh;
       if (c.tb) s.tb[i] = c.tb;
+      if (c.im) s.im[i] = c.im;
       if (c.em) s.ems[i] = c.em;
       if (c.itemId) s.itemIds[i] = c.itemId;
       if (c.cc && c.cc.bgk === 'photo' && !c.cc.img && c.itemId && opts.photoOf) { try { const b = await opts.photoOf(c.itemId); if (b) s.cc[i].img = b; else s.cc[i].bgk = 'flat'; } catch (e) { s.cc[i].bgk = 'flat'; } }
@@ -131,9 +132,22 @@ export function openDeckEditor(opts) {
     if (opts.startKey) { const i = CARDS.findIndex((x) => x.key === opts.startKey); if (i >= 0) s.sel = i; }
     if (!VIS.includes(s.sel)) s.sel = VIS[0];
     if (opts.startTool === 'box') { s.tab = 'text'; s.tsub = 'box'; }
+    if (opts.startTool === 'intro') { const ii = CARDS.findIndex((c) => c.kind === 'intro'); if (ii >= 0 && !(s.tb[ii] || []).length) { s.im[ii] = s.im[ii] || 'text'; s.tb[ii] = [{ x: 0.1, y: 0.4, w: 0.8, h: 0.16, t: book.title || '', pre: true }]; } }
     let coverBmp = null;
     try { if (opts.coverBlob) coverBmp = await createImageBitmap(opts.coverBlob); } catch (e) { coverBmp = null; }
     const bmps = new Map(); // Blob → ImageBitmap
+    // 모음 첫 화면의 작은 그림: 큰 사진을 그대로 쓰면 저장할 때 아이폰에서 빠질 수 있어 긴 쪽 700px로 줄여 둔다
+    const pics = new Map();
+    const picOf = (b) => {
+      if (!b) return Promise.resolve(null);
+      if (!pics.has(b)) pics.set(b, new Promise((res) => {
+        const u = URL.createObjectURL(b), im = new Image();
+        im.onload = () => { const sc = Math.min(1, 700 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.naturalWidth * sc)); cv.height = Math.max(1, Math.round(im.naturalHeight * sc)); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv); };
+        im.onerror = () => { URL.revokeObjectURL(u); res(null); };
+        im.src = u;
+      }));
+      return pics.get(b);
+    };
     const bmpOf = async (b) => { if (!b) return null; if (!bmps.has(b)) { try { bmps.set(b, await createImageBitmap(b)); } catch (e) { bmps.set(b, null); } } return bmps.get(b); };
     let dirty = !!opts.dirty0, closed = false;
 
@@ -242,13 +256,17 @@ export function openDeckEditor(opts) {
       const c = colorAt(i), card = CARDS[i];
       return { kind: card.kind, T: { ...tOf(i), font: fontAt(i), emph: emphOf(i), layout: layoutAt(i), texture: !!thAt(i).texture, deco: thAt(i).deco || '', soft: !!thAt(i).soft }, layout: layoutAt(i), pg: i,
         bgk: c.bgk === 'photo' && c.img ? 'photo' : c.bgk === 'grad' ? 'grad' : 'flat', ph: c.bgk === 'photo' || c.ph ? phOf(c) : null, fs: s.cs[i] || 1, emSize: s.ces[i] || 1, lineH: s.clh[i] || 0, roles: card.kind === 'quote' ? s.cr[i] || null : null, emc: s.emc || '', ratio: s.ratio,
-        text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i, boxes: s.tb[i] || null, ghostBox: s.gbox && s.gbox.i === i ? s.gbox.k : -1 };
+        text: card.text || '', em: card.kind === 'quote' ? emOf(i) : null, source: card.source || '', title: book.title || '', author: (Array.isArray(book.authors) ? book.authors.join(', ') : book.authors) || book.author || '', no: opts.no || 1, handle: opts.handle || '', ghost: s.ghost === i, boxes: s.tb[i] || null, intro: card.kind === 'intro' ? s.im[i] || 'text' : null, ghostBox: s.gbox && s.gbox.i === i ? s.gbox.k : -1 };
     };
     const draw = async (i, size, guide) => {
       const d = specOf(i), c = colorAt(i);
       d.img = d.bgk === 'photo' ? await bmpOf(c.img) : null;
       if (d.bgk === 'photo' && !d.img) d.bgk = 'flat';
       if (d.kind === 'cover') d.coverImg = coverBmp;
+      if (d.kind === 'intro' && (d.intro === 'covers' || d.intro === 'photos')) { // 첫 화면 모음: 같은 폴더 책 표지들 · 이 책 사진들
+        const list = d.intro === 'covers' ? ((opts.collage && opts.collage.covers) || []) : bookPhotos.slice(0, 3).map((p) => p.thumb instanceof Blob ? p.thumb : p.blob);
+        d.pics = (await Promise.all(list.map(picOf))).filter(Boolean);
+      }
       d.guide = !!guide;
       return renderDeckCard(d, size);
     };
@@ -591,6 +609,28 @@ export function openDeckEditor(opts) {
     const pickCancel = () => { const p = snap; snap = null; if (p) dirty = p.dirty; set({ ...(p ? p.st : {}), tgrp: false, tsub: null, emcOpen: false, emTool: 'pen' }); };
     // 잠깐 떠서 무엇이 켜졌는지 알려 주는 말풍선 (다시 그리지 않고 스스로 사라진다)
     const tip = (t) => { s.tip = t; clearTimeout(tipT); tipT = setTimeout(() => { s.tip = null; const e = layer.querySelector('[data-k="tip"]'); if (e) e.remove(); }, 1800); };
+    // 첫 화면 모양: 글 · 표지 모음 · 사진 모음. 고르면 미리 넣어 둔 제목 상자(pre)만 그 모양 자리로 옮긴다
+    const INTRO_MODES = [['text', '글'], ['covers', '표지 모음'], ['photos', '사진 모음']];
+    const introPreset = (m) => {
+      const bt = book.title || '';
+      if (m === 'covers') return [{ x: 0.12, y: 0.42, w: 0.76, h: 0.16, t: (opts.collage && opts.collage.title) || '내 서재', pre: true }];
+      if (m === 'photos') return [{ x: 0.08, y: 0.12, w: 0.84, h: 0.13, t: bt, pre: true }, { x: 0.12, y: 0.27, w: 0.76, h: 0.07, t: '밑줄 친 문장과 장면들', wt: 400, pre: true }];
+      return [{ x: 0.1, y: 0.4, w: 0.8, h: 0.16, t: bt, pre: true }];
+    };
+    const setIntro = (m) => {
+      const i = s.sel, old = s.tb[i] || [], pre0 = old.find((b) => b.pre) || old[0]; // 미리 넣은 제목이 없으면 처음 만든 글 상자를 제목으로 옮긴다
+      const mine = old.filter((b) => !b.pre && b !== pre0);
+      const next = introPreset(m);
+      const prevFirst = introPreset(s.im[i] || 'text')[0];
+      if (pre0 && (!pre0.pre || pre0.t !== prevFirst.t) && String(pre0.t || '').trim()) next[0] = { ...next[0], t: pre0.t }; // 고쳐 쓴 제목은 그대로 옮긴다
+      change({ im: { ...s.im, [i]: m }, tb: { ...s.tb, [i]: [...next, ...mine] } });
+      if (m === 'covers' && !((opts.collage && opts.collage.covers) || []).length) tip('담을 책 표지가 아직 없어 빈 칸으로 보여요');
+      if (m === 'photos' && !bookPhotos.length) tip('이 책에 찍어 둔 사진이 아직 없어 빈 칸으로 보여요');
+    };
+    const introBar = () => {
+      const cur = s.im[s.sel] || 'text';
+      return `<div class="floatbar" role="group" aria-label="첫 화면 모양"><div>${INTRO_MODES.map(([m, name]) => `<button ${A(() => setIntro(m))} aria-pressed="${cur === m}" style="height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:700;background:${cur === m ? '#FFFFFF' : 'transparent'};color:${cur === m ? '#1E1C1A' : '#E8E1D7'}">${name}</button>`).join('')}</div></div>`;
+    };
     const fabDraw = () => {
       slots.forEach((sl) => sl.el.querySelectorAll('.fab').forEach((e) => e.remove()));
       const f = s.fab; if (!f || f.i !== s.sel || s.tab === 'photo' || s.tgrp || (s.tsub && s.tsub !== 'font') || inl || s.view !== 'edit') return;
@@ -886,6 +926,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
       if (s.tab === 'text') h += textBar();
       else if (s.tab === 'photo' || s.tab === 'fx') h += photoBar(s.tab);
       else if (s.tab === 'theme') h += themeBar(); else if (s.tab === 'color') h += colorBar(); else if (s.tab) h += sheet();
+      else if (s.view === 'edit' && CARDS[s.sel] && CARDS[s.sel].kind === 'intro') h += introBar();
       if (s.spread && s.view === 'edit') h += spread();
       if (s.view === 'grid') h += grid();
       if (s.view === 'big') h += big();
@@ -960,7 +1001,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     root.querySelector('[data-k="close"]').addEventListener('click', () => { if (s.view !== 'edit') return set({ view: 'edit' }); if (dirty && !confirm('저장하지 않고 나갈까요? 고친 내용은 사라져요.')) return; finish(null); });
     // 묶음 설정 (keepImg: 편집기를 다시 열 때는 아직 저장 안 한 사진도 그대로 넘긴다)
     const deckOf = (keepImg) => ({ v: 1, th: s.th, ratio: s.ratio, emph: s.emph, emc: s.emc, hidden: s.hid,
-      cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc && !keepImg) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, ct: s.ct[i] || null, ce: s.ce[i] || null, fs: s.cs[i] || null, cf: s.cf[i] || null, es: s.ces[i] || null, cr: s.cr[i] || null, lh: s.clh[i] || null, em: s.ems[i] || null, tb: s.tb[i] || null, itemId: s.itemIds[i] || null }; }) });
+      cards: CARDS.map((c, i) => { const cc = s.cc[i] ? { ...s.cc[i] } : null; if (cc && !keepImg) delete cc.img; return { key: c.key, cc, cl: s.cl[i] || null, ct: s.ct[i] || null, ce: s.ce[i] || null, fs: s.cs[i] || null, cf: s.cf[i] || null, es: s.ces[i] || null, cr: s.cr[i] || null, lh: s.clh[i] || null, em: s.ems[i] || null, tb: s.tb[i] || null, im: s.im[i] || null, itemId: s.itemIds[i] || null }; }) });
     // 카드를 더하거나 빼면 지금 고친 것을 그대로 안고 편집기를 새로 연다
     const restart = (cards, extra = {}) => {
       if (inl) inl.finish();
@@ -970,7 +1011,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     };
     const cardsNow = () => CARDS.map((c, i) => ({ ...c, itemId: s.itemIds[i] || c.itemId || null }));
     const introAt = () => CARDS.findIndex((c) => c.kind === 'intro');
-    const addIntro = () => restart([{ key: 'intro', kind: 'intro', text: '', source: '' }, ...cardsNow()], { startKey: 'intro', startTool: 'box', ...(opts.focus ? { focus: ['intro', ...opts.focus] } : {}) }); // 골라 편집 중이면 첫 화면도 고른 카드에 넣는다
+    const addIntro = () => restart([{ key: 'intro', kind: 'intro', text: '', source: '' }, ...cardsNow()], { startKey: 'intro', startTool: 'intro', ...(opts.focus ? { focus: ['intro', ...opts.focus] } : {}) }); // 골라 편집 중이면 첫 화면도 고른 카드에 넣는다
     const dropIntro = () => { const i = introAt(); if (i < 0 || !confirm('첫 화면 카드를 뺄까요?')) return; const id = s.itemIds[i]; restart(cardsNow().filter((c) => c.kind !== 'intro'), { removed: id ? [id] : [], ...(opts.focus ? { focus: opts.focus.filter((k) => k !== 'intro') } : {}) }); };
     const introBtn = root.querySelector('[data-k="intro"]');
     if (introBtn) introBtn.addEventListener('click', () => { const i = introAt(); if (i < 0) return addIntro(); if (s.sel === i) return dropIntro(); s.sel = i; to(i, true); set({ emphOpen: false }); });
@@ -1020,6 +1061,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
 
     measure();
     if (opts.startTool === 'box') tip('첫 화면 · 글을 넣을 자리를 끌어서 만들어요');
+    if (opts.startTool === 'intro') tip('첫 화면 모양을 골라요 · 글을 누르면 고쳐 쓸 수 있어요');
     refresh();
     requestAnimationFrame(() => to(s.sel, false));
   });

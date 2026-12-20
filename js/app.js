@@ -1952,6 +1952,17 @@ function deckCardsOf(book, items) {
   const ia = out.findIndex((c) => c.kind === 'intro'); if (ia > 0) out.unshift(...out.splice(ia, 1)); // 첫 화면 카드는 늘 맨 앞
   return out;
 }
+// 첫 화면 「표지 모음」 재료: 같은 폴더 책들의 첫 장(표지) 작은 그림. 폴더 밖 책이면 서재 전체에서. 16권까지
+async function collageOf(book) {
+  try {
+    const [books, folders] = await Promise.all([DB.listBooks(), DB.listFolders()]);
+    const f = book.folderId ? folders.find((x) => x.id === book.folderId) : null;
+    const same = (f ? books.filter((b) => b.folderId === f.id) : books).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 16);
+    const firsts = await Promise.all(same.map((b) => DB.firstItem(b.id).catch(() => null)));
+    const covers = firsts.map((it) => it && (it.thumb instanceof Blob && it.thumb.size ? it.thumb : it.blob instanceof Blob && it.blob.size ? it.blob : null)).filter(Boolean);
+    return { covers, title: f ? f.name : '내 서재' };
+  } catch (e) { return { covers: [], title: '내 서재' }; }
+}
 async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all', focus = null, from = null, { addIntro = false } = {}) {
   const book = await DB.getBook(bookId);
   if (!book) return;
@@ -1969,7 +1980,7 @@ async function deckSheet(bookId, startKey = null, mode = startKey ? 'one' : 'all
   }
   closeSheet(true);
   const r = await openDeckEditor({
-    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast, focus, from, addIntro, startTool: addIntro ? 'box' : null,
+    book, excerpts: book.excerpts || [], cards, saved: book.deck || null, startKey, mode, handle, no, toast, focus, from, addIntro, startTool: addIntro ? 'intro' : null, collage: await collageOf(book),
     startView: mode === 'all' && !startKey ? 'grid' : null, // 카드 전체 편집은 모아 보기에서 골라 시작한다
     photoOf: async (id) => { try { const it = await DB.getItem(id); return it && it.bg instanceof Blob ? it.bg : null; } catch (e) { return null; } },
     bookPhotos: await bookPhotoList(bookId), coverBlob: coverPhoto,
