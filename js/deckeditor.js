@@ -178,6 +178,7 @@ export function openDeckEditor(opts) {
       <input type="file" accept="image/*" capture="environment" hidden data-f="cam">
       <input type="file" accept="image/*" multiple hidden data-f="albums">
       <input type="file" accept="image/*" capture="environment" hidden data-f="cam2">
+      <input type="color" data-f="slotpicker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
       <input type="color" data-f="bgpicker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
       <input type="color" data-f="picker" aria-hidden="true" tabindex="-1" style="position:absolute;left:50%;bottom:120px;width:1px;height:1px;opacity:0;pointer-events:none">
       <div class="layer"></div>`;
@@ -313,7 +314,15 @@ export function openDeckEditor(opts) {
       if (hb >= 0) { set({ fab: null, emphOpen: false }); editBox(i, hb, false); return; }
       if (CARDS[i].kind === 'intro' && s.im[i] === 'grid') { // 사진 틀 칸을 누르면 그 칸에 넣을 사진을 고른다
         const k = introLayout(s.lay[i] || 'ring', s.ratio).cells.findIndex((c) => fx >= c.x && fx <= c.x + c.w && fy >= c.y && fy <= c.y + c.h);
-        if (k >= 0) { set({ fab: null, emphOpen: false, slotSel: s.slotSel && s.slotSel.i === i && s.slotSel.k === k ? null : { i, k } }); return; }
+        if (k >= 0) {
+          const cur = s.slotSel && s.slotSel.i === i ? s.slotSel.k : null, ph0 = s.ph[i] || [];
+          if (cur === k) { set({ fab: null, emphOpen: false, slotSel: null }); return; }
+          // 채운 칸을 고른 채로 다른 칸을 누르면 두 칸의 자리를 바꾼다(빈 칸이면 그리로 옮긴다)
+          if (cur != null && ph0[cur]) { const ph = [...ph0]; while (ph.length <= Math.max(cur, k)) ph.push(null); [ph[cur], ph[k]] = [ph[k], ph[cur]]; change({ ph: { ...s.ph, [i]: ph }, slotSel: null, fab: null, emphOpen: false }); return; }
+          set({ fab: null, emphOpen: false, slotSel: { i, k } });
+          if (ph0[k] && !s.swapTold) { s.swapTold = true; tip('다른 칸을 누르면 자리를 바꿔요'); }
+          return;
+        }
         if (s.slotSel) { set({ slotSel: null }); return; }
       }
       set({ emphOpen: false, fab: s.fab ? null : { i, x: fx, y: fy } });
@@ -658,17 +667,22 @@ export function openDeckEditor(opts) {
       else if (ents.length > used) tip(`칸이 모자라 ${ents.length - used}장은 넣지 못했어요`);
     };
     // 색으로 채우기: 칸을 골랐으면 그 칸만, 아니면 사진이 없는 칸 모두(빈 칸 · 이미 색 칸). '여러 색'은 밝은 색을 돌아가며
-    // 색 칩은 지금 카드 테마의 팔레트 다섯 색. 맨 끝 색 띠는 그 다섯 색을 돌아가며
-    const swPal = () => palOf(colorAt(s.sel).pal);
-    const fillColor = (hex) => {
-      const MIX = swPal().c;
-      const i = s.sel, n = introLayout(s.lay[i] || 'ring', s.ratio).cells.length, ph = [...(s.ph[i] || [])];
-      while (ph.length < n) ph.push(null);
-      const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null;
-      if (sl) ph[sl.k] = { c: hex === 'mix' ? MIX[sl.k % MIX.length] : hex };
-      else { let j = 0; for (let k = 0; k < n; k++) if (!ph[k] || ph[k].c) ph[k] = { c: hex === 'mix' ? MIX[j % MIX.length] : hex }, j++; if (!j) return tip('사진으로 다 찼어요 · 색을 칠할 칸을 먼저 눌러요'); }
-      change({ ph: { ...s.ph, [i]: ph }, swatch: false, slotSel: null });
+    // 색 채우기 줄은 '색' 메뉴와 같은 모양: [팔레트 띠] | 색 칩 다섯 · 직접 고르기 | 섞기. 처음엔 지금 카드 테마의 팔레트
+    const swPal = () => palOf(s.swPal || colorAt(s.sel).pal);
+    const slotTargets = () => {
+      const i = s.sel, n = introLayout(s.lay[i] || 'ring', s.ratio).cells.length, ph = s.ph[i] || [];
+      const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null, ks = [];
+      if (sl) ks.push(sl.k); else for (let k = 0; k < n; k++) if (!ph[k] || ph[k].c) ks.push(k);
+      return { i, n, ks };
     };
+    const fillColor = (hex, T = slotTargets(), keep = false) => {
+      if (!T.ks.length) return tip('사진으로 다 찼어요 · 색을 칠할 칸을 먼저 눌러요');
+      const MIX = swPal().c, ph = [...(s.ph[T.i] || [])];
+      while (ph.length < T.n) ph.push(null);
+      T.ks.forEach((k, j) => { ph[k] = { c: hex === 'mix' ? MIX[(T.ks.length === 1 ? k : j) % MIX.length] : hex }; });
+      change({ ph: { ...s.ph, [T.i]: ph }, ...(keep ? {} : { swatch: false, swPalOpen: false, slotSel: null }) });
+    };
+    let pickT = null; // 직접 고르기: 연 순간의 칸들에 고르는 동안 바로 칠한다
     const fileEnts = (fs) => fs.map((f) => ({ file: f, u: 'n' + ++entN }));
     const clearSlot = () => { const sl = s.slotSel; if (!sl) return; const ph = [...(s.ph[sl.i] || [])]; ph[sl.k] = null; change({ ph: { ...s.ph, [sl.i]: ph }, slotSel: null }); };
     const fillAlbum = () => openAlbum(fileIn.albums, (fs) => { if (fs.length) place(fileEnts(fs)); }, true);
@@ -705,10 +719,17 @@ export function openDeckEditor(opts) {
         up += `<div role="group" aria-label="사진 틀" data-keep="lay" style="max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none;gap:2px">${INTRO_LAYS.map(([id, name]) => `<button ${A(() => setIntro('grid', id))} aria-label="${name}" aria-pressed="${lay === id}" style="flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border-radius:14px;background:${lay === id ? '#FFFFFF' : 'transparent'};color:${lay === id ? '#1E1C1A' : '#E8E1D7'};font-size:11px;font-weight:700">${layIcon(id)}<span>${name}</span></button>`).join('')}</div>`;
         const sl = s.slotSel && s.slotSel.i === i ? s.slotSel : null, filled = sl && (s.ph[i] || [])[sl.k];
         // 아래 줄 하나에: 글 · 사진 틀 바꾸기 + 사진 채우기. 칸을 누르면 그 칸 이름과 빼기 · 닫기로 바뀐다
-        const fill = `${act('앨범', fillAlbum, sl ? '앨범에서 고르기' : '앨범에서 여러 장 고르기')}${act('찍기', fillCam)}${act('앱 사진', openApp)}${act(sl ? '색' : '색 채우기', () => set({ swatch: !s.swatch }), sl ? '이 칸을 색으로 채우기' : '사진 없는 칸을 색으로 채우기')}`;
+        const fill = `${act('앨범', fillAlbum, sl ? '앨범에서 고르기' : '앨범에서 여러 장 고르기')}${act('찍기', fillCam)}${act('앱 사진', openApp)}${act(sl ? '색' : '색 채우기', () => set({ swatch: !s.swatch, swPalOpen: false }), sl ? '이 칸을 색으로 채우기' : '사진 없는 칸을 색으로 채우기')}`;
         if (s.swatch) {
-          const P = swPal(), chip = (c, w, h) => `<span aria-hidden="true" style="display:flex;width:${w}px;height:${h}px;border-radius:${h / 2}px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)">${c.map((x) => `<span style="flex:1;background:${x}"></span>`).join('')}</span>`;
-          up += `<div role="group" aria-label="${sl ? '이 칸 색' : '사진 없는 칸 색'} · ${P.name}" style="gap:8px;padding:6px 10px;align-items:center">${P.c.map((c) => `<button ${A(() => fillColor(c))} aria-label="색 ${c}" style="flex:none;width:30px;height:30px;border-radius:50%;background:${c};box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4)"></button>`).join('')}<button ${A(() => fillColor('mix'))} aria-label="${P.name} 색 돌아가며 칠하기" style="flex:none;padding:3px;border-radius:13px;background:#FFFFFF">${chip(P.c, 52, 24)}</button></div>`;
+          const P = swPal(), LT = '#E8E1D7';
+          const strip = (p, w, h) => `<span aria-hidden="true" style="display:flex;width:${w}px;height:${h}px;border-radius:${h / 2}px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)">${p.c.map((c) => `<span style="flex:1;background:${c}"></span>`).join('')}</span>`;
+          const ring = '0 0 0 2px rgba(42,39,35,.92),inset 0 0 0 1px rgba(255,255,255,.15)';
+          if (s.swPalOpen) up += `<div data-keep="swpals" role="group" aria-label="팔레트" style="max-width:calc(100vw - 24px);overflow-x:auto;gap:8px;padding:8px 10px;scrollbar-width:none">${PALS.map((p) => `<button ${A(() => set({ swPal: p.id }))} aria-pressed="${p.id === P.id}" aria-label="팔레트 ${p.name}" style="flex-shrink:0;padding:3px;border-radius:12px;background:${p.id === P.id ? '#FFFFFF' : 'transparent'}">${strip(p, 46, 18)}</button>`).join('')}</div>`;
+          const palBtn = `<button class="tb" ${A(() => set({ swPalOpen: !s.swPalOpen }))} aria-label="팔레트 고르기, 지금 ${P.name}" aria-expanded="${!!s.swPalOpen}" style="width:50px;background:${s.swPalOpen ? '#FFFFFF' : 'transparent'}">${strip(P, 34, 14)}</button>`;
+          const dots = P.c.map((c) => `<button ${A(() => fillColor(c))} aria-label="색 ${c}" style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:22px;height:22px;border-radius:11px;background:${c};box-shadow:${ring}"></span></button>`).join('');
+          const custom = `<button ${A(() => { pickT = slotTargets(); if (!pickT.ks.length) { pickT = null; return tip('사진으로 다 찼어요 · 색을 칠할 칸을 먼저 눌러요'); } const p = root.querySelector('[data-f="slotpicker"]'); p.value = '#FFFFFF'; p.click(); })} aria-label="색 직접 고르기" style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;padding:0"><span aria-hidden="true" style="width:22px;height:22px;border-radius:11px;background:conic-gradient(#F6D860,#FF6B5B,#C77DFF,#7EC8F2,#A6E07A,#F6D860);box-shadow:${ring}"></span></button>`;
+          const mix = `<button class="tb" ${A(() => fillColor('mix'))} aria-label="${P.name} 색 섞어 칠하기" style="width:38px;background:transparent;color:${LT}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4c4 0 6 10 10 10h4"/><path d="M3 17h4c1.5 0 2.7-1.4 3.7-3.2M13.3 10.2C14.3 8.4 15.5 7 17 7h4"/><path d="M18 4l3 3-3 3" stroke="#F0655B"/><path d="M18 14l3 3-3 3" stroke="#F0655B"/></svg></button>`;
+          up += `<div role="group" aria-label="${sl ? '이 칸 색' : '사진 없는 칸 색'}">${palBtn}${SEP}${dots}${custom}${SEP}${mix}</div>`;
         }
         up += sl ? `<div><span style="padding:0 8px 0 10px;font-size:13px;font-weight:700;color:#FFFFFF">${sl.k + 1}번 칸</span>${SEP}${fill}${filled ? SEP + act('빼기', clearSlot) : ''}${act('✕', () => set({ slotSel: null }), '칸 고르기 끝')}</div>`
           : `<div>${pill(false, '글', () => setIntro('text'))}${SEP}${fill}</div>`;
@@ -1069,6 +1090,7 @@ ${btn(!!s.emcOpen, '강조 색', () => set({ emcOpen: !s.emcOpen }), `<span aria
     // 앨범은 아이폰 앱에서 바로 열고 한 장 고르면 끝 (웹 파일 선택이 띄우는 '1장 선택됨' 확인 화면을 거치지 않게)
     const pick = (k) => (k === 'album' ? openAlbum(fileIn.album, (f) => { if (f[0]) { setOne({ bgk: 'photo', img: f[0] }); set({ pstep: null, showBook: false, tab: null }); } }) : fileIn[k].click());
     [fileIn.album, fileIn.cam].forEach((el) => el.addEventListener('change', () => { const f = el.files && el.files[0]; if (f) { setOne({ bgk: 'photo', img: f }); set({ pstep: null, showBook: false, tab: null }); } el.value = ''; }));
+    { const sp = root.querySelector('[data-f="slotpicker"]'); sp.addEventListener('input', (e) => { if (pickT) fillColor(e.target.value.toUpperCase(), pickT, true); }); sp.addEventListener('change', (e) => { if (pickT) fillColor(e.target.value.toUpperCase(), pickT); pickT = null; }); }
     root.querySelector('[data-f="bgpicker"]').addEventListener('input', (e) => { const c = colorAt(s.sel); setOne({ hex: e.target.value.toUpperCase(), bgk: c.bgk === 'grad' ? 'grad' : 'flat' }); });
     root.querySelector('[data-f="picker"]').addEventListener('input', (e) => change({ emc: e.target.value.toUpperCase() }));
 
