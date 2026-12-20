@@ -29,6 +29,7 @@ import { makeBackup, restoreBackup } from './backup.js';
 import { runSync, getSyncState, setSyncState, isSyncing } from './sync.js';
 import { signIn, signOut, getClientId, setClientId, builtInClientId, currentToken, preloadGsi } from './gauth.js';
 import { Drive } from './gdrive.js';
+import { getScheme, setScheme } from './scheme.js';
 
 // 새로 받은 사진: 크기를 줄이고, 옆으로 누웠으면 세운다
 const photoCanvas = async (file, side = 2200) => uprightPhoto(await fileToCanvas(file, side));
@@ -1440,6 +1441,17 @@ window.addEventListener('atlas-sync-done', async (e) => {
   } catch (err) { console.warn(err); }
 });
 
+// 화면 색: 기기 설정 따라가기 · 밝게 · 어둡게 (누르면 바로 바뀐다)
+function schemeBox() {
+  const opts = [['system', '기기 따라가기'], ['light', '밝게'], ['dark', '어둡게']];
+  const seg = el('div', { class: 'scheme-seg', role: 'group', 'aria-label': '화면 색' });
+  const paint = () => seg.replaceChildren(...opts.map(([v, t]) => el('button', { type: 'button', text: t, 'aria-pressed': String(getScheme() === v), dataset: { scheme: v }, onclick: () => { setScheme(v); paint(); } })));
+  paint();
+  return el('div', { class: 'ai-box', id: 'schemeBox' },
+    el('h3', { class: 'menu-h', style: 'margin-top:0', text: '화면 색' }),
+    seg);
+}
+
 async function openSettings() {
   const field = (label, k, ph, help, link, linkText) => [
     el('label', {}, label),
@@ -1486,7 +1498,9 @@ async function openSettings() {
       } })),
     aiResult);
   openSheet([
-    el('h2', { text: '설정 · 도서 조회 키' }),
+    el('h2', { text: '설정' }),
+    schemeBox(),
+    el('h3', { class: 'menu-h', text: '도서 조회 키' }),
     el('p', { class: 'hint', text: '키 없이는 Google Books(공용 한도)와 Open Library만 조회해서 한국어 책을 못 찾을 수 있어요. 키는 이 기기의 이 브라우저에만 저장되고, 책 조회를 요청할 때 해당 서비스로만 전송돼요.' }),
     box,
     ANALYSIS ? aiBox : null,

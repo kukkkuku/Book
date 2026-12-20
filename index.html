@@ -14,6 +14,7 @@
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
+<script>/* 화면 색을 첫 그림 전에 정한다(js/scheme.js와 같은 규칙) */try{var m=localStorage.getItem('atlas-scheme'),d=m==='dark'||(m!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.scheme=d?'dark':'light';if(d)document.querySelector('meta[name="theme-color"]').content='#171513'}catch(e){}</script>
 </head>
 <body>
 <div id="app" data-view="library">

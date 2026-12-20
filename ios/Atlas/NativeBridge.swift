@@ -55,6 +55,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "gSignOut":
             GoogleLogin.shared.signOut()
             replyHandler(true, nil)
+        case "scheme":
+            Scheme.save(body["mode"] as? String ?? "system")
+            replyHandler(true, nil)
         case "share":
             share(body["ids"] as? [Int] ?? [], text: body["text"] as? String ?? "", from: message.webView, replyHandler)
         default:
@@ -193,6 +196,23 @@ final class AlbumPicker: NSObject, PHPickerViewControllerDelegate, UIAdaptivePre
                 guard let data, let src = CGImageSourceCreateWithData(data as CFData, nil), let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary) else { return c.resume(returning: nil) }
                 c.resume(returning: UIImage(cgImage: cg).jpegData(compressionQuality: 0.92)?.base64EncodedString())
             }
+        }
+    }
+}
+
+/// 화면 색 설정: 「system」(아이폰 설정 따라가기) · 「light」 · 「dark」. 웹 화면(js/scheme.js)이 고르면 여기에 저장하고 창 전체에 적용한다.
+/// 창에 적용하면 웹 화면의 prefers-color-scheme · 상태 막대 글씨 색이 함께 따라간다. 앱을 다시 열 때도 웹 화면이 뜨기 전에 적용한다.
+enum Scheme {
+    private static let key = "scheme"
+    static func save(_ mode: String) {
+        UserDefaults.standard.set(mode, forKey: key)
+        apply()
+    }
+    static func apply() {
+        let mode = UserDefaults.standard.string(forKey: key) ?? "system"
+        let style: UIUserInterfaceStyle = mode == "dark" ? .dark : mode == "light" ? .light : .unspecified
+        for scene in UIApplication.shared.connectedScenes {
+            for w in (scene as? UIWindowScene)?.windows ?? [] { w.overrideUserInterfaceStyle = style }
         }
     }
 }

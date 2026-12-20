@@ -4,8 +4,10 @@ import WebKit
 /// 앱 화면 전체 = 웹 버전(저장소 루트의 index.html · js · css …)을 담은 WKWebView. 주소는 app://localhost/
 struct WebScreen: UIViewRepresentable {
     /// 웹 버전의 바탕색(css 의 --bg)
-    /// 카드 편집기와 같은 따뜻한 미색 #F4EFEB 하나만 쓴다 (다크 모드 없음)
-    static let paper = UIColor(red: 0.957, green: 0.937, blue: 0.922, alpha: 1)
+    /// 웹 화면 바탕과 같은 색: 밝게 #F4EFEB · 어둡게 #171513
+    static let paper = UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor(red: 0.090, green: 0.082, blue: 0.075, alpha: 1) : UIColor(red: 0.957, green: 0.937, blue: 0.922, alpha: 1)
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 

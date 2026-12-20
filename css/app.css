@@ -652,7 +652,7 @@ body.ce-open { background: var(--bg); position: fixed; inset: 0; width: 100%; ov
 .drag-ghost .dg-label { margin: 6px 0 0; padding: 5px 8px; border-radius: 10px; text-align: center; font-size: 12px; font-weight: 800; background: var(--soft); color: var(--ink2); }
 .drag-ghost .dg-label.on { background: var(--forest-fill); color: #fff; }
 
-/* 다크 모드는 쓰지 않는다: 카드 편집기와 같은 따뜻한 밝은 색 하나로 맞춘다 (2026-12) */
+/* 어두운 화면은 파일 맨 아래 :root[data-scheme=dark] 에서 */
 
 /* ───────── 아이패드처럼 넓은 화면: 서재는 여러 줄로, 책 화면은 크게, 시트는 가운데 ───────── */
 @media (min-width: 700px) {
@@ -1134,3 +1134,55 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 .lib-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .pill-add { display: table; margin: 14px auto 0; }
 .empty-card { word-break: keep-all; }
+
+/* ═════════ 어두운 화면 (설정 → 화면 색, 기본은 기기 설정 따라가기) ═════════
+   html[data-scheme=dark] 일 때만. 밝은 화면과 같은 따뜻한 톤: 바탕 #171513 · 칸 #2a2724 · 글 #f1ece6 · 산호색은 조금 밝게.
+   책 표지 · 카드 · 사진 같은 「내용」은 바꾸지 않는다 */
+:root[data-scheme=dark] {
+  --bg: #171513;
+  --bg-grad: linear-gradient(180deg, #1c1a18 0%, #171513 100%);
+  --paper: #24211e;
+  --ink: #f1ece6; --ink2: #a39a90; --ink3: #7d756c; --muted: #a39a90;
+  --forest: #5a5249; --forest-dark: #6a6157; --forest-soft: #2a2724; --forest-fill: #4a443d; --ink-fill: #4a443d;
+  --line: #3a3531;
+  --accent: #f0806f; --accent2: #f0806f;
+  --coral: #e0634e; --coral-dark: #c9533f;
+  --danger: #f47a75; --ok: #5cc08a;
+  --shadow: 0 0 0 1px rgba(255,255,255,.06), 0 2px 6px rgba(0,0,0,.35);
+  --shadow-lg: 0 0 0 1px rgba(255,255,255,.07), 0 2px 6px rgba(0,0,0,.4), 0 12px 26px rgba(0,0,0,.45);
+  --surface: #2a2724; --soft: #2f2b27; --note: #2c2924; --press: #3a3531; --thumb: #34302b; --seg: #211e1b; --mint: #2f2b27; --info: #2a2724; --grab: #4a443d; --dash: #575049; --tint: rgba(255,255,255,.08);
+  --tag-bg: #46391f; --tag-ink: #f3d08f; --ok-bg: #1d4a31; --ok-ink: #b8efcf; --ok-text: #7fd6a4; --warn-bg: #4a3319; --warn-ink: #ffd3a1; --amber: #f2b366;
+  color-scheme: dark;
+}
+:root[data-scheme=dark] #cardEditor { --ce-bg: linear-gradient(180deg, #1c1a18 0%, #171513 100%); --ce-sheet: #24211e; --ce-tile: #2f2b27; --ce-ink: #f1ece6; --ce-mute: #a39a90; --ce-pill: rgba(70,62,55,.9); --ce-coral: #f0806f; --ce-track: #4a433c; }
+/* 흰 칸 · 흰 버튼 → 어두운 칸 */
+:root[data-scheme=dark] :is(#bookView .act, #bookView #rowBook .act, #bookView .fab-btn, #fabBtn.on, .fi span, .fi i, #dropMenu, #analyzeMenu, #imageMenu, .pg-sel, .pg-bar .pg-act, #bookView #broken button.sub, #editor .ed-act, #editor .ed-ic, #editor .ed-btn, #editor .ed-view, #status .acts button.main, #cardEditor .ce-ink) { background: var(--surface); color: var(--ink); }
+:root[data-scheme=dark] #bookActs .ba svg { background: var(--surface); stroke: var(--ink); }
+:root[data-scheme=dark] #bookActs .ba.shoot svg { background: var(--coral); stroke: #fff; }
+:root[data-scheme=dark] :is(#stageFrame, #bookView #stageFrame, .tslot img, .tslot.broken, .pg-img) { background: #2a2724; }
+:root[data-scheme=dark] :is(#broken, #bookView #broken) { background: var(--soft); }
+:root[data-scheme=dark] #bookView .bsep { background: var(--line); }
+:root[data-scheme=dark] :is(.empty-card, .pg-tile.add .pg-img) { background: rgba(255,255,255,.04); }
+:root[data-scheme=dark] .pg-check { background: rgba(0,0,0,.55); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.5); }
+:root[data-scheme=dark] #editor .ed-panel { background: rgba(36,33,30,.97); }
+:root[data-scheme=dark] #editor .ed-chip.on { background: var(--ink); color: #1e1c1a; }
+:root[data-scheme=dark] .ex-pickbar { background: linear-gradient(180deg, rgba(36,33,30,0), var(--paper) 30%); }
+:root[data-scheme=dark] #sheetBack { background: rgba(0,0,0,.55); }
+:root[data-scheme=dark] .fab-btn.on { box-shadow: 0 0 0 3px var(--bg), 0 6px 16px rgba(0,0,0,.4); }
+:root[data-scheme=dark] .folder-tile.new svg [stroke="#3a3330"] { stroke: #c9c4b8; }
+:root[data-scheme=dark] .folder-tile.new svg [fill="#fff"] { fill: #2a2724; }
+:root[data-scheme=dark] :is(.theme-sw .sw-face, .palette .sw) { box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+/* 설정 → 화면 색 고르기 */
+.scheme-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--seg, #efe9e3); }
+.scheme-seg button { height: 38px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--ink2); }
+.scheme-seg button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+:root[data-scheme=dark] .book-card .more { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5' cy='12' r='1.9' fill='%23F1ECE6'/%3E%3Ccircle cx='12' cy='12' r='1.9' fill='%23F1ECE6'/%3E%3Ccircle cx='19' cy='12' r='1.9' fill='%23F0806F'/%3E%3C/svg%3E"); }
+/* 책 화면 전용 색 · 밝은 회색 알약 단추 · 먹색 아이콘 */
+:root[data-scheme=dark] #bookView { --card1: #2f2b27; --card2: #262320; --btn: #2a2724; --txt: #f1ece6; --txt2: #a39a90; --dim: #a39a90; --gold: #f0806f; --cmd: #a39a90; }
+:root[data-scheme=dark] :is(#bookView .view-btn, #bookView .top-r .kind-btn, #bookView .tb-r .kind-btn, .vsw, #trackDots .only-chip, #bookView #btnGrid.on, #trackBar .grid-btn.on) { background: rgba(70,62,55,.9); color: var(--ink); }
+:root[data-scheme=dark] :is(#bookView .nv:active, .page-more:active, .pg-bar .pg-act:active, #trackBar .grid-btn:active) { background: rgba(70,62,55,.9); }
+:root[data-scheme=dark] .vsw button.on { background: #5a5249; }
+:root[data-scheme=dark] .pbar-n { color: var(--ink); }
+:root[data-scheme=dark] :is(#bookView .nv svg, .fi i svg) { stroke: var(--ink); }
+:root[data-scheme=dark] #bookActs #fabBtn svg circle { fill: var(--ink); }
+:root[data-scheme=dark] :is(#editor .ed-acts .ed-act.on, #editor .ed-pill.ok, #editor .ed-row.one .ed-chip.on) { background: var(--ink); color: #1e1c1a; }

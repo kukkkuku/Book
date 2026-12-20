@@ -7,7 +7,7 @@ struct AtlasApp: App {
             WebScreen()
                 .ignoresSafeArea()
                 .background(Color(uiColor: WebScreen.paper).ignoresSafeArea())
-                .preferredColorScheme(.light) // 화면은 늘 밝은 색이라 상태 막대 글씨도 늘 검게
+                .onAppear { Scheme.apply(); DispatchQueue.main.async { Scheme.apply() } } // 화면 색 설정(시스템 따라가기 · 밝게 · 어둡게): 상태 막대 글씨 색도 함께 바뀐다
         }
     }
 }
