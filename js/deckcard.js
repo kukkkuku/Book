@@ -113,6 +113,8 @@ export function introLayout(lay, ratio = '9:16') {
   return { cells, title, sub: null, frame: false, foot: 'line' };
 }
 export const RATIO_PX = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] };
+// 표지 카드 레이아웃: [id, 이름]
+export const COVER_LAYS = [['center', '가운데'], ['book', '책만 크게'], ['full', '꽉 채움'], ['title', '큰 제목'], ['split', '반반']];
 export const SAFE = { '4:5': [10, 0, 0], '1:1': [38, 0, 0], '9:16': [0, 70, 70] }; // [좌우, 위, 아래]
 
 const rgbA = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -530,30 +532,65 @@ export function renderDeckCard(d, size) {
   const shadow = photo && !glass && !PT ? 10 * k : 0;
 
   if (kind === 'cover') {
-    const coverH = VH ? VH[2] : (lay !== 'center' && lay !== 'quote' ? 'left' : 'center');
-    const tf = font(20 * fs * k, 700, fam), af = font(12 * fs * k, 400, fam);
-    const innerW = (300 - 56) * k;
-    g.font = tf; const tLines = wrapPlain(g, '《' + (d.title || '') + '》', innerW);
-    const tH = tLines.length * 20 * fs * 1.3 * k, aH = d.author ? (6 + 12 * fs * 1.4) * k : 0;
-    const bw = 112 * k, bh = 160 * k, total = bh + 18 * k + tH + aH;
-    let y = (H - total) / 2;
-    const bx = coverH === 'left' ? 28 * k : coverH === 'right' ? W - 28 * k - bw : (W - bw) / 2;
-    g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 24 * k; g.shadowOffsetY = 14 * k;
-    rrect(g, bx, y, bw, bh, [2 * k, 5 * k, 5 * k, 2 * k]); g.fillStyle = T.book; g.fill(); g.restore();
-    if (d.coverImg) { g.save(); rrect(g, bx, y, bw, bh, [2 * k, 5 * k, 5 * k, 2 * k]); g.clip(); const iw = d.coverImg.width, ih = d.coverImg.height, s = Math.max(bw / iw, bh / ih); g.drawImage(d.coverImg, bx + (bw - iw * s) / 2, y + (bh - ih * s) / 2, iw * s, ih * s); g.restore(); }
-    else {
-      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(bx + 6 * k, y, 2 * k, bh);
-      g.fillStyle = '#fff'; g.font = font(13 * k, 700, DFONTS.batang); g.textAlign = 'center';
-      const bl = wrapPlain(g, d.title || '', bw - 28 * k).slice(0, 5), lh = 13 * 1.35 * k;
-      bl.forEach((t, i) => g.fillText(t, bx + bw / 2, y + bh / 2 - ((bl.length - 1) * lh) / 2 + i * lh + 4.5 * k));
+    // 표지 레이아웃(d.cv): center 책 + 제목(처음 모양) · book 책만 크게 · full 표지를 꽉 채우고 아래 띠에 제목 · title 큰 제목 + 책 · split 반은 색 면에 제목, 반은 책
+    const cv = COVER_LAYS.some((x) => x[0] === d.cv) ? d.cv : 'center';
+    const img = d.coverImg, iar = img ? Math.min(1.7, Math.max(1.15, img.height / img.width)) : 160 / 112;
+    const book = (bx, y, bw, bh, big) => { // 책 한 권: 그림자 · 표지 사진(없으면 제목을 적은 책 모양)
+      const rr = [2 * k, 5 * k, 5 * k, 2 * k];
+      g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = (big ? 34 : 24) * k; g.shadowOffsetY = (big ? 18 : 14) * k;
+      rrect(g, bx, y, bw, bh, rr); g.fillStyle = T.book; g.fill(); g.restore();
+      if (img) { g.save(); rrect(g, bx, y, bw, bh, rr); g.clip(); const iw = img.width, ih = img.height, s = Math.max(bw / iw, bh / ih); g.drawImage(img, bx + (bw - iw * s) / 2, y + (bh - ih * s) / 2, iw * s, ih * s); g.restore(); }
+      else {
+        const z = bw / (112 * k);
+        g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(bx + 6 * k * z, y, 2 * k * z, bh);
+        g.fillStyle = '#fff'; g.font = font(13 * k * z, 700, DFONTS.batang); g.textAlign = 'center';
+        const bl = wrapPlain(g, d.title || '', bw - 28 * k * z).slice(0, 5), lh = 13 * 1.35 * k * z;
+        bl.forEach((t, i) => g.fillText(t, bx + bw / 2, y + bh / 2 - ((bl.length - 1) * lh) / 2 + i * lh + 4.5 * k * z));
+      }
+    };
+    const sh = () => { if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; } };
+    // 제목 · 저자 글 덩이: 줄을 나눠 두고 (x, 윗선)에서 그린다
+    const words = (px, apx, maxW, wt, maxLines, raw) => {
+      const tf = font(px * fs * k, wt, fam), lh = px * fs * (px > 24 ? 1.22 : 1.3) * k;
+      g.font = tf; let lines = wrapPlain(g, raw ? (d.title || '') : '《' + (d.title || '') + '》', maxW);
+      if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/.$/, '…'); }
+      const aH = d.author ? (6 + apx * fs * 1.4) * k : 0;
+      return { h: lines.length * lh + aH, draw: (x, y, align, ink, sub) => {
+        g.textAlign = align; g.fillStyle = ink; g.font = tf;
+        lines.forEach((t, i) => g.fillText(t, x, y + (i + 0.78) * lh));
+        if (d.author) { g.font = font(apx * fs * k, 400, fam); g.fillStyle = sub; g.fillText(d.author, x, y + lines.length * lh + (6 + apx * fs * 1.1) * k); }
+      } };
+    };
+    const top = st * k, usable = H - (st + sb) * k; // 스토리 비율은 위아래 가려지는 곳을 뺀다
+    if (cv === 'book') {
+      const bw = Math.min(200 * k, (usable - 60 * k) / iar), bh = bw * iar;
+      book((W - bw) / 2, top + (usable - bh) / 2, bw, bh, true);
+    } else if (cv === 'full') {
+      const tw = words(18, 11.5, W - 48 * k, 700, 3, true), bandH = 18 * k + tw.h + (16 + sb) * k, ah = H - bandH; // 표지는 띠 위쪽을 꽉 채운다 (띠에 가려 잘리는 부분이 없게)
+      if (img) { const iw = img.width, ih = img.height, s = Math.max(W / iw, ah / ih); g.save(); g.beginPath(); g.rect(0, 0, W, ah); g.clip(); g.drawImage(img, (W - iw * s) / 2, (ah - ih * s) / 2, iw * s, ih * s); g.restore(); }
+      else { g.fillStyle = T0.book; g.fillRect(0, 0, W, ah); }
+      g.fillStyle = T0.bg; g.fillRect(0, ah, W, bandH);
+      tw.draw(24 * k, H - bandH + 18 * k, 'left', T0.ink, T0.sub);
+    } else if (cv === 'title') {
+      const tw = words(30, 12.5, W - 48 * k, 800, 4, true), y0 = top + 54 * k;
+      g.fillStyle = T.accent; g.fillRect(24 * k, y0 - 16 * k, 28 * k, 3 * k);
+      sh(); tw.draw(24 * k, y0, 'left', T.ink, T.sub); g.shadowColor = 'transparent';
+      const room = H - (sb + 30) * k - (y0 + tw.h + 20 * k), bw = Math.max(56 * k, Math.min(124 * k, room / iar)), bh = bw * iar;
+      book(W - 24 * k - bw, H - (sb + 30) * k - bh, bw, bh);
+    } else if (cv === 'split') {
+      g.fillStyle = T0.ink; g.fillRect(0, 0, W / 2, H);
+      const tw = words(16, 10.5, W / 2 - 34 * k, 700, 7, true);
+      tw.draw(18 * k, H - (sb + 28) * k - tw.h, 'left', T0.bg, rgba(T0.bg, 0.78));
+      const bw = Math.min(108 * k, (usable - 60 * k) / iar), bh = bw * iar;
+      book(W * 0.75 - bw / 2, top + (usable - bh) / 2, bw, bh);
+    } else {
+      const coverH = VH ? VH[2] : (lay !== 'center' && lay !== 'quote' ? 'left' : 'center');
+      const tw = words(20, 12, (300 - 56) * k, 700, 6, false);
+      const bw = 112 * k, bh = 160 * k, total = bh + 18 * k + tw.h;
+      const y = (H - total) / 2;
+      book(coverH === 'left' ? 28 * k : coverH === 'right' ? W - 28 * k - bw : (W - bw) / 2, y, bw, bh);
+      sh(); tw.draw(coverH === 'left' ? 28 * k : coverH === 'right' ? W - 28 * k : W / 2, y + bh + 18 * k, coverH, T.ink, T.sub);
     }
-    y += bh + 18 * k;
-    const ax = coverH === 'left' ? 28 * k : coverH === 'right' ? W - 28 * k : W / 2;
-    g.textAlign = coverH; g.fillStyle = T.ink; g.font = tf;
-    if (shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = shadow; }
-    tLines.forEach((t, i) => g.fillText(t, ax, y + (i + 0.78) * 20 * fs * 1.3 * k));
-    y += tH;
-    if (d.author) { g.font = af; g.fillStyle = T.sub; g.fillText(d.author, ax, y + (6 + 12 * fs * 1.1) * k); }
     g.shadowColor = 'transparent';
   } else if (kind !== 'intro') { // 첫 화면 카드는 바탕만 두고 직접 만든 글 상자만 그린다
     // 글 상자 자리
