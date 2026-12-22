@@ -2767,7 +2767,18 @@ async function resumeInsta() {
 async function init() {
   applyTextSize();
   bindInputs(); bindStage(); bindTrack(); bindFab();
-  setInsightDeps({ openSheet, closeSheet, toast, shareFiles, deckSheet: (bookId, cards) => deckSheet(bookId, null, 'one', null, null, { extra: cards }),
+  setInsightDeps({ openSheet, closeSheet, toast, shareFiles,
+    // 사진 한 장의 글자를 읽어 그 사진에 적어 둔다 (이미 읽은 사진은 그대로). AI 요청 글에 책 페이지 글을 넣을 때 쓴다
+    ocrText: async (it) => {
+      if (it.meta && typeof it.meta.ocrText === 'string') return it.meta.ocrText;
+      let text = '';
+      try { text = await readTextBlock(await fileToCanvas(it.blob, 2200)); } catch (e) { text = ''; }
+      it.meta = { ...(it.meta || {}), ocrText: text, ocrAt: Date.now() };
+      await DB.putItem(it);
+      const mine = S.items.find((x) => x.id === it.id);
+      if (mine && mine !== it) mine.meta = { ...(mine.meta || {}), ocrText: text, ocrAt: it.meta.ocrAt };
+      return text;
+    }, deckSheet: (bookId, cards) => deckSheet(bookId, null, 'one', null, null, { extra: cards }),
     onChange: async (bookId) => { if (S.book && S.book.id === bookId) S.book = await DB.getBook(bookId); } });
   // 되돌리기 알림은 다른 곳을 만지면 바로 사라진다
   document.addEventListener('pointerdown', (e) => { const t = $('#toast'); if (!t.hidden && t.classList.contains('has-act') && !t.contains(e.target)) t.hidden = true; }, true);

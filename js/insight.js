@@ -21,35 +21,54 @@ const normTitle = (s) => String(s || '').toLowerCase().replace(/[\s\p{P}\p{S}]/g
 /** 이 책에서 AI에 함께 보낼 책장 사진: 찍은 페이지 · 추가한 사진 */
 export const pagePhotos = (items) => (items || []).filter((x) => (x.kind === 'page' || x.kind === 'photo') && x.blob instanceof Blob && x.blob.size);
 
+// 요청 글에 함께 넣을 책 페이지 글: 사진에서 읽어 둔 글자(meta.ocrText). 한 장 · 전체 길이를 넘으면 자른다
+const PAGE_MAX = 2400, PAGES_MAX = 36000;
+export function pageTextsOf(items) {
+  let left = PAGES_MAX; const out = [];
+  (items || []).forEach((x) => {
+    const t = String((x && x.meta && x.meta.ocrText) || '').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    // 그림 · 풍경 사진은 글자 인식이 한두 글자짜리 조각만 잔뜩 내놓는다: 낱말다운 낱말(한글 2자 · 영문 3자 이상)이 글의 절반을 넘을 때만 책 페이지 글로 본다
+    let good = 0, all = 0;
+    for (const w of t.split(/\s+/)) {
+      if (!w) continue;
+      all += w.length;
+      if ((w.match(/[가-힣ぁ-ヿ一-鿿]/g) || []).length >= 2 || (w.match(/[A-Za-z]/g) || []).length >= 3) good += w.length;
+    }
+    if (all < 16 || good / all < 0.5 || left <= 0) return;
+    const cut = t.slice(0, Math.min(PAGE_MAX, left)); left -= cut.length; out.push(cut);
+  });
+  return out;
+}
 // ── 1. 분석 요청 글 ──
-export function buildPrompt(book, { photos = 0, excerpts = [] } = {}) {
-  const au = authorsOf(book);
+export function buildPrompt(book, { photos = 0, excerpts = [], pages = [] } = {}) { // pages: 책 페이지에서 읽은 글(있으면 사진 대신 이 글을 보낸다)
+  const au = authorsOf(book), seen = pages.length ? '(글에서 확인)' : '(사진에서 확인)';
   const info = [
-    `도서명: ${book.title || '(사진에서 확인)'}${book.subtitle ? ` — ${book.subtitle}` : ''}`,
-    `저자: ${au.join(', ') || '(사진에서 확인)'}`,
+    `도서명: ${book.title || seen}${book.subtitle ? ` — ${book.subtitle}` : ''}`,
+    `저자: ${au.join(', ') || seen}`,
     book.translator ? `옮긴이: ${book.translator}` : '',
-    `출판사: ${book.publisher || '(사진에서 확인)'}`,
+    `출판사: ${book.publisher || seen}`,
     book.year ? `출간: ${book.year}` : '',
     book.isbn ? `ISBN: ${book.isbn}` : '',
-    photos ? `첨부한 책 페이지 사진: ${photos}장` : '첨부한 책 페이지 사진: 이 대화에 올린 사진',
+    pages.length ? `책 페이지 글: ${pages.length}장 (아래 [책 페이지 글])` : photos ? `첨부한 책 페이지 사진: ${photos}장` : '첨부한 책 페이지 사진: 이 대화에 올린 사진',
   ].filter(Boolean).join('\n');
   const ex = (excerpts || []).slice(0, 12).map((x) => `- ${str(x.text, 400).replace(/\s+/g, ' ')}${x.source ? ` (${str(x.source, 60)})` : ''}`).join('\n');
   const example = {
     schemaVersion: SCHEMA_VERSION,
-    book: { title: '', author: '', translator: '', publisher: '', pages: ['사진 속 쪽수'] },
+    book: { title: '', author: '', translator: '', publisher: '', pages: [pages.length ? '글에서 확인되는 쪽수' : '사진 속 쪽수'] },
     summary: '',
     keywords: [''],
     insights: [{ id: 'i1', category: '디자인 및 UX', title: '', headline: '', interpretation: '', application: '', question: '', quote: { text: '', page: '' }, caption: '', hashtags: ['#'] }],
   };
-  return `당신은 첨부한 책 페이지를 분석하는 독서 콘텐츠 에디터이자, 디자인과 비즈니스 인사이트 큐레이터입니다.
+  const pg = pages.map((t, i) => `(${i + 1}번째 장)\n${t}`).join('\n\n');
+  return `당신은 ${pages.length ? '아래 책 페이지 글을' : '첨부한 책 페이지를'} 분석하는 독서 콘텐츠 에디터이자, 디자인과 비즈니스 인사이트 큐레이터입니다.
 
 [책 정보]
 ${info}
-${ex ? `\n[내가 발췌해 둔 문장]\n${ex}\n` : ''}
+${ex ? `\n[내가 발췌해 둔 문장]\n${ex}\n` : ''}${pg ? `\n[책 페이지 글] 책을 찍은 사진에서 글자를 읽어 낸 것입니다. 오탈자와 줄바꿈 오류가 있을 수 있으니 문맥으로 바로잡아 읽으세요.\n${pg}\n` : ''}
 [원칙]
 - 단순히 요약하지 마세요.
 - 독립적인 해석을 제시하되, 그 해석을 저자의 주장으로 돌리지 마세요.
-- 경험이나 책 정보를 지어내지 마세요. 사진과 위 정보에서 확인되지 않는 칸은 비워 두세요.
+- 경험이나 책 정보를 지어내지 마세요. ${pages.length ? '위 글과 정보' : '사진과 위 정보'}에서 확인되지 않는 칸은 비워 두세요.
 - 인용은 최소한으로 하고, 인용과 해석을 분명히 나누세요.
 
 [관점]

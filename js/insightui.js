@@ -21,9 +21,24 @@ export async function insightSheet(bookId) {
   if (!book) return;
   const photos = I.pagePhotos(await DB.listItems(bookId));
   const exN = (book.excerpts || []).length;
-  const prompt = I.buildPrompt(book, { photos: photos.length, excerpts: book.excerpts || [] });
   const au = (Array.isArray(book.authors) ? book.authors : []).filter(Boolean).join(', ');
-  const pre = el('pre', { class: 'ins-prompt', hidden: true, text: prompt });
+  // 요청 글에는 책장 사진에서 읽은 글을 넣는다. 아직 안 읽은 사진은 창을 연 뒤에 차례로 읽는다
+  const use = photos.slice(0, 20);
+  let prompt = '', reading = 0;
+  const pre = el('pre', { class: 'ins-prompt', hidden: true });
+  const infoS = el('small');
+  const drawPrompt = () => {
+    const pages = I.pageTextsOf(use);
+    prompt = I.buildPrompt(book, { photos: photos.length, excerpts: book.excerpts || [], pages });
+    pre.textContent = prompt;
+    infoS.textContent = reading ? `책장 사진에서 글자 읽는 중… (${reading}장 남음)` : `${pages.length ? `책장 사진 ${pages.length}장의 글` : `책장 사진 ${photos.length}장`} · 발췌한 문장 ${exN}개`;
+  };
+  drawPrompt();
+  (async () => {
+    const need = use.filter((x) => !(x.meta && typeof x.meta.ocrText === 'string'));
+    reading = need.length; drawPrompt();
+    for (const it of need) { try { await D.ocrText(it); } catch (e) { /* 이 장은 글 없이 */ } reading--; drawPrompt(); }
+  })();
   const status = el('p', { class: 'hint ins-err', 'aria-live': 'polite', hidden: true });
   const ta = el('textarea', { class: 'ins-paste', placeholder: '또는 여기에 AI 답을 붙여넣고 「읽기」를 눌러 주세요', 'aria-label': 'AI 답 붙여넣기', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
   const fileIn = el('input', { type: 'file', accept: 'application/json,.json,.txt,text/plain', hidden: true, onchange: async () => {
@@ -38,17 +53,17 @@ export async function insightSheet(bookId) {
   const imps = I.importsOf(book).slice().reverse();
   D.openSheet([
     el('h2', { text: 'AI 인사이트' }),
-    el('p', { class: 'hint', text: '앱이 분석 요청 글을 만들어요. ChatGPT나 Claude에 책장 사진과 함께 붙여넣고, 받은 답을 여기에 다시 넣어 주세요.' }),
+    el('p', { class: 'hint', text: '앱이 분석 요청 글을 만들어요. 책장 사진에서 읽은 글이 요청 글에 들어 있어요. ChatGPT나 Claude에 붙여넣고, 받은 답을 여기에 다시 넣어 주세요.' }),
     step(1, '요청 글 복사'),
     el('div', { class: 'ins-box' }, el('b', { text: `《${book.title || '제목 없음'}》` }), au ? ` ${au}` : '', book.publisher ? ` · ${book.publisher}` : '',
-      el('small', { text: `책장 사진 ${photos.length}장 · 발췌한 문장 ${exN}개` })),
+      infoS),
     el('div', { class: 'row' },
-      el('button', { class: 'btn accent', style: 'flex:1', icon: 'copy', text: '요청 글 복사', onclick: () => copyText(prompt, '요청 글을 복사했어요. AI 대화창에 붙여넣으세요') }),
+      el('button', { class: 'btn accent', style: 'flex:1', icon: 'copy', text: '요청 글 복사', onclick: () => (reading ? D.toast('책장 사진에서 글자를 읽는 중이에요. 잠시 뒤에 다시 눌러 주세요') : copyText(prompt, '요청 글을 복사했어요. AI 대화창에 붙여넣으세요')) }),
       photos.length ? el('button', { class: 'btn sub', style: 'flex:1', icon: 'share', text: '책장 사진 보내기', onclick: () => photoSheet(bookId) }) : null),
     el('button', { class: 'ins-link', text: '요청 글 보기', onclick: (e) => { pre.hidden = !pre.hidden; e.currentTarget.textContent = pre.hidden ? '요청 글 보기' : '요청 글 접기'; } }), pre,
     step(2, 'AI 열기'),
     el('div', { class: 'row' }, ...I.AI_LINKS.map((a) => el('a', { class: 'btn sub', style: 'flex:1', href: a.url, target: '_blank', rel: 'noopener', text: `${a.name} 열기`, onclick: () => { lastFrom = a.id; } }))),
-    el('p', { class: 'hint', style: 'margin-top:6px', text: '새 대화에 사진을 올리고 요청 글을 붙여넣어 보내요. 답이 오면 답 전체를 복사해 오세요.' }),
+    el('p', { class: 'hint', style: 'margin-top:6px', text: '새 대화에 요청 글을 붙여넣어 보내요 (사진은 안 올려도 돼요). 답이 오면 답 전체를 복사해 오세요.' }),
     step(3, '받은 답 넣기'),
     el('div', { class: 'row' },
       el('button', { class: 'btn accent', style: 'flex:1.6', text: '복사한 답 붙여넣기', onclick: async () => {
@@ -266,14 +281,32 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
   const info = el('div', { class: 'ins-box' });
   const thumbs = el('div', { class: 'ins-thumbs' });
   const urls = [];
-  let srcs = [], picked = new Set(), prompt = '';
+  let srcs = [], picked = new Set(), prompt = '', reading = 0;
+  const how = el('p', { class: 'hint', style: 'margin-top:6px' });
   const au = (Array.isArray(book.authors) ? book.authors : []).filter(Boolean).join(', ');
   const drawInfo = () => {
     const orig = srcs.length && srcs[0].orig;
+    const pages = orig ? I.pageTextsOf(srcs.filter((x) => picked.has(x.it.id)).map((x) => x.it)) : [];
     info.replaceChildren(el('b', { text: `《${book.title || '제목 없음'}》` }), [au, book.publisher].filter(Boolean).length ? ` ${[au, book.publisher].filter(Boolean).join(' · ')}` : '',
-      el('small', { text: srcs.length ? `${orig ? '책 원본 페이지' : '고른 이미지(원본 페이지가 없어요)'} ${picked.size}장 · 발췌한 문장 ${(book.excerpts || []).length}개` : '책 원본 페이지 사진이 없어요. 사진 없이 요청 글만 보내도 돼요.' }));
-    prompt = I.buildPrompt(book, { photos: picked.size, excerpts: book.excerpts || [] });
+      el('small', { text: reading ? `고른 페이지에서 글자 읽는 중… (${reading}장 남음)` : srcs.length ? `${orig ? (pages.length ? '고른 페이지' : '책 원본 페이지') : '고른 이미지(원본 페이지가 없어요)'} ${pages.length || picked.size}장${pages.length ? '의 글' : ''} · 발췌한 문장 ${(book.excerpts || []).length}개` : '책 원본 페이지 사진이 없어요. 사진 없이 요청 글만 보내도 돼요.' }));
+    prompt = I.buildPrompt(book, { photos: picked.size, excerpts: book.excerpts || [], pages });
+    how.textContent = `누르면 프롬프트를 복사하고 지금 작업을 저장한 뒤 열어요. 대화창에 붙여넣고 ${pages.length ? '보내세요. 고른 페이지의 글이 요청 글에 들어 있어 사진은 안 올려도 돼요.' : '책 사진을 첨부해 보내세요.'} 답이 오면 전부 복사해 돌아오세요.`;
   };
+  // 고른 원본 페이지 가운데 아직 글자를 안 읽은 사진을 차례로 읽는다 (읽은 글은 사진에 적어 두어 다음에는 바로 쓴다)
+  let ocrRun = null;
+  const readPicked = () => {
+    if (ocrRun) return ocrRun;
+    return (ocrRun = (async () => {
+      for (;;) {
+        const need = srcs.filter((x) => x.orig && picked.has(x.it.id) && !(x.it.meta && typeof x.it.meta.ocrText === 'string'));
+        reading = need.length; drawInfo();
+        if (!need.length) break;
+        try { await D.ocrText(need[0].it); } catch (e) { need[0].it.meta = { ...(need[0].it.meta || {}), ocrText: '' }; }
+      }
+      ocrRun = null;
+    })());
+  };
+  const busy = () => { if (!reading) return false; D.toast('고른 페이지에서 글자를 읽는 중이에요. 잠시 뒤에 다시 눌러 주세요'); return true; };
   (async () => {
     const items = await DB.listItems(book.id);
     const pages = I.pagePhotos(items);
@@ -283,12 +316,12 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
       const u = URL.createObjectURL(it.thumb instanceof Blob && it.thumb.size ? it.thumb : it.blob); urls.push(u);
       const b = el('button', { class: 'ins-th' + (picked.has(it.id) ? ' on' : ''), 'aria-pressed': String(picked.has(it.id)), 'aria-label': '분석 사진', onclick: () => {
         picked.has(it.id) ? picked.delete(it.id) : picked.add(it.id);
-        b.classList.toggle('on', picked.has(it.id)); b.setAttribute('aria-pressed', String(picked.has(it.id))); drawInfo();
+        b.classList.toggle('on', picked.has(it.id)); b.setAttribute('aria-pressed', String(picked.has(it.id))); drawInfo(); readPicked();
       } }, el('img', { src: u, alt: '' }));
       return b;
     }));
     thumbs.hidden = !srcs.length; shareBtn.hidden = !srcs.length;
-    drawInfo();
+    drawInfo(); readPicked();
   })();
   drawInfo();
   const shareBtn = el('button', { class: 'btn sub', style: 'flex:1', icon: 'share', text: '사진 저장·공유', onclick: async () => {
@@ -357,6 +390,7 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
   };
   // ② 누르면 한 번에: 프롬프트 복사 → 지금 작업 저장 → ChatGPT · Claude 열기 (앱이 깔려 있으면 그 앱, 없으면 사파리)
   const openAi = async (e, id, url) => {
+    if (busy()) { e.preventDefault(); return; }
     st.from = id; st.step = 2; onState({ ...st });
     if (!isNative) { // 웹: 링크가 새 창으로 열리는 사이에 복사 · 저장
       try { navigator.clipboard.writeText(prompt).catch(() => {}); } catch (err) { /* 복사가 안 돼도 연다 */ }
@@ -388,12 +422,12 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
     el('div', { class: 'ins-step' }, el('b', { text: 'STEP 1' }), el('span', { text: '분석 자료 준비' })),
     info, thumbs,
     el('div', { class: 'row' },
-      el('button', { class: 'btn sub', style: 'flex:1', icon: 'copy', text: '프롬프트 복사', onclick: async () => { try { await navigator.clipboard.writeText(prompt); D.toast('프롬프트를 복사했어요. AI 대화창에 붙여넣으세요'); } catch (e) { D.toast('복사하지 못했어요'); } } }),
+      el('button', { class: 'btn sub', style: 'flex:1', icon: 'copy', text: '프롬프트 복사', onclick: async () => { if (busy()) return; try { await navigator.clipboard.writeText(prompt); D.toast('프롬프트를 복사했어요. AI 대화창에 붙여넣으세요'); } catch (e) { D.toast('복사하지 못했어요'); } } }),
       shareBtn),
     el('div', { class: 'ins-step' }, el('b', { text: 'STEP 2' }), el('span', { text: 'ChatGPT · Claude에서 분석' })),
     el('div', { class: 'row' }, ...[['chatgpt', 'ChatGPT 열기', 'https://chatgpt.com/'], ['claude', 'Claude 열기', 'https://claude.ai/']].map(([id, name, url]) =>
       el('a', { class: 'btn accent', style: 'flex:1', href: url, target: '_blank', rel: 'noopener', text: name, onclick: (e) => openAi(e, id, url) }))),
-    el('p', { class: 'hint', style: 'margin-top:6px', text: '누르면 프롬프트를 복사하고 지금 작업을 저장한 뒤 열어요. 대화창에 붙여넣고 책 사진을 첨부해 보내세요. 답이 오면 전부 복사해 돌아오세요.' }),
+    how,
     step3,
     el('div', { class: 'row' }, pasteBtn),
     ...(isNative ? [el('p', { class: 'hint', style: 'margin:6px 0 0', text: '누른 뒤 작은 「붙여넣기」 말풍선이 뜨면 한 번 더 눌러 주세요.' })] : []), // 아이폰은 복사한 글을 읽기 전에 한 번 더 확인한다
