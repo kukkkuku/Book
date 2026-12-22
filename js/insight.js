@@ -249,6 +249,7 @@ export async function saveDraftFiles(files) {
 export async function loadDraft() {
   const d = await DB.getMeta('igDraft', null);
   if (!d || !d.bookId || Date.now() - (d.at || 0) > DRAFT_TTL) return null;
+  if (d.pre) return { ...d, files: [] }; // 이미지를 만들기 전(보낼 이미지 고르는 화면)에 AI에 다녀온 경우
   const fs = (await DB.getMeta('igDraftFiles', null)) || [];
   const files = fs.filter((x) => x && x.buf instanceof ArrayBuffer && x.buf.byteLength).map((x) => new File([x.buf], x.name, { type: x.type }));
   return files.length ? { ...d, files } : null;

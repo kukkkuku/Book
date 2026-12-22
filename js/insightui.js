@@ -255,7 +255,7 @@ async function captionSheet(bookId, impId, sel) {
 // setCap(글, { quiet }): 게시글 칸에 넣는다. 손으로 고친 글이 있으면 quiet 일 때는 그대로 두고, 아니면 바꿀지 묻는다. 넣었으면 true
 // save(): 지금 작업을 임시 저장, state/onState: 이 판의 상태(가져온 결과 · 고른 인사이트 · 어느 단계까지 했는지)를 함께 저장
 // onCards(cards): 고른 인사이트로 카드뉴스 편집기 열기
-export function aiPanel({ book, ids = [], setCap, save, state = null, onState, onCards }) {
+export function aiPanel({ book, ids = [], setCap, save, state = null, onState, onCards, capHint = '아래 「게시글 내용」에서 확인하세요.' }) { // capHint: 게시글 칸이 어디 있는지 (첫 화면에서는 다음 화면에 있다)
   const st = { impId: '', sel: [], step: 1, ...(state || {}) };
   const box = el('div', { class: 'ins-panel' });
   const status = el('p', { class: 'hint ins-err', 'aria-live': 'polite', hidden: true });
@@ -310,7 +310,7 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
     const views = () => live.filter((x) => st.sel.includes(x.id)).map(I.viewOf);
     applySel = (quiet) => { const ok = !!st.sel.length && setCap(I.buildInsightCaption(b, views()), { quiet }); onState({ ...st }); return ok; };
     const toPost = el('button', { class: 'btn accent', style: 'flex:1', text: '게시글에 적용', onclick: () => {
-      if (applySel(false)) say(`고른 인사이트 ${st.sel.length}개를 게시글에 넣었어요. 아래 「게시글 내용」에서 확인하세요.`, false);
+      if (applySel(false)) say(`고른 인사이트 ${st.sel.length}개를 게시글에 넣었어요. ${capHint}`, false);
     } });
     const mk = el('button', { class: 'btn sub', style: 'flex:1', icon: 'cards', text: '카드뉴스에 적용', onclick: () => { const cards = live.filter((x) => st.sel.includes(x.id)).map((x) => I.insightCard(imp, x)); if (cards.length) onCards(cards); } });
     const head = el('b');
