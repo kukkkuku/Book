@@ -55,9 +55,7 @@ export function buildPrompt(book, { photos = 0, excerpts = [], pages = [] } = {}
   const example = {
     schemaVersion: SCHEMA_VERSION,
     book: { title: '', author: '', translator: '', publisher: '', pages: [pages.length ? '글에서 확인되는 쪽수' : '사진 속 쪽수'] },
-    summary: '',
-    keywords: [''],
-    insights: [{ id: 'i1', category: '디자인 및 UX', title: '', headline: '', interpretation: '', application: '', question: '', quote: { text: '', page: '' }, caption: '', hashtags: ['#'] }],
+    insights: [{ id: 'i1', category: '디자인 및 UX', title: '', headline: '', interpretation: '', question: '', quote: { text: '', page: '' }, hashtags: ['#'] }], // 요약 · 적용 · 캡션 칸은 묻지 않는다: 답이 길어지기만 하고 게시글 · 카드에는 안 쓴다
   };
   const pg = pages.map((t, i) => `(${i + 1}번째 장)\n${t}`).join('\n\n');
   return `당신은 ${pages.length ? '아래 책 페이지 글을' : '첨부한 책 페이지를'} 분석하는 독서 콘텐츠 에디터이자, 디자인과 비즈니스 인사이트 큐레이터입니다.
@@ -72,22 +70,22 @@ ${ex ? `\n[내가 발췌해 둔 문장]\n${ex}\n` : ''}${pg ? `\n[책 페이지 
 - 인용은 최소한으로 하고, 인용과 해석을 분명히 나누세요.
 
 [관점]
-아래에서 3~5개를 골라, 관점마다 인사이트를 하나씩 쓰세요.
+아래에서 3개만 골라, 관점마다 인사이트를 하나씩 쓰세요.
 ${CATEGORIES.join(' · ')}
 
 [문체]
 디자인 매거진의 에디토리얼 문체. 짧은 문장.
 
+[길이] 인스타그램 게시글과 카드에 그대로 들어갈 글입니다. 아래 길이를 넘기지 마세요. 짧을수록 좋습니다.
+
 [항목 설명]
 - category: 위 관점 이름 그대로
-- title: 짧은 제목
-- headline: 카드 첫 줄이 될 한 문장
-- interpretation: 에디터의 해석 2~3문장 (저자의 말이 아님)
-- application: 일과 삶에 적용하는 법 1~2문장
-- question: 독자에게 남기는 질문 하나
-- quote: 근거가 된 책 속 문장(짧게)과 쪽수. 없으면 빈칸
-- caption: 인스타그램 본문 3~5줄
-- hashtags: 주제 해시태그 3~5개
+- title: 10자 안팎의 제목
+- headline: 카드 첫 줄이 될 한 문장. 30자 안팎
+- interpretation: 에디터의 해석 딱 한 문장. 50자 안팎 (저자의 말이 아님)
+- question: 독자에게 남기는 짧은 질문 하나. 30자 안팎
+- quote: 근거가 된 책 속 문장 하나(한 문장을 넘기지 않게)와 쪽수. 없으면 빈칸
+- hashtags: 주제 해시태그 3개
 
 [출력]
 아래 모양의 JSON만 보내세요. 마크다운, 코드 블록, 설명은 넣지 마세요.
@@ -204,8 +202,9 @@ const pagesText = (list) => { const ps = [...new Set(list.map((v) => v.quote && 
 export function buildInsightCaption(book, views) {
   const vs = (views || []).filter(Boolean);
   if (!vs.length) return '';
-  const title = vs[0].title || vs[0].headline;
-  const body = vs.map((v) => [v.headline, v.interpretation].filter(Boolean).join('\n')).join('\n\n');
+  const title = vs[0].title && vs[0].title !== vs[0].headline ? vs[0].title : ''; // 제목이 없으면 첫 줄을 두 번 쓰지 않는다
+  const one = (t) => { const x = str(t).trim(), m = x.match(/^[\s\S]*?[.!?。…](?=\s|$)/); return (m ? m[0] : x).trim(); }; // 게시글에는 해석의 첫 문장만 (길게 받은 답도 짧게)
+  const body = vs.map((v) => [v.headline, one(v.interpretation)].filter(Boolean).join('\n')).join('\n\n');
   const q = [...vs].reverse().find((v) => v.question);
   const src = [authorsOf(book).join(', '), book.publisher || '', pagesText(vs)].filter(Boolean).join(' · ');
   const tags = [...new Set([...CAP_TAGS, ...vs.flatMap((v) => v.hashtags || []).map(tagOf).filter(Boolean)])];
