@@ -277,11 +277,13 @@ export async function clearDraft() { try { await DB.setMeta('igDraft', null); aw
 // ── 6. AI에게 묻기: 질문을 고른 AI 앱으로 보내고, 받은 답을 글 그대로 책에 적어 둔다 (book.aiNotes. 지우지 않고 쌓는다) ──
 // mark: 아이콘에 쓰는 글자. url(t): 그 AI의 새 대화 주소(t 가 있으면 질문을 미리 채운다). share 는 아이폰 공유 창으로 보낸다
 const qs = (t) => (t ? `?q=${encodeURIComponent(t)}` : '');
+// 맨 앞이 기본: 아이폰 공유 창으로 보내면 고른 AI 앱에 질문이 바로 들어간다(영어 서재와 같은 방식).
+// 나머지는 그 AI를 바로 열기만 한다: 앱이 주소의 질문을 받지 않을 수 있어 붙여넣어야 한다
 export const ASK_AIS = [
-  { id: 'claude', name: 'Claude', mark: 'C', url: (t) => `https://claude.ai/new${qs(t)}` },
-  { id: 'chatgpt', name: 'ChatGPT', mark: 'GPT', url: (t) => `https://chatgpt.com/${qs(t)}` },
-  { id: 'gemini', name: 'Gemini', mark: 'Gem', url: () => 'https://gemini.google.com/app' },
-  { id: 'share', name: '다른 앱', mark: 'AI', url: null },
+  { id: 'share', name: '공유 창', mark: 'AI', url: null, note: '질문이 바로 들어가요' },
+  { id: 'claude', name: 'Claude', mark: 'C', url: (t) => `https://claude.ai/new${qs(t)}`, note: '열고 붙여넣기' },
+  { id: 'chatgpt', name: 'ChatGPT', mark: 'GPT', url: (t) => `https://chatgpt.com/${qs(t)}`, note: '열고 붙여넣기' },
+  { id: 'gemini', name: 'Gemini', mark: 'Gem', url: () => 'https://gemini.google.com/app', note: '열고 붙여넣기' },
 ];
 export const ASK_QS = [
   { id: 'insight', label: '핵심 인사이트', ask: '이 글에서 얻을 수 있는 핵심 인사이트 3가지를 써 주세요. 하나에 한 문장(50자 안팎). 저자의 말을 옮기지 말고 당신의 해석을 쓰세요.' },

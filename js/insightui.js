@@ -500,6 +500,8 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
 const AI_KEY = 'atlas.askAi', CNT_KEY = 'atlas.askCount', PEND_KEY = 'atlas.askPending';
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* 못 적어도 그대로 */ } };
+// 보내는 방식의 기본을 공유 창(질문이 AI 앱에 바로 들어감)으로 바꿨다: 예전에 고른 것은 한 번만 기본으로 되돌린다
+if (lsGet('atlas.askAiV') !== '2') { lsSet(AI_KEY, null); lsSet('atlas.askAiV', '2'); }
 /** 지금 고른 AI */
 export const askAi = () => I.ASK_AIS.find((a) => a.id === lsGet(AI_KEY)) || I.ASK_AIS[0];
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -509,7 +511,7 @@ export function setAskAi(id) { lsSet(AI_KEY, id); document.dispatchEvent(new Cus
 /** AI 고르기 목록: 오늘 몇 번 물었는지도 보여 줘서 돌아가며 쓰기 쉽게 */
 export function askAiMenu(anchor) {
   const cur = askAi().id, c = askCounts();
-  D.dropMenu(anchor, I.ASK_AIS.map((a) => ({ label: `${a.id === cur ? '✓ ' : ''}${a.name}${c[a.id] ? ` · 오늘 ${c[a.id]}번` : ''}`, run: () => setAskAi(a.id) })));
+  D.dropMenu(anchor, I.ASK_AIS.map((a) => ({ label: `${a.id === cur ? '✓ ' : ''}${a.name} · ${a.note}`, n: c[a.id] ? `오늘 ${c[a.id]}번` : '', run: () => setAskAi(a.id) })));
 }
 /** 단추를 짧게 누르면 onTap, 꾹 누르면 AI 고르기 */
 export function holdToPick(btn, onTap) {
@@ -571,7 +573,7 @@ export async function askSheet(bookId, opts) {
   const draw = () => { // 물어 둔 게 있으면 「답 가져오기」가 주 단추
     const a = askAi(), wait = !!pend();
     aiBtn.textContent = a.mark; aiBtn.setAttribute('aria-label', `보낼 AI: ${a.name}. 누르면 바꿔요`);
-    sendBtn.textContent = a.id === 'share' ? '보낼 앱 고르기' : `${a.name}에게 보내기`;
+    sendBtn.textContent = a.id === 'share' ? 'AI 앱으로 보내기' : `${a.name} 열기`;
     sendBtn.className = 'btn ' + (wait ? 'sub' : 'accent'); takeBtn.className = 'btn ' + (wait ? 'accent' : 'sub');
   };
   const onAi = () => draw();
@@ -587,7 +589,7 @@ export async function askSheet(bookId, opts) {
     try { await navigator.clipboard.writeText(text); } catch (e) { /* 복사 못 해도 보내기는 한다 */ }
     lsSet(PEND_KEY, JSON.stringify({ book: bookId, q: q ? q.label : '직접 물음', ask: question, ai: a.id, pages: pages.length, h: hashStr(text), at: Date.now() }));
     bumpCount(a.id); draw();
-    say('질문을 복사해 뒀어요. 답을 받으면 복사해서 돌아오세요.');
+    say(url ? '질문을 복사해 뒀어요. 열린 AI에 붙여넣고, 답을 받으면 복사해서 돌아오세요.' : '보낼 AI 앱을 고르면 질문이 바로 들어가요. 답을 받으면 복사해서 돌아오세요.');
     if (!url) { try { await navigator.share({ text }); } catch (e) { /* 공유 창을 닫음 */ } return; }
     if (isNative) openExt(url);
   };
