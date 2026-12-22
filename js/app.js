@@ -19,8 +19,8 @@ import { THEME_BY_ID, bookColors } from './themes.js';
 import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { buildCaption, captionSource, aiCaption } from './caption.js';
-import { liveCount as insightCount, captionForItems, shareCheck, saveDraft, saveDraftFiles, loadDraft, clearDraft } from './insight.js';
-import { setInsightDeps, aiPanel, askSheet, thoughtSheet, holdToPick, askAi } from './insightui.js';
+import { liveCount as insightCount, captionForItems, shareCheck, saveDraft, saveDraftFiles, loadDraft, clearDraft, liveNotes } from './insight.js';
+import { setInsightDeps, askSheet, thoughtSheet, holdToPick, askAi } from './insightui.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles, COVER_STYLES, COVER_BGS } from './insta.js';
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
@@ -1984,7 +1984,7 @@ function excerptsPickSheet(bookId, list) {
 }
 
 // ───────────────────────── 인스타그램으로 보내기 (스토리·릴스·피드) ─────────────────────────
-async function instaSheet(bookId, { only = null, pre = null } = {}) { // pre: 이 화면에서 쓰던 AI 인사이트 (가져온 글 · 고른 것)
+async function instaSheet(bookId, { only = null } = {}) {
   const book = await DB.getBook(bookId);
   if (!book) return;
   const all = (await DB.listItems(bookId)).filter((x) => x.blob instanceof Blob && x.blob.size);
@@ -2051,23 +2051,6 @@ async function instaSheet(bookId, { only = null, pre = null } = {}) { // pre: �
     bgRow.hidden = !cv.style; lineIn.hidden = cv.style !== 'title';
   };
   drawCv();
-  // AI 인사이트 만들기: 이미지를 만들기 전에 이 화면에서도 쓴다 (릴스는 만드는 데 오래 걸려 다음 화면까지 가야 보이면 놓친다). 가져온 글은 다음 화면의 게시글 칸으로 넘긴다
-  let preCap = (pre && pre.text) || '', preState = (pre && pre.panel) || null, preSaved = false;
-  const PRE_NOTE = '가져온 글은 「만들기」를 누르면 다음 화면의 게시글 내용에 들어가요.';
-  const preNote = el('p', { class: 'hint', style: 'margin:8px 0 0', 'aria-live': 'polite', hidden: !preCap, text: PRE_NOTE });
-  const savePre = () => { preSaved = true; return saveDraft({ bookId, pre: true, ids: [...sel], text: preCap, panel: preState }); };
-  const aiBox = aiPanel({ book, ids: [...sel], state: preState, save: savePre, capHint: PRE_NOTE,
-    setCap: (t) => { preCap = t; preNote.hidden = false; if (preSaved) savePre(); return true; },
-    onState: (p) => { preState = p; if (preSaved) savePre(); },
-    onCards: async (cards) => { await clearDraft(); closeSheet(true); aiBox.cleanup(); deckSheet(book.id, null, 'one', null, null, { extra: cards }); } });
-  const aiWrap = el('div', { id: 'igAiWrap', hidden: !pre });
-  aiWrap.append(aiBox);
-  const aiLabel = el('span', { text: 'AI 인사이트 만들기' });
-  const aiToggle = el('button', { class: 'btn', id: 'igAiOpen', style: 'width:100%;justify-content:center', icon: 'sparkle', 'aria-expanded': String(!!pre), onclick: () => {
-    aiWrap.hidden = !aiWrap.hidden; aiToggle.setAttribute('aria-expanded', String(!aiWrap.hidden)); aiLabel.textContent = aiWrap.hidden ? 'AI 인사이트 만들기' : 'AI 인사이트 만들기 접기';
-    if (!aiWrap.hidden) aiWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } }, aiLabel);
-  if (pre) aiLabel.textContent = 'AI 인사이트 만들기 접기';
   const status = el('p', { class: 'hint', style: 'margin:10px 0 0', 'aria-live': 'polite' });
   let stop = false, building = false;
   const make = async () => {
@@ -2083,7 +2066,7 @@ async function instaSheet(bookId, { only = null, pre = null } = {}) { // pre: �
     // 게시글 내용: 이미지를 만드는 동안 함께 쓴다 (AI 키가 있으면 본문까지)
     let lastNo = 0; try { lastNo = +(await DB.getMeta('igPostNo', 0)) || 0; } catch (e) { /* 처음 */ }
     const cap = { no: lastNo + 1, book, core: [], connect: [], tags: [], err: '', text: captionForItems(book, chosen), ids: [...sel] }; // text: AI 인사이트 카드면 그 인사이트로 쓴 캡션
-    const capP = !cap.text && !preCap && aiReady(S.keys.ai) ? aiCaption(S.keys.ai, book, captionSource(book, chosen)).then((r) => Object.assign(cap, r), (e) => { cap.err = e.message || String(e); }) : Promise.resolve();
+    const capP = !cap.text && aiReady(S.keys.ai) ? aiCaption(S.keys.ai, book, captionSource(book, chosen)).then((r) => Object.assign(cap, r), (e) => { cap.err = e.message || String(e); }) : Promise.resolve();
     try {
       for (let i = 0; i < chosen.length; i++) {
         status.textContent = `이미지 ${i + 1} / ${chosen.length} 만드는 중…`;
@@ -2101,8 +2084,7 @@ async function instaSheet(bookId, { only = null, pre = null } = {}) { // pre: �
       if (stop) { building = false; makeBtn.disabled = false; makeBtn.textContent = '다시 만들기'; status.textContent = '중단했어요'; return; }
       status.textContent = '게시글 내용 쓰는 중…'; await capP;
       window.__igResult = { fmt, files: files.map((x) => ({ name: x.name, type: x.type, size: x.size })), handle: h };
-      aiBox.cleanup();
-      instaReady(book, files, f, h, () => instaSheet(bookId, { only: [...sel], pre: preCap || preState ? { text: preCap, panel: preState } : null }), { ...cap, src: captionSource(book, chosen) }, null, preCap || preState ? { text: preCap, panel: preState } : null);
+      instaReady(book, files, f, h, () => instaSheet(bookId, { only: [...sel] }), { ...cap, src: captionSource(book, chosen) });
     } catch (e) {
       building = false; makeBtn.disabled = false; makeBtn.textContent = '만들기';
       status.textContent = '만들지 못했어요: ' + (e.message || e);
@@ -2122,14 +2104,11 @@ async function instaSheet(bookId, { only = null, pre = null } = {}) { // pre: �
     el('h3', { class: 'menu-h', text: '내 인스타그램 아이디 (선택)' }), idIn,
     el('label', { class: 'ig-check', for: 'igMark' }, mark, ' 이미지 아래쪽에 @아이디 넣기'),
     checkBox,
-    el('h3', { class: 'menu-h', text: 'AI로 게시글 쓰기 (선택)' }),
-    el('p', { class: 'hint', style: 'margin:0 0 8px', text: 'ChatGPT · Claude로 게시글 · 카드뉴스 내용을 만들어 가져와요. 이미지를 만들기 전에 해 두면 다음 화면의 게시글에 들어가요.' }),
-    aiToggle, aiWrap, preNote,
     el('div', { class: 'row', style: 'margin-top:14px' }, makeBtn), status,
-  ], { onClose: () => { aiBox.cleanup(); if (preSaved) clearDraft(); } });
+  ]);
 }
 // 다 만든 뒤: 공유 버튼은 사용자가 누른 직후에 공유 창을 열어야 해서(아이폰 규칙) 한 단계 더 둔다
-function instaReady(book, files, f, handle, back, cap, draft = null, pre = null) { // pre: 앞 화면에서 미리 가져온 AI 인사이트 글 · 고른 것 // draft: ChatGPT · Claude에 다녀오는 사이 앱이 다시 시작됐을 때 이어 여는 임시 저장
+function instaReady(book, files, f, handle, back, cap, draft = null) { // draft: 다른 앱에 다녀오는 사이 앱이 다시 시작됐을 때 이어 여는 임시 저장
   const isVideo = files[0] && files[0].type.startsWith('video/');
   const prevUrl = URL.createObjectURL(files[0]); libUrls.push(prevUrl);
   const media = isVideo ? el('video', { src: prevUrl, class: 'ig-prev', controls: true, playsinline: true, muted: true, loop: true }) : el('img', { src: prevUrl, class: 'ig-prev', alt: '' });
@@ -2143,23 +2122,23 @@ function instaReady(book, files, f, handle, back, cap, draft = null, pre = null)
   const fill = () => { capTa.value = cap.text || buildCaption({ ...cap, no: noIn.value }); autoText = capTa.value; };
   fill();
   if (draft) { if (draft.no != null) noIn.value = String(draft.no); if (typeof draft.text === 'string') { capTa.value = draft.text; autoText = draft.edited ? null : draft.text; } }
-  // 작업 임시 저장: 이미지는 처음 한 번, 글 · 번호 · AI 결과 고르기는 바뀔 때마다
-  let panelState = (draft && draft.panel) || (pre && pre.panel) || null, saveT = 0;
-  const persist = () => saveDraft({ bookId: book.id, fmt: f.id, handle, ids: cap.ids || (draft && draft.ids) || [], capText: cap.text || null, no: noIn.value, text: capTa.value, edited: edited(), panel: panelState });
+  // 작업 임시 저장: 이미지는 처음 한 번, 글 · 번호는 바뀔 때마다
+  let saveT = 0;
+  const persist = () => saveDraft({ bookId: book.id, fmt: f.id, handle, ids: cap.ids || (draft && draft.ids) || [], capText: cap.text || null, no: noIn.value, text: capTa.value, edited: edited() });
   const persistSoon = () => { clearTimeout(saveT); saveT = setTimeout(persist, 600); };
   if (!draft) saveDraftFiles(files).then(persist);
   capTa.addEventListener('input', persistSoon);
   noIn.addEventListener('input', () => { const mine = edited(); capTa.value = capTa.value.replace(/^READING ATLAS\. \d*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]); if (!mine) autoText = capTa.value; persistSoon(); });
-  if (!draft && pre && pre.text) { capTa.value = cap.text ? pre.text : pre.text.replace(/^READING ATLAS\.[^\n]*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]); autoText = capTa.value; }
-  capNote.textContent = !draft && pre && pre.text ? '앞 화면에서 가져온 AI 결과로 채웠어요. 고쳐서 써도 돼요.' : cap.text ? 'AI 인사이트로 만든 캡션이에요. 고쳐서 써도 돼요.' : cap.err ? `AI가 본문을 쓰지 못했어요 (${cap.err}). 본문은 직접 적어 주세요.` : cap.core.length ? 'AI가 쓴 본문이에요. 고쳐서 써도 돼요.' : '현재 이용 중인 ChatGPT 또는 Claude에서 인사이트를 생성하고 가져올 수 있습니다. 별도의 API 키가 필요하지 않습니다.';
-  const panel = aiPanel({ book, ids: cap.ids || (draft && draft.ids) || [], state: panelState, save: persist,
-    setCap: (t, { quiet = false } = {}) => {
-      const next = cap.text ? t : t.replace(/^READING ATLAS\.[^\n]*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]);
-      if (edited() && capTa.value.trim() !== next.trim() && (quiet || !confirm('쓰던 게시글이 있어요.\n가져온 내용으로 바꿀까요? 지금 글은 사라져요.'))) return false;
-      capTa.value = next; autoText = next; capNote.textContent = '가져온 결과로 채웠어요. 고쳐서 써도 돼요.'; persistSoon(); return true;
-    },
-    onState: (p) => { panelState = p; persistSoon(); },
-    onCards: async (cards) => { clearTimeout(saveT); await clearDraft(); closeSheet(true); panel.cleanup(); deckSheet(book.id, null, 'one', null, null, { extra: cards }); } });
+  capNote.textContent = cap.text ? 'AI 인사이트로 만든 캡션이에요. 고쳐서 써도 돼요.' : cap.err ? `AI가 본문을 쓰지 못했어요 (${cap.err}). 본문은 직접 적어 주세요.` : cap.core.length ? 'AI가 쓴 본문이에요. 고쳐서 써도 돼요.' : '';
+  // 「AI 묻기」로 저장해 둔 답을 게시글 끝에 덧붙인다 (쓰던 글은 지우지 않는다)
+  const notes = liveNotes(book).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  const noteDay = (t) => { const d = new Date(t || Date.now()); return `${d.getMonth() + 1}.${d.getDate()}`; };
+  const addNote = notes.length ? el('button', { class: 'btn sub', id: 'igAddNote', icon: 'sparkle', text: '저장한 AI 답 넣기', onclick: (e) => dropMenu(e.currentTarget, notes.slice(0, 8).map((n) => ({
+    label: `${n.q || 'AI 답'} · ${noteDay(n.at)}`, run: () => {
+      const cur = capTa.value.replace(/\s+$/, '');
+      capTa.value = (cur ? cur + '\n\n' : '') + String(n.text || '').trim(); autoText = null;
+      capNote.textContent = '저장한 AI 답을 게시글 끝에 넣었어요. 고쳐서 써도 돼요.'; persistSoon();
+    } }))) }) : null;
   const copyCap = async (quiet) => {
     try { await navigator.clipboard.writeText(capTa.value); await DB.setMeta('igPostNo', +noIn.value || cap.no); if (!quiet) toast('게시글 내용을 복사했어요'); return true; }
     catch (e) { if (!quiet) toast('복사하지 못했어요'); return false; }
@@ -2183,15 +2162,14 @@ function instaReady(book, files, f, handle, back, cap, draft = null, pre = null)
         } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요: ' + (e.message || e)); }
       } }),
       isNative ? null : el('a', { class: 'btn', id: 'igOpen', href: handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/', target: '_blank', rel: 'noopener', icon: 'insta', text: '인스타그램 열기' }),
-      el('button', { class: 'btn sub', text: '다시 고르기', onclick: () => { clearDraft(); panel.cleanup(); back(); } })),
+      el('button', { class: 'btn sub', text: '다시 고르기', onclick: () => { clearDraft(); back(); } })),
     el('p', { class: 'hint', style: 'margin-top:10px', text: '공유 창에서 Instagram → 스토리 / 릴스 / 피드를 고르면 돼요. 인스타그램 앱이 공유 창에 안 보이면 ‘더 보기’에서 켜 주세요.' }),
-    panel,
     el('h3', { class: 'menu-h', text: '게시글 내용 (공유하기를 누르면 복사돼요)' }),
     el('label', { class: 'ig-norow', hidden: !!cap.text }, '게시물 번호', noIn), // AI 인사이트 캡션은 정해진 첫 줄(READING ATLAS.)을 쓴다
     capTa, capNote,
-    el('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, el('button', { class: 'btn', icon: 'copy', text: '내용 복사', onclick: () => copyCap(false) }), again),
-  ], { onClose: () => { clearTimeout(saveT); clearDraft(); panel.cleanup(); } }); // 사용자가 닫으면 임시 저장도 지운다
-  // 공유 창은 「공유하기」를 눌렀을 때만 연다: 저절로 뜨면 아래의 ‘AI 인사이트 만들기’와 게시글 칸을 가린다. ‘인스타그램 열기’(사진 없이 인스타만 여는 링크)는 공유로 잘못 누르기 쉬워 앱에서는 뺐다
+    el('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, el('button', { class: 'btn', icon: 'copy', text: '내용 복사', onclick: () => copyCap(false) }), addNote, again),
+  ], { onClose: () => { clearTimeout(saveT); clearDraft(); } }); // 사용자가 닫으면 임시 저장도 지운다
+  // 공유 창은 「공유하기」를 눌렀을 때만 연다: 저절로 뜨면 아래의 게시글 칸을 가린다. ‘인스타그램 열기’(사진 없이 인스타만 여는 링크)는 공유로 잘못 누르기 쉬워 앱에서는 뺐다
 }
 
 // ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────
@@ -2770,7 +2748,7 @@ async function resumeInsta() {
   const book = await DB.getBook(d.bookId);
   if (!book) return clearDraft();
   await openBookFromLibrary(book.id);
-  if (d.pre) { await instaSheet(book.id, { only: d.ids || [], pre: { text: d.text || '', panel: d.panel || null } }); return toast('쓰던 인스타 보내기를 이어서 열었어요', 4200); }
+  if (d.pre) { await clearDraft(); return; } // 예전 방식(앞 화면의 AI 단계)으로 남은 임시 저장은 더 쓰지 않는다
   const f = IG_FORMATS.find((x) => x.id === d.fmt) || IG_FORMATS[0];
   const cap = { no: +d.no || 1, book, core: [], connect: [], tags: [], err: '', text: d.capText || null, ids: d.ids || [], src: '' };
   instaReady(book, d.files, f, d.handle || '', () => instaSheet(book.id, { only: d.ids || [] }), cap, d);
