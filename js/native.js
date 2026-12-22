@@ -81,7 +81,7 @@ if (isNative) {
     try { if (webClip && webClip.readText) { const t = await webClip.readText(); if (t) return t; } } catch (e) { /* 앱으로 */ }
     return String((await call('paste')) || '');
   };
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (text) => call('copy', { text: String(text) }), readText } });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (text) => call('copy', { text: String(text) }), readText, hasText: () => call('pasteHas') } });
   // 앱 안에는 다운로드 폴더가 없다: 내려받기 링크도 공유 창(이미지 저장 · 파일에 저장)으로 연다
   document.addEventListener('click', (e) => {
     const a = e.target.closest && e.target.closest('a[download]');

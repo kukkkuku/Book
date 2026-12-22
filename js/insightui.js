@@ -10,6 +10,46 @@ let D = null;
 export function setInsightDeps(d) { D = d; }
 let lastFrom = ''; // 마지막으로 연 AI (가져온 결과에 적어 둔다)
 
+// 복사해 둔 글 읽기. 못 읽었으면 까닭을 나눠 알려 준다: 이 기기에 복사한 글이 아예 없는지(맥에서 복사해 안 넘어온 경우 등), 있는데 못 읽었는지
+const readClip = async () => {
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
+  t = String(t || '');
+  if (t.trim()) return { text: t };
+  let none = false;
+  try { if (navigator.clipboard.hasText) none = !(await navigator.clipboard.hasText()); } catch (e) { /* 알 수 없으면 「못 읽음」으로 */ }
+  return { text: '', none };
+};
+const NO_CLIP = '이 기기에 복사해 둔 글이 없어요. AI 답을 이 기기에서 복사해 주세요 (맥에서 복사한 글은 안 넘어올 때가 있어요).';
+const looksJson = (raw) => /[{[]/.test(raw) && /"(insights|headline|schemaVersion)"/.test(raw);
+// 붙여넣는 칸: 이미 읽어 들인 글이 남아 있을 때 새로 붙여넣으면 뒤에 잇지 않고 바꿔 넣는다
+const pasteBox = (ta, onPaste) => {
+  // 자판이 올라와 칸을 가리면 칸이 보이게 올린다 (가려진 칸에는 붙여넣어도 안 보인다)
+  const reveal = () => {
+    const vv = window.visualViewport;
+    if (!vv || document.activeElement !== ta) return;
+    const over = ta.getBoundingClientRect().bottom + 16 - (vv.offsetTop + vv.height);
+    if (over <= 0) return;
+    for (let p = ta.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY;
+      if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) { p.scrollTop += over; break; }
+    }
+  };
+  const later = () => { setTimeout(reveal, 350); setTimeout(reveal, 800); };
+  ta.addEventListener('focus', later);
+  ta.addEventListener('click', later);
+  if (window.visualViewport) {
+    const onVv = () => { if (!ta.isConnected) return window.visualViewport.removeEventListener('resize', onVv); reveal(); };
+    window.visualViewport.addEventListener('resize', onVv);
+  }
+  ta.addEventListener('input', () => { ta.dataset.done = ''; });
+  ta.addEventListener('paste', (e) => {
+    const t = e.clipboardData ? e.clipboardData.getData('text') : '';
+    if (t && ta.dataset.done) { e.preventDefault(); ta.value = t; }
+    ta.dataset.done = '';
+    setTimeout(() => onPaste(ta.value), 0);
+  });
+};
 const copyText = async (t, msg) => { try { await navigator.clipboard.writeText(t); D.toast(msg); return true; } catch (e) { D.toast('복사하지 못했어요'); return false; } };
 const fromName = (id) => (I.AI_LINKS.find((a) => a.id === id) || {}).name || '';
 const step = (n, t) => el('div', { class: 'ins-step' }, el('b', { text: String(n) }), el('span', { text: t }));
@@ -40,16 +80,18 @@ export async function insightSheet(bookId) {
     for (const it of need) { try { await D.ocrText(it); } catch (e) { /* 이 장은 글 없이 */ } reading--; drawPrompt(); }
   })();
   const status = el('p', { class: 'hint ins-err', 'aria-live': 'polite', hidden: true });
-  const ta = el('textarea', { class: 'ins-paste', placeholder: '또는 여기에 AI 답을 붙여넣고 「읽기」를 눌러 주세요', 'aria-label': 'AI 답 붙여넣기', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
+  const ta = el('textarea', { class: 'ins-paste', placeholder: '또는 여기를 두 번 눌러 AI 답을 붙여넣어 주세요 (바로 읽어요)', 'aria-label': 'AI 답 붙여넣기', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
   const fileIn = el('input', { type: 'file', accept: 'application/json,.json,.txt,text/plain', hidden: true, onchange: async () => {
     const f = fileIn.files && fileIn.files[0]; fileIn.value = '';
     if (f) read(await f.text().catch(() => ''));
   } });
   const read = (text) => {
     const r = I.parseInsights(text, book);
-    if (!r.ok) { status.hidden = false; status.textContent = r.errors.join(' · '); return; }
+    if (!r.ok) { status.hidden = false; status.textContent = r.errors.join(' · '); status.scrollIntoView({ block: 'nearest' }); return; }
+    ta.dataset.done = '1';
     previewSheet(bookId, r);
   };
+  pasteBox(ta, (v) => { if (v.trim()) read(v); }); // 칸에 붙여넣으면 바로 읽는다
   const imps = I.importsOf(book).slice().reverse();
   D.openSheet([
     el('h2', { text: 'AI 인사이트' }),
@@ -67,15 +109,15 @@ export async function insightSheet(bookId) {
     step(3, '받은 답 넣기'),
     el('div', { class: 'row' },
       el('button', { class: 'btn accent', style: 'flex:1.6', text: '복사한 답 붙여넣기', onclick: async () => {
-        let t = '';
-        try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
-        if (!String(t || '').trim()) { status.hidden = false; status.textContent = '복사한 글을 읽지 못했어요. 아래 칸을 길게 눌러 붙여넣어 주세요.'; ta.focus(); return; }
-        read(t);
+        const c = await readClip();
+        if (!c.text) { status.hidden = false; status.textContent = c.none ? NO_CLIP : '복사한 글을 읽지 못했어요. 아래 칸을 두 번 눌러 「붙여넣기」 하면 바로 읽어요.'; status.scrollIntoView({ block: 'nearest' }); return; }
+        ta.value = c.text; // 붙여넣은 글이 칸에 보이게
+        read(c.text);
       } }),
       el('button', { class: 'btn sub', style: 'flex:1', text: '파일', onclick: () => fileIn.click() })),
+    status, // 버튼 바로 아래: 칸 밑에 두면 자판에 가려 안 보인다
     ta, fileIn,
     el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { class: 'btn sub', style: 'flex:1', text: '읽기', onclick: () => read(ta.value) })),
-    status,
     imps.length ? el('h3', { class: 'menu-h', text: '가져온 결과 (지우지 않고 쌓여요)' }) : null,
     ...imps.map((imp) => {
       const n = imp.items.filter((x) => !x.del).length;
@@ -274,7 +316,7 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
   const st = { impId: '', sel: [], step: 1, ...(state || {}) };
   const box = el('div', { class: 'ins-panel' });
   const status = el('p', { class: 'hint ins-err', 'aria-live': 'polite', hidden: true });
-  const say = (t, bad = true) => { status.hidden = !t; status.textContent = t || ''; status.classList.toggle('ok', !bad); };
+  const say = (t, bad = true) => { status.hidden = !t; status.textContent = t || ''; status.classList.toggle('ok', !bad); if (t) status.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   const ta = el('textarea', { class: 'ins-paste', placeholder: 'ChatGPT · Claude의 답을 여기에 붙여넣어도 돼요 (JSON 또는 일반 글)', 'aria-label': 'AI 결과 붙여넣기', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
   const pickWrap = el('div', { class: 'ins-pickwrap' });
   // ① 분석 자료: 책 원본 페이지 사진을 먼저 쓰고, 없으면 고른 이미지
@@ -369,8 +411,8 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
   const run = async (text) => {
     const raw = String(text || '').trim();
     if (!raw) return say('붙여넣은 결과가 없어요. ChatGPT · Claude의 답을 복사해 오세요.');
-    const looksJson = /[{[]/.test(raw) && /"(insights|headline|schemaVersion)"/.test(raw);
-    if (looksJson) {
+    applyBtn.classList.remove('ins-ring');
+    if (looksJson(raw)) {
       const r = I.parseInsights(raw, book);
       if (!r.ok) return say(r.errors.join(' · '));
       const imp = await I.addImportOnce(book.id, r.data, hashStr(I.stripFences(raw)), st.from || '');
@@ -379,12 +421,12 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
       await drawPick();
       const ok = applySel(false); // 손으로 고친 글이 있으면 바꿀지 묻는다
       say(`인사이트 ${st.sel.length}개를 가져왔어요. ${ok ? '게시글에도 넣었어요' : '게시글은 쓰던 글 그대로 뒀어요'}${r.warnings.length ? ' · 확인: ' + r.warnings.slice(0, 2).join(' · ') : ''}. 이 책의 「AI 인사이트」에도 쌓였어요.`, false);
-      ta.value = '';
+      ta.value = raw; ta.dataset.done = '1'; ta.blur(); // 붙여넣은 글은 칸에 그대로 보여 주고, 자판을 내려 아래 목록이 보이게 한다
     } else {
       st.impId = ''; st.sel = []; st.step = 3; applySel = () => false; pickWrap.replaceChildren();
       const ok = setCap(I.textCaption(book, raw), { quiet: false }); onState({ ...st });
       say(ok ? '받은 글을 게시글에 넣었어요. 고쳐서 써도 돼요.' : '쓰던 게시글을 그대로 뒀어요. 받은 글은 위 칸에 남겨 뒀어요.', false);
-      if (ok) ta.value = ''; else ta.value = raw;
+      ta.value = raw; ta.dataset.done = ok ? '1' : ''; ta.blur();
     }
     pasteBtn.classList.remove('ins-ring');
   };
@@ -402,11 +444,19 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
     location.href = url;
   };
   const pasteBtn = el('button', { class: 'btn accent', style: 'flex:1', icon: 'copy', text: 'AI 결과 붙여넣기', onclick: async () => {
-    let t = '';
-    try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
-    if (!String(t || '').trim()) { say('복사한 글을 읽지 못했어요. 아래 칸을 길게 눌러 붙여넣고 「분석 결과 적용」을 눌러 주세요.'); ta.focus(); return; }
-    run(t);
+    const c = await readClip();
+    if (!c.text) { say(c.none ? NO_CLIP : '복사한 글을 읽지 못했어요. 아래 칸을 두 번 눌러 「붙여넣기」 하면 바로 읽어요.'); return; }
+    ta.value = c.text; // 붙여넣은 글이 칸에 보이게
+    run(c.text);
   } });
+  const applyBtn = el('button', { class: 'btn sub', style: 'flex:1', text: '분석 결과 적용', onclick: () => run(ta.value) });
+  // 칸에 직접 붙여넣었을 때: JSON 답이면 바로 읽고, 일반 글이면 다음에 누를 버튼을 알려 준다
+  pasteBox(ta, (v) => {
+    if (!v.trim()) return;
+    if (looksJson(v)) return run(v);
+    applyBtn.classList.add('ins-ring');
+    say('붙여넣었어요. 아래 「분석 결과 적용」을 눌러 주세요.', false);
+  });
   const step3 = el('div', { class: 'ins-step' }, el('b', { text: 'STEP 3' }), el('span', { text: '분석 결과 가져오기' }));
   // ChatGPT · Claude에 다녀오면 다음 할 일(붙여넣기)이 바로 보이게 한다. 복사한 글은 버튼을 누를 때만 읽는다
   const onBack = () => {
@@ -431,9 +481,10 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
     step3,
     el('div', { class: 'row' }, pasteBtn),
     ...(isNative ? [el('p', { class: 'hint', style: 'margin:6px 0 0', text: '누른 뒤 작은 「붙여넣기」 말풍선이 뜨면 한 번 더 눌러 주세요.' })] : []), // 아이폰은 복사한 글을 읽기 전에 한 번 더 확인한다
+    status, // 버튼 바로 아래: 칸 밑에 두면 자판에 가려 안 보인다
     ta,
-    el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { class: 'btn sub', style: 'flex:1', text: '분석 결과 적용', onclick: () => run(ta.value) })),
-    status, pickWrap);
+    el('div', { class: 'row', style: 'margin-top:8px' }, applyBtn),
+    pickWrap);
   if (st.impId) drawPick();
   if (st.step === 2) setTimeout(onBack, 700); // 앱이 다시 시작돼 이어 열었을 때도 붙여넣기 자리로
   box.cleanup = () => { urls.forEach((u) => URL.revokeObjectURL(u)); document.removeEventListener('visibilitychange', onBack); };
