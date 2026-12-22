@@ -2344,8 +2344,24 @@ function coverSheet() {
       item('album', '앨범에서 고르기', '갖고 있는 사진으로 표지를 바꿔요', () => openAlbum($('#inCoverAlbum'), (f) => reshootCover(f[0])), 'photo'),
       item('fetch', '책 정보에서 표지 가져오기', '도서 검색에서 찾은 표지 그림으로 바꿔요', () => fetchPublicCover(), 'refresh'),
       item('design', '표지 꾸미기', '카드 편집기에서 테마 · 색 · 사진을 골라요', () => designCover(), 'design'),
+      canRestoreCover(it) ? item('restore', '원래 표지로 되돌리기', '꾸미기 전의 표지 사진으로 돌아가요', () => restoreCover(), 'undo') : null,
       isShot(it) ? item('crop', '자르기 · 형광펜', '사진에서 표지만 남기고 잘라요', () => { goTo(S.items.indexOf(it)); editPhoto(); }, 'crop') : null),
   ]);
+}
+// 꾸민 표지를 걷어 내고 그 안에 넣었던 표지 사진으로 돌아간다. 꾸민 모양(deck)은 남겨 두어, 다시 꾸미기를 열면 이어서 고칠 수 있다
+const canRestoreCover = (it) => !!it && it.meta && it.meta.from === 'design' && it.bg instanceof Blob && it.bg.size > 0;
+async function restoreCover() {
+  const it = coverItem();
+  if (!S.book || S.busy || !canRestoreCover(it)) return;
+  setBusy(true);
+  try {
+    const c = await fileToCanvas(it.bg, 2200);
+    it.blob = it.bg; it.thumb = await makeThumb(c, 320); it.mime = it.bg.type || 'image/jpeg'; it.w = c.width; it.h = c.height;
+    it.meta = { from: 'photo', lastDeck: it.meta.deck || null }; it.bg = null; it.status = 'ok'; it.rev = (it.rev || 0) + 1;
+    await DB.putItem(it); dropUrls(it.id + ':');
+    await reloadItems(it.id); renderStage();
+    toast('원래 표지로 되돌렸어요');
+  } catch (e) { toast('되돌리지 못했어요: ' + (e.message || e)); } finally { setBusy(false); }
 }
 // 바꾸기 전의 표지 사진은 ‘삭제한 사진’에 남겨 두어 되돌릴 수 있게 한다
 async function keepOldCover(it) {
@@ -2432,7 +2448,7 @@ async function designCover() { // 표지 꾸미기도 카드 편집기와 같은
   setBusy(true);
   let r;
   try {
-    r = await openDeckEditor({ book: b, only: 'cover', saved: m.deck || null, coverBlob: photo, no: 1, toast, bookPhotos: await bookPhotoList(b.id),
+    r = await openDeckEditor({ book: b, only: 'cover', saved: m.deck || m.lastDeck || null, coverBlob: photo, no: 1, toast, bookPhotos: await bookPhotoList(b.id),
       photoOf: async () => (m.deck && it.bg instanceof Blob ? it.bg : null) });
   } finally { setBusy(false); }
   if (!r) return;

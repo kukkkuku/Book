@@ -384,7 +384,7 @@ export function openDeckEditor(opts) {
       const pts = [...cuts].sort((p, q) => p - q), segs = [];
       for (let k = 0; k < pts.length - 1; k++) {
         const p = pts[k], q = pts[k + 1], m = mid.find(([x, y]) => p >= x && q <= y), inEm = !!est && ems.some(([x, y]) => p >= x && q <= y);
-        const o = { ...(inEm ? est : {}), ...(m ? m[2] : {}) };
+        const o = { ...(inEm ? est : {}), ...(m ? m[2] : {}), ...(inEm && !m ? { em0: 1 } : {}) }; // em0: 카드 하이라이트를 그대로 읽은 조각
         if (inEm && m && m[2].z) o.z = Math.round(est.z * m[2].z * 100) / 100;
         segs.push([p, q, o]);
       }
@@ -413,6 +413,7 @@ export function openDeckEditor(opts) {
     const selBold = () => { const on = selAll((o) => o.b); applySel((o) => ({ ...o, b: on ? 0 : 1 })); };
     const selBr = () => { const on = selAll((o) => o.br); applySel((o) => ({ ...o, br: on ? 0 : 1 })); };
     const selHl = (id) => { const on = selAll((o) => o.h === id); applySel((o) => (on ? { ...o, h: null, c: null } : { ...o, h: id })); };
+    const selNoHl = () => applySel((o) => (o.em0 ? {} : { ...o, h: null, c: null })); // 강조만 지운다. 카드 하이라이트였던 곳은 본문으로
     const selCol = (c) => applySel((o) => ({ ...o, h: o.h || 'marker', c: c || null }));
     const selReset = () => { if (!selR) return; const { i, a, b } = selR, cr = cutRoles(s.cr[i] || [], a, b); applySel(() => null, { cr: { ...s.cr, [i]: cr.length ? cr : null } }); selR = null; selDraw(); }; // 예전 제목 · 서브로 고른 것도 본문으로
     let pickTo = null; // 색 직접 고르기가 어디에 쓰이는지 (고른 글 하이라이트)
@@ -447,7 +448,7 @@ export function openDeckEditor(opts) {
         rc.querySelectorAll('button').forEach((b) => { b.style.padding = '0'; });
         const col = cNow || '', pv = (id) => `<span aria-hidden="true" style="font-family:'Gowun Batang',serif;font-size:15px;font-weight:700;line-height:1.1;color:${id === 'gold' ? (col || '#F0655B') : id === 'box' ? '#1E1C1A' : 'currentColor'};background:${id === 'marker' ? `linear-gradient(transparent 52%,${col || '#F6D860'} 52%)` : id === 'box' ? (col || '#FFFFFF') : 'transparent'};border-bottom:${id === 'underline' ? `2px solid ${col || '#F0655B'}` : '0'};text-decoration:${id === 'wavy' ? `underline wavy ${col || '#F0655B'} 1.5px` : 'none'};padding:${id === 'box' ? '0 3px' : '0 1px'};border-radius:2px">가</span>`;
         const rs = row(); rs.setAttribute('aria-label', '하이라이트 모양');
-        rs.append(mk('<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>', '크기 · 굵게로 돌아가기', false, () => { selR.hl = false; selDraw(); }, 34), sep(), ...HL.map(([id, name]) => mk(pv(id), name, selAll((o) => o.h === id), () => selHl(id), 38)));
+        rs.append(mk('<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>', '크기 · 굵게로 돌아가기', false, () => { selR.hl = false; selDraw(); }, 34), sep(), mk('없음', '강조 없음', !hOn, selNoHl, 44), ...HL.map(([id, name]) => mk(pv(id), name, selAll((o) => o.h === id), () => selHl(id), 38)));
         bar.append(rc, rs);
       }
       const rm = row();
