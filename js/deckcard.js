@@ -153,6 +153,15 @@ export function emSpans(em, len = Infinity) {
   return out;
 }
 
+// 고른 부분마다 준 모양: [[시작, 끝, { z: 크기 배수, b: 굵게, h: 하이라이트 모양, c: 색, br: 따로 한 줄 }], …] → 겹치지 않게 정리한 목록
+export function spanList(sp, len = Infinity) {
+  if (!Array.isArray(sp)) return [];
+  const list = sp.filter((x) => Array.isArray(x) && x[2] && typeof x[2] === 'object').map(([a, b, o]) => [Math.max(0, +a || 0), Math.min(len, +b || 0), o]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const x of list) { const l = out[out.length - 1]; if (l && x[0] < l[1]) x[0] = l[1]; if (x[1] > x[0]) out.push(x); }
+  return out;
+}
+
 // 문장에서 강조할 부분을 하나 고른다: 첫 문장의 마지막 구절(쉼표 뒤), 너무 길면 끝쪽 낱말 몇 개
 export function pickEm(text) {
   const t = String(text || '');
@@ -217,7 +226,7 @@ function spaced(g, t, x, y, ls, align) {
 }
 
 // 강조가 섞인 글을 줄로 나눈다 (낱말 단위, 한 낱말이 너무 길면 글자 단위)
-function layoutRich(g, segs, maxW) {
+function layoutRich(g, segs, maxW, nb) {
   // 낱말: 빈칸 없이 붙은 조각들(강조 경계를 넘어도 한 낱말)
   const meas = (w, sg) => { g.font = sg.font; return g.measureText(w).width; };
   const words = []; let prevSp = true;
@@ -244,18 +253,18 @@ function layoutRich(g, segs, maxW) {
   }
   if (cur.length || !lines.length) push();
   // 같은 모양끼리 붙인다
-  lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; const mn = segs.length ? Math.min(...segs.map((x) => x.size)) : 10; ln.base = mn; ln.size = Math.max(mn, ...out.map((r) => r.sg.size)); }); // 줄 크기는 그 줄에 실제로 있는 글자로만 (글 첫머리가 강조여도 다른 줄이 벌어지지 않게)
+  lines.forEach((ln) => { const out = []; ln.runs.forEach((r) => { const l = out[out.length - 1]; if (l && l.sg === r.sg) { l.w += r.w; l.wd += r.wd; } else out.push({ ...r }); }); ln.runs = out; const mn = segs.length ? Math.min(...segs.map((x) => x.size)) : 10; if (nb) { ln.size = out.length ? Math.max(...out.map((r) => r.sg.size)) : nb; ln.base = Math.min(nb, ln.size); } else { ln.base = mn; ln.size = Math.max(mn, ...out.map((r) => r.sg.size)); } }); // nb(본문 크기)를 주면 작게 고른 글만 있는 줄은 그만큼 줄 높이도 줄인다 // 줄 크기는 그 줄에 실제로 있는 글자로만 (글 첫머리가 강조여도 다른 줄이 벌어지지 않게)
   return lines;
 }
 // 줄 높이: 줄 간격은 본문 글자 크기로 정한다. 강조 글이 더 크면 그 차이만큼만 더한다 (강조를 키워도 행간이 덩달아 벌어지지 않게)
 const lineH = (ln, lhK) => { const b = ln.base || ln.size; return b * lhK + Math.max(0, ln.size - b) * 1.1; };
-function drawRich(g, lines, x, y, w, align, lhK, E, ink, shadow, hits, ghost) {
+function drawRich(g, lines, x, y, w, align, lhK, E0, ink, shadow, hits, ghost) {
   let top = y;
   for (const ln of lines) {
     const lh = lineH(ln, lhK), bl = top + lh / 2 + ln.size * 0.34;
     let cx = align === 'center' ? x + (w - ln.w) / 2 : align === 'right' ? x + w - ln.w : x;
     for (const r of ln.runs) {
-      const em = r.sg.em && !ghost, sz = r.sg.size; // ghost: 글 고치는 중 — 자리만 재고 그리지 않는다
+      const E = r.sg.E || E0, em = (r.sg.em || r.sg.E) && !ghost, sz = r.sg.size; // ghost: 글 고치는 중 — 자리만 재고 그리지 않는다 · 고른 부분에 준 하이라이트(sg.E)가 카드 것보다 먼저
       if (em && E.bgBox) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.bgBox; g.fillRect(cx - sz * 0.32, bl - sz * 0.98, r.wd + sz * 0.64, sz * 1.3); g.restore(); }
       if (em && E.marker) { g.save(); g.shadowColor = 'transparent'; g.fillStyle = E.marker; const t0 = bl - sz * 0.98, hh = sz * 1.3; g.fillRect(cx, t0 + hh * 0.52, r.wd, hh * 0.48); g.restore(); }
       g.font = r.sg.font; g.fillStyle = em && E.ink ? E.ink : ink;
@@ -499,16 +508,17 @@ export function renderDeckCard(d, size) {
   if (PT) T = PT; // 메모지·아치 안의 글은 그 판 색에 맞춘다
   // ── 강조 모양 ──
   const on = kind === 'quote' && T.emph !== 'none';
-  const E = {};
-  if (on) {
-    const ec = d.emc || '', acc = ec || T.accent, mk = ec ? rgba(ec, 0.6) : T.mark;
-    const lumE = (h) => { const [r, gg, b] = rgbA(h); return (0.299 * r + 0.587 * gg + 0.114 * b) / 255; };
-    if (T.emph === 'underline') E.line = acc;
-    if (T.emph === 'marker') E.marker = mk;
-    if (T.emph === 'gold') E.ink = acc;
-    if (T.emph === 'box') { E.bgBox = ec || T.ink; E.ink = ec ? (lumE(ec) > 0.6 ? '#151515' : '#FFFFFF') : (photo && !PT ? '#151515' : T.bg); }
-    if (T.emph === 'wavy') E.wavy = acc;
-  }
+  const lumE = (h) => { const [r, gg, b] = rgbA(h); return (0.299 * r + 0.587 * gg + 0.114 * b) / 255; };
+  const mkE = (emph, ec) => {
+    const E = {}, acc = ec || T.accent, mk = ec ? rgba(ec, 0.6) : T.mark;
+    if (emph === 'underline') E.line = acc;
+    if (emph === 'marker') E.marker = mk;
+    if (emph === 'gold') E.ink = acc;
+    if (emph === 'box') { E.bgBox = ec || T.ink; E.ink = ec ? (lumE(ec) > 0.6 ? '#151515' : '#FFFFFF') : (photo && !PT ? '#151515' : T.bg); }
+    if (emph === 'wavy') E.wavy = acc;
+    return E;
+  };
+  const E = on ? mkE(T.emph, d.emc || '') : {};
 
   // ── 배치 ──
   const VH = String(layout).match(/^(top|center|bottom)-(left|center|right)$/);
@@ -577,29 +587,51 @@ export function renderDeckCard(d, size) {
         for (let p = 0; p <= txt.length; p++) { const hit = p < txt.length && roleAt(p) === kind; if (hit && a < 0) a = p; if (!hit && a >= 0) { out.push([a, p]); a = -1; } }
         return out.map(([x, y]) => { while (x < y && /[\s—–~·.,]/.test(txt[x])) x++; while (y > x && (kind !== 'body' ? /[\s—–~·,.。]/ : /[\s—–~·,]/).test(txt[y - 1])) y--; return [x, y]; }).filter(([x, y]) => y > x);
       };
-      const segsOf = (ps, nf, ef, sz, esz, useEm) => {
+      // 고른 부분마다 준 크기 · 굵게 · 하이라이트 (카드 하이라이트와 따로)
+      const SP = spanList(d.spans, txt.length);
+      const segsOf = (ps, sz, esz, wN, wE, useEm) => {
         const out = [];
+        const one = (x, y, em, o) => {
+          const size = (em ? esz : sz) * (o && o.z ? Math.max(0.4, Math.min(3, +o.z || 1)) : 1);
+          const sg = { t: txt.slice(x, y), font: font(size, o && o.b ? 700 : em ? wE : wN, fam), size, o: x };
+          if (em) sg.em = true;
+          if (o && o.h && o.h !== 'none') sg.E = mkE(o.h, o.c || d.emc || '');
+          out.push(sg);
+        };
+        const nl = () => out.push({ t: '\n', font: font(sz, wN, fam), size: sz, nohit: true });
+        const put = (x, y, em) => {
+          let at = x;
+          for (const [sa, sb, o] of SP) {
+            const p = Math.max(sa, x), q = Math.min(sb, y); if (q <= p) continue;
+            if (p > at) one(at, p, em, null);
+            if (o.br && p === sa && out.length && !SP.some((q2) => q2[1] === sa && q2[2].br) && !/\n[^\S\n]*$/.test(txt.slice(0, sa))) nl(); // 따로 한 줄: 앞뒤에서 줄을 바꾼다 (글은 그대로 · 이어진 조각 사이는 안 끊는다)
+            one(p, q, em, o); at = q;
+            if (o.br && q === sb && !SP.some((q2) => q2[0] === sb && q2[2].br) && !/^[^\S\n]*(\n|$)/.test(txt.slice(sb))) nl();
+          }
+          if (at < y) one(at, y, em, null);
+        };
         ps.forEach(([a, b], n) => {
-          if (n) out.push({ t: ' ', font: nf, size: sz, nohit: true });
+          if (n) out.push({ t: ' ', font: font(sz, wN, fam), size: sz, nohit: true });
           let at = a;
-          if (useEm) for (const [es, ee] of spans) { const x = Math.max(es, a), y2 = Math.min(ee, b); if (y2 <= x) continue; if (x > at) out.push({ t: txt.slice(at, x), font: nf, size: sz, o: at }); out.push({ t: txt.slice(x, y2), font: ef, size: esz, em: true, o: x }); at = y2; }
-          if (at < b) out.push({ t: txt.slice(at, b), font: nf, size: sz, o: at });
+          if (useEm) for (const [es, ee] of spans) { const x = Math.max(es, a), y2 = Math.min(ee, b); if (y2 <= x) continue; if (x > at) put(at, x, false); put(x, y2, true); at = y2; }
+          if (at < b) put(at, b, false);
         });
         return out;
       };
+      const NB = (v) => (SP.length ? v : 0);
       const tp = pieces('title'), sp = pieces('sub'), bp = R.length ? pieces('body') : [[0, txt.length]];
-      if (tp.length) { /* 제목 속 강조도 칸만이 아니라 글자까지 같이 커지게 */ const ts = base * 1.38, tes = ts * em / base, tf = font(ts, 700, fam), tef = font(tes, 700, fam), lines = layoutRich(g, segsOf(tp, tf, tef, ts, tes, on), innerW); items.push({ kind: 'rich', lines, lhK: 1.45, h: lines.reduce((a, l) => a + lineH(l, 1.45), 0) }); }
-      const nf = font(base, 400, fam), ef = font(em, on ? 700 : 400, fam);
-      const segs = segsOf(bp, nf, ef, base, em, true);
+      if (tp.length) { /* 제목 속 강조도 칸만이 아니라 글자까지 같이 커지게 */ const ts = base * 1.38, tes = ts * em / base, lines = layoutRich(g, segsOf(tp, ts, tes, 700, 700, on), innerW, NB(ts)); items.push({ kind: 'rich', lines, lhK: 1.45, h: lines.reduce((a, l) => a + lineH(l, 1.45), 0) }); }
+      const nf = font(base, 400, fam);
+      const segs = segsOf(bp, base, em, 400, on ? 700 : 400, true);
       if (segs.length || !tp.length) {
-        const lines = layoutRich(g, segs.length ? segs : [{ t: '', font: nf, size: base, o: 0 }], innerW);
+        const lines = layoutRich(g, segs.length ? segs : [{ t: '', font: nf, size: base, o: 0 }], innerW, NB(base));
         const blh = Math.max(1.2, Math.min(2.6, +d.lineH || 1.75)); // 본문 줄 사이
         items.push({ kind: 'rich', lines, lhK: blh, h: lines.reduce((a, l) => a + lineH(l, blh), 0) });
       }
       // 맨 아래 작은 글: 서브로 고른 글 + 출처·책 제목·저자
       const ssz = 11 * f * k, sf = font(ssz, 400, fam), tail = [d.source, ...(foot ? [] : [d.title ? '《' + d.title + '》' : '', d.author])].filter(Boolean).join(', '); // 책 정보 줄이 있으면 제목·저자는 아래 줄에만
       if (sp.length) {
-        const lines = layoutRich(g, [{ t: '— ', font: sf, size: ssz, nohit: true }, ...segsOf(sp, sf, sf, ssz, ssz, false), ...(tail ? [{ t: ', ' + tail, font: sf, size: ssz, nohit: true }] : [])], innerW);
+        const lines = layoutRich(g, [{ t: '— ', font: sf, size: ssz, nohit: true }, ...segsOf(sp, ssz, ssz, 400, 400, false), ...(tail ? [{ t: ', ' + tail, font: sf, size: ssz, nohit: true }] : [])], innerW);
         items.push({ kind: 'rich', lines, lhK: 1.5, ink: T.sub, h: lines.reduce((a, l) => a + lineH(l, 1.5), 0) });
       } else if (tail) { g.font = sf; const sl = wrapPlain(g, '— ' + tail, innerW); items.push({ kind: 'lines', lines: sl, font: sf, lh: ssz * 1.5, ink: T.sub, h: sl.length * ssz * 1.5 }); }
       return { items, gap: 18 * k };
