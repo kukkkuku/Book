@@ -60,11 +60,31 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "scheme":
             Scheme.save(body["mode"] as? String ?? "system")
             replyHandler(true, nil)
+        case "image": // 공개 표지 그림 받기: 웹 화면은 다른 누리집의 그림을 직접 읽지 못해서 앱이 대신 받는다
+            Self.fetchImage(body["url"] as? String ?? "", replyHandler)
         case "share":
             share(body["ids"] as? [Int] ?? [], text: body["text"] as? String ?? "", from: message.webView, replyHandler)
         default:
             replyHandler(nil, "unknown op")
         }
+    }
+
+    /// 쿠키 · 저장 없이 그림만 받는 연결
+    private static let imageSession = URLSession(configuration: .ephemeral)
+
+    /// https 주소의 그림만, 8MB까지. 돌려주는 값: { type, data(base64) }
+    private static func fetchImage(_ address: String, _ reply: @escaping (Any?, String?) -> Void) {
+        guard let url = URL(string: address), url.scheme == "https", url.host != nil else { return reply(nil, "bad url") }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.setValue("image/*", forHTTPHeaderField: "Accept")
+        imageSession.dataTask(with: req) { data, res, _ in
+            let http = res as? HTTPURLResponse
+            let type = (http?.value(forHTTPHeaderField: "Content-Type") ?? "").split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+            let ok = http?.statusCode == 200 && type.hasPrefix("image/") && (data?.count ?? 0) <= 8_000_000
+            DispatchQueue.main.async {
+                if ok, let data { reply(["type": type, "data": data.base64EncodedString()], nil) } else { reply(nil, "no image") }
+            }
+        }.resume()
     }
 
     private func begin(_ name: String) throws -> Int {

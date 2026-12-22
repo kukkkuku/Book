@@ -122,6 +122,8 @@ export function enableBookDrag(root, o) {
   // 끌었다 놓은 직후의 click 은 버린다(카드 · 책등이 눌려 책이 열리는 것을 막는다)
   root.addEventListener('click', (e) => { if (Date.now() - lastDrop < 250) { e.stopPropagation(); e.preventDefault(); } }, true);
   root.addEventListener('contextmenu', (e) => { if (e.target.closest(SEL)) e.preventDefault(); });
+  // 아이폰은 그림을 꾹 누르면 제 방식의 끌기(그림 들어 올리기)를 시작하면서 손가락 추적을 끊는다. 그 끌기를 막아야 우리 끌기가 이어진다
+  root.addEventListener('dragstart', (e) => { if (e.target.closest && e.target.closest(SEL)) e.preventDefault(); });
 }
 
 // 책 화면 모아보기에서 페이지(카드 · 사진)를 꾹 눌러 끌어 다른 자리에 놓으면 순서를 바꾼다.
@@ -192,4 +194,6 @@ export function enableGridReorder(root, o) {
   window.addEventListener('touchmove', (e) => { if (d && d.active) e.preventDefault(); }, { passive: false });
   root.addEventListener('click', (e) => { if (Date.now() - lastDrop < 300) { e.stopPropagation(); e.preventDefault(); } }, true);
   root.addEventListener('contextmenu', (e) => { if (e.target.closest(SEL)) e.preventDefault(); });
+  // 아이폰은 그림을 꾹 누르면 제 방식의 끌기(그림 들어 올리기)를 시작하면서 손가락 추적을 끊는다. 그 끌기를 막아야 우리 끌기가 이어진다
+  root.addEventListener('dragstart', (e) => { if (e.target.closest && e.target.closest(SEL)) e.preventDefault(); });
 }

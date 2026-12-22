@@ -26,7 +26,7 @@ import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
 import { openDeckEditor } from './deckeditor.js';
 import { enableBookDrag, enableGridReorder } from './dragdrop.js';
-import { isNative, nativeBuiltAt, moveLegacy, uprightPhoto, openAlbum, scanBarcodeLive } from './native.js';
+import { isNative, nativeBuiltAt, moveLegacy, uprightPhoto, openAlbum, scanBarcodeLive, nativeImage } from './native.js';
 import { makeBackup, restoreBackup } from './backup.js';
 import { runSync, getSyncState, setSyncState, isSyncing } from './sync.js';
 import { signIn, signOut, getClientId, setClientId, builtInClientId, currentToken, preloadGsi } from './gauth.js';
@@ -587,16 +587,37 @@ async function saveCanvasItem(bookId, canvas, { kind, analysisType, materialHash
   return DB.addItem(bookId, { kind, analysisType, materialHash, blob, thumb, w: canvas.width, h: canvas.height, mime: blob.type, meta });
 }
 
-async function fetchCoverBlob(url) {
-  if (!url) return null;
+// 도서 검색이 알려 준 표지 그림을 받아 온다. 카카오는 작은 그림(120×174) 주소를 주므로 그 안에 든 원본 주소를 먼저 받아 본다
+function coverUrls(url) {
+  const out = [];
+  try { const fname = new URL(url).searchParams.get('fname'); if (/kakaocdn\.net\/thumb\//.test(url) && /^https?:\/\//.test(fname || '')) out.push(fname.replace(/^http:/, 'https:')); } catch (e) { /* 주소가 아니면 그대로 */ }
+  out.push(url);
+  return out;
+}
+async function fetchImageBlob(url) {
   try {
+    // 아이폰 앱: 웹 화면은 다른 누리집의 그림을 직접 읽지 못해(대부분 막혀 있다) 앱이 대신 받아 준다
+    if (isNative) return await nativeImage(url);
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
     const r = await fetch(url, { signal: ctl.signal, mode: 'cors' }); clearTimeout(t);
-    if (!r.ok) return null;
-    const b = await r.blob();
-    if (!b.type.startsWith('image/') || b.size < 1500) return null;
-    return b;
+    return r.ok ? await r.blob() : null;
   } catch (e) { return null; }
+}
+async function fetchCoverBlob(url) {
+  if (!url) return null;
+  for (const u of coverUrls(url)) {
+    const b = await fetchImageBlob(u);
+    if (b && b.type.startsWith('image/') && b.size >= 1500) return b;
+  }
+  return null;
+}
+// 받아 온 표지 그림을 그릴 수 있는 그림판으로
+async function coverCanvasFrom(url) {
+  const rb = await fetchCoverBlob(url);
+  const bmp = rb ? await createImageBitmap(rb).catch(() => null) : null;
+  if (!bmp || bmp.width < 40 || bmp.height < 40) return null;
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
+  return c;
 }
 
 // ───────────────────────── 책 만들기 ─────────────────────────
@@ -625,14 +646,8 @@ async function createBookFrom(cand, ctx = {}) {
     // 표지: 내가 찍은 사진 > 공개 표지 이미지 > 자동 표지 카드
     if (ctx.coverCanvas) await saveCanvasItem(book.id, ctx.coverCanvas, { kind: 'cover', meta: { from: 'photo' } });
     else {
-      const rb = await fetchCoverBlob(enriched.cover);
-      if (rb) {
-        const bmp = await createImageBitmap(rb).catch(() => null);
-        if (bmp) {
-          const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
-          await saveCanvasItem(book.id, c, { kind: 'cover', meta: { from: 'public-cover' } });
-        }
-      }
+      const c = await coverCanvasFrom(enriched.cover);
+      if (c) await saveCanvasItem(book.id, c, { kind: 'cover', meta: { from: 'public-cover' } });
       if (!(await DB.countItems(book.id))) {
         const card = await renderCoverCard(book);
         await saveCanvasItem(book.id, card, { kind: 'cover', mime: 'image/png', meta: { from: 'generated-card' } });
@@ -2327,6 +2342,7 @@ function coverSheet() {
     el('div', { class: 'menu-list' },
       item('shoot', '다시 찍기', '새로 찍은 사진으로 표지를 바꿔요', () => $('#inReshoot').click(), 'camera'),
       item('album', '앨범에서 고르기', '갖고 있는 사진으로 표지를 바꿔요', () => openAlbum($('#inCoverAlbum'), (f) => reshootCover(f[0])), 'photo'),
+      item('fetch', '책 정보에서 표지 가져오기', '도서 검색에서 찾은 표지 그림으로 바꿔요', () => fetchPublicCover(), 'refresh'),
       item('design', '표지 꾸미기', '카드 편집기에서 테마 · 색 · 사진을 골라요', () => designCover(), 'design'),
       isShot(it) ? item('crop', '자르기 · 형광펜', '사진에서 표지만 남기고 잘라요', () => { goTo(S.items.indexOf(it)); editPhoto(); }, 'crop') : null),
   ]);
@@ -2352,6 +2368,44 @@ async function putCover(it, canvas, meta, bg = null) {
   await DB.putItem(it); dropUrls(it.id + ':');
   await reloadItems(it.id); renderStage();
   return it;
+}
+// 책 정보를 다시 조회해, 거기서 알려 준 표지 그림으로 표지를 바꾼다. ISBN이 없는 책은 제목으로 찾은 후보에서 고르게 한다
+async function fetchPublicCover() {
+  const b = S.book;
+  if (!b || S.busy) return;
+  const fail = (errors) => showStatus({ kind: 'err', title: '표지 그림을 찾지 못했어요', sub: (errSummary(errors) || '도서 정보에 표지 그림이 없어요. 「다시 찍기」나 「앨범에서 고르기」로 넣을 수 있어요') + keyHint(), actions: keyActions() });
+  const use = async (url, errors) => {
+    const c = await coverCanvasFrom(url);
+    if (!c) return fail(errors);
+    const old = coverItem(), kept = isShot(old); // 사진이던 표지만 ‘삭제한 사진’에 남는다
+    await putCover(old, c, { from: 'public-cover' });
+    if (url !== b.cover) { b.cover = url; await DB.putBook(b); S.book = await DB.getBook(b.id); }
+    showStatus({ kind: 'ok', title: '표지를 가져왔어요', sub: kept ? '앞의 표지 사진은 메뉴 → 삭제한 사진에 30일 동안 남아 있어요' : '도서 정보에 있는 표지 그림으로 바꿨어요', hideAfter: 6000 });
+  };
+  setBusy(true);
+  try {
+    showStatus({ kind: 'busy', title: '표지 찾는 중…', sub: '책 정보를 다시 받아 표지 그림을 가져와요' });
+    if (b.isbn) {
+      let found = null, errors = [];
+      try { const r = await lookupByIsbn(b.isbn, { keys: S.keys }); found = r.book; errors = r.errors || []; } catch (e) { /* 저장해 둔 주소로 */ }
+      return await use((found && found.cover) || b.cover || '', errors);
+    }
+    const sr = await searchCandidates([b.title], { keys: S.keys });
+    const withCover = sr.candidates.filter((c) => c.cover).slice(0, 6);
+    if (!withCover.length) return b.cover ? await use(b.cover, sr.errors) : fail(sr.errors);
+    hideStatus(); setBusy(false);
+    openSheet([
+      el('h2', { text: '이 책이 맞나요?' }),
+      el('p', { class: 'hint', text: `‘${b.title}’에 해당하는 책을 골라 주세요. 고른 책의 표지 그림을 가져와요.` }),
+      el('div', { class: 'list' }, withCover.map((c) => candRow(c, { onPick: async (cand) => {
+        closeSheet(true); setBusy(true);
+        try { showStatus({ kind: 'busy', title: '표지 가져오는 중…' }); await use(cand.cover, sr.errors); }
+        catch (e) { showStatus({ kind: 'err', title: '표지를 바꾸지 못했어요', sub: String(e.message || e) }); }
+        finally { setBusy(false); }
+      } }))),
+    ]);
+  } catch (e) { showStatus({ kind: 'err', title: '표지를 바꾸지 못했어요', sub: String(e.message || e) }); }
+  finally { setBusy(false); }
 }
 async function reshootCover(file) {
   if (!S.book || !file || S.busy) return;

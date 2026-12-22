@@ -29,6 +29,18 @@ export async function nativeOcr(canvas) {
   return lines.map((l) => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter((l) => l.text).sort((a, b) => (a.y + a.yb) - (b.y + b.yb));
 }
 
+// 다른 누리집의 그림(공개 표지)을 앱이 대신 받아 온다. 못 받으면 null
+export async function nativeImage(url) {
+  if (!isNative) return null;
+  try {
+    const r = await call('image', { url });
+    if (!r || !r.data) return null;
+    const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: r.type || 'image/jpeg' });
+  } catch (e) { return null; }
+}
+
 // 책 뒷면 바코드를 카메라로 비추기만 하면 읽는다(아이폰 앱). 돌려주는 값: ISBN 13자리 · 'photo'(사진으로 찍기) · 'denied'(카메라 권한 없음) · null(닫음)
 export async function scanBarcodeLive() {
   if (!isNative) return 'photo';
