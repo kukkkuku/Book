@@ -25,8 +25,15 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "copy":
             UIPasteboard.general.string = body["text"] as? String ?? ""
             replyHandler(true, nil)
-        case "paste": // AI 인사이트: 복사해 온 AI 답을 붙여넣기 (누를 때만 읽는다)
-            replyHandler(UIPasteboard.general.string ?? "", nil)
+        case "pasteAsk": // AI 인사이트: 복사해 온 AI 답 붙여넣기. 아이폰의 「붙여넣기」 단추가 있는 작은 창을 띄운다 (그 단추를 눌러야만 읽는다)
+            guard let top = Self.topViewController() else { return replyHandler("", nil) }
+            let vc = PasteSheet { text in replyHandler(text, nil) }
+            if let sheet = vc.sheetPresentationController {
+                sheet.detents = [.custom { _ in 280 }]
+                sheet.prefersGrabberVisible = true
+            }
+            vc.presentationController?.delegate = vc
+            top.present(vc, animated: true)
         case "pasteHas": // 복사해 둔 글이 있는지만 본다 (내용은 읽지 않아 「붙여넣기 허용」을 묻지 않는다)
             replyHandler(UIPasteboard.general.hasStrings, nil)
         case "fileBegin":
@@ -238,5 +245,82 @@ enum Scheme {
         for scene in UIApplication.shared.connectedScenes {
             for w in (scene as? UIWindowScene)?.windows ?? [] { w.overrideUserInterfaceStyle = style }
         }
+    }
+}
+
+/// 복사해 둔 글을 받는 작은 창. 아이폰이 주는 「붙여넣기」 단추(UIPasteControl)는 누르는 것 자체가 허락이라,
+/// 웹 화면의 작은 말풍선이나 「붙여넣기 허용」 창처럼 놓치거나 막힐 일이 없다.
+final class PasteSheet: UIViewController, UIAdaptivePresentationControllerDelegate {
+    private var done: ((String) -> Void)?
+
+    init(done: @escaping (String) -> Void) {
+        self.done = done
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
+
+        let title = UILabel()
+        title.text = "복사한 AI 답 붙여넣기"
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.textAlignment = .center
+
+        let hint = UILabel()
+        hint.text = "아래 「붙여넣기」를 누르면 복사해 둔 글을 가져와요.\n단추가 흐리면 이 기기에 복사해 둔 글이 없는 거예요."
+        hint.font = .preferredFont(forTextStyle: .subheadline)
+        hint.textColor = .secondaryLabel
+        hint.numberOfLines = 0
+        hint.textAlignment = .center
+
+        let cfg = UIPasteControl.Configuration()
+        cfg.displayMode = .iconAndLabel
+        cfg.cornerStyle = .large
+        // 색은 아이폰 기본 그대로 둔다: 글자가 흐리게 보이는 색을 주면 아이폰이 붙여넣기를 말없이 막는다
+        let paste = UIPasteControl(configuration: cfg)
+        paste.target = self
+        paste.heightAnchor.constraint(equalToConstant: 56).isActive = true
+
+        var cc = UIButton.Configuration.plain()
+        cc.title = "취소"
+        let cancel = UIButton(configuration: cc, primaryAction: UIAction { [weak self] _ in self?.finish("") })
+
+        let stack = UIStackView(arrangedSubviews: [title, hint, paste, cancel])
+        stack.axis = .vertical
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 34),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+        ])
+    }
+
+    // 「붙여넣기」 단추를 누르면 아이폰이 복사해 둔 것을 이리로 넘겨 준다
+    override func paste(itemProviders: [NSItemProvider]) {
+        // 단추로 못 받으면 앱이 직접 읽어 본다 (이때는 아이폰이 「붙여넣기 허용」을 물을 수 있다)
+        guard let p = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return finish(UIPasteboard.general.string ?? "") }
+        _ = p.loadObject(ofClass: NSString.self) { [weak self] s, _ in
+            let text = (s as? String) ?? ""
+            DispatchQueue.main.async { self?.finish(text.isEmpty ? (UIPasteboard.general.string ?? "") : text) }
+        }
+    }
+
+    private func finish(_ text: String) {
+        guard let done else { return }
+        self.done = nil
+        dismiss(animated: true) { done(text) }
+    }
+
+    // 창을 아래로 쓸어 닫은 경우
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        guard let done else { return }
+        self.done = nil
+        done("")
     }
 }

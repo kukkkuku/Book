@@ -110,7 +110,7 @@ export async function insightSheet(bookId) {
     el('div', { class: 'row' },
       el('button', { class: 'btn accent', style: 'flex:1.6', text: '복사한 답 붙여넣기', onclick: async () => {
         const c = await readClip();
-        if (!c.text) { status.hidden = false; status.textContent = c.none ? NO_CLIP : '복사한 글을 읽지 못했어요. 아래 칸을 두 번 눌러 「붙여넣기」 하면 바로 읽어요.'; status.scrollIntoView({ block: 'nearest' }); return; }
+        if (!c.text) { status.hidden = false; status.textContent = c.none ? NO_CLIP : '붙여넣은 글이 없어요. 아래 칸을 두 번 눌러 「붙여넣기」 해도 바로 읽어요.'; status.scrollIntoView({ block: 'nearest' }); return; }
         ta.value = c.text; // 붙여넣은 글이 칸에 보이게
         read(c.text);
       } }),
@@ -445,7 +445,7 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
   };
   const pasteBtn = el('button', { class: 'btn accent', style: 'flex:1', icon: 'copy', text: 'AI 결과 붙여넣기', onclick: async () => {
     const c = await readClip();
-    if (!c.text) { say(c.none ? NO_CLIP : '복사한 글을 읽지 못했어요. 아래 칸을 두 번 눌러 「붙여넣기」 하면 바로 읽어요.'); return; }
+    if (!c.text) { say(c.none ? NO_CLIP : '붙여넣은 글이 없어요. 아래 칸을 두 번 눌러 「붙여넣기」 해도 바로 읽어요.'); return; }
     ta.value = c.text; // 붙여넣은 글이 칸에 보이게
     run(c.text);
   } });
@@ -480,7 +480,7 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
     how,
     step3,
     el('div', { class: 'row' }, pasteBtn),
-    ...(isNative ? [el('p', { class: 'hint', style: 'margin:6px 0 0', text: '누른 뒤 작은 「붙여넣기」 말풍선이 뜨면 한 번 더 눌러 주세요.' })] : []), // 아이폰은 복사한 글을 읽기 전에 한 번 더 확인한다
+    ...(isNative ? [el('p', { class: 'hint', style: 'margin:6px 0 0', text: '누르면 뜨는 창에서 「붙여넣기」를 한 번 더 눌러 주세요.' })] : []), // 아이폰은 복사한 글을 읽기 전에 한 번 더 확인한다
     status, // 버튼 바로 아래: 칸 밑에 두면 자판에 가려 안 보인다
     ta,
     el('div', { class: 'row', style: 'margin-top:8px' }, applyBtn),
