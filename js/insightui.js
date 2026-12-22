@@ -3,6 +3,7 @@
 import { el, fmtDate, safeFileName, hashStr } from './util.js';
 import * as DB from './db.js';
 import * as I from './insight.js';
+import { isNative } from './native.js';
 
 let D = null;
 /** { openSheet, closeSheet, toast, deckSheet(bookId, cards), shareFiles, onChange(bookId) } */
@@ -251,10 +252,11 @@ async function captionSheet(bookId, impId, sel) {
 
 // ───────── 인스타 보내기 창 안의 3단계: ① 분석 자료 준비 ② ChatGPT · Claude 열기 ③ 결과 가져와 게시글에 넣기 ─────────
 // book, ids: 인스타로 고른 이미지 id (원본 페이지 사진이 없을 때 대신 보낸다)
-// getCap/setCap: 게시글 칸, save(): 지금 작업을 임시 저장, state/onState: 이 판의 상태(가져온 결과 · 고른 인사이트)를 함께 저장
+// setCap(글, { quiet }): 게시글 칸에 넣는다. 손으로 고친 글이 있으면 quiet 일 때는 그대로 두고, 아니면 바꿀지 묻는다. 넣었으면 true
+// save(): 지금 작업을 임시 저장, state/onState: 이 판의 상태(가져온 결과 · 고른 인사이트 · 어느 단계까지 했는지)를 함께 저장
 // onCards(cards): 고른 인사이트로 카드뉴스 편집기 열기
 export function aiPanel({ book, ids = [], setCap, save, state = null, onState, onCards }) {
-  const st = { impId: '', sel: [], ...(state || {}) };
+  const st = { impId: '', sel: [], step: 1, ...(state || {}) };
   const box = el('div', { class: 'ins-panel' });
   const status = el('p', { class: 'hint ins-err', 'aria-live': 'polite', hidden: true });
   const say = (t, bad = true) => { status.hidden = !t; status.textContent = t || ''; status.classList.toggle('ok', !bad); };
@@ -289,38 +291,47 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
     drawInfo();
   })();
   drawInfo();
-  const shareBtn = el('button', { class: 'btn sub', style: 'flex:1', icon: 'share', text: '분석 이미지 저장·공유', onclick: async () => {
+  const shareBtn = el('button', { class: 'btn sub', style: 'flex:1', icon: 'share', text: '사진 저장·공유', onclick: async () => {
     const list = srcs.filter((x) => picked.has(x.it.id));
     if (!list.length) return D.toast('보낼 사진을 골라 주세요');
     const files = list.map((x, i) => new File([x.it.blob], `${safeFileName(book.title || 'book')}-${String(i + 1).padStart(2, '0')}.jpg`, { type: x.it.blob.type || 'image/jpeg' }));
     try { await D.shareFiles(files, { title: book.title || '' }); } catch (e) { if (e.name !== 'AbortError') D.toast('보내지 못했어요: ' + (e.message || e)); }
   } });
   // ③ 가져온 인사이트 고르기
-  const drawPick = async (refill) => {
+  let applySel = () => false; // 고른 인사이트를 게시글에 넣기 (가져온 결과가 있을 때만)
+  const KEEP = '게시글은 직접 고친 글이 있어 그대로 뒀어요. 바꾸려면 「게시글에 적용」을 눌러 주세요.';
+  const drawPick = async () => {
+    applySel = () => false;
     if (!st.impId) return pickWrap.replaceChildren();
     const b = await DB.getBook(book.id);
     const imp = I.importsOf(b).find((x) => x.id === st.impId);
     if (!imp) { st.impId = ''; return pickWrap.replaceChildren(); }
     const live = imp.items.filter((x) => !x.del);
     const views = () => live.filter((x) => st.sel.includes(x.id)).map(I.viewOf);
-    const apply = () => { setCap(I.buildInsightCaption(b, views())); onState({ ...st }); };
-    const mk = el('button', { class: 'btn accent', style: 'flex:1', icon: 'cards', onclick: () => { const cards = live.filter((x) => st.sel.includes(x.id)).map((x) => I.insightCard(imp, x)); if (cards.length) onCards(cards); } });
-    const sync = () => { mk.disabled = !st.sel.length; mk.lastChild.textContent = st.sel.length ? `고른 ${st.sel.length}개로 카드뉴스 만들기` : '카드뉴스 만들기'; };
-    mk.append(document.createTextNode(''));
+    applySel = (quiet) => { const ok = !!st.sel.length && setCap(I.buildInsightCaption(b, views()), { quiet }); onState({ ...st }); return ok; };
+    const toPost = el('button', { class: 'btn accent', style: 'flex:1', text: '게시글에 적용', onclick: () => {
+      if (applySel(false)) say(`고른 인사이트 ${st.sel.length}개를 게시글에 넣었어요. 아래 「게시글 내용」에서 확인하세요.`, false);
+    } });
+    const mk = el('button', { class: 'btn sub', style: 'flex:1', icon: 'cards', text: '카드뉴스에 적용', onclick: () => { const cards = live.filter((x) => st.sel.includes(x.id)).map((x) => I.insightCard(imp, x)); if (cards.length) onCards(cards); } });
+    const head = el('b');
+    const sync = () => { mk.disabled = toPost.disabled = !st.sel.length; head.textContent = `가져온 인사이트 ${live.length}개 중 ${st.sel.length}개 고름`; };
     pickWrap.replaceChildren(
-      el('p', { class: 'hint', style: 'margin:10px 0 6px' }, el('b', { text: `인사이트 ${live.length}개` }), ' · 고른 것으로 게시글을 채워요 (고르면 게시글이 다시 써져요)'),
+      el('p', { class: 'hint', style: 'margin:12px 0 6px' }, head, ' · 눌러서 넣을 것만 남기세요'),
       ...live.map((x) => {
-        const v = I.viewOf(x);
+        const v = I.viewOf(x), q = v.quote && v.quote.text;
         const row = el('button', { class: 'ex-item ex-pick ins-mini' + (st.sel.includes(x.id) ? ' on' : ''), 'aria-pressed': String(st.sel.includes(x.id)), onclick: () => {
           st.sel = st.sel.includes(x.id) ? st.sel.filter((id) => id !== x.id) : [...st.sel, x.id];
-          const on = st.sel.includes(x.id); row.classList.toggle('on', on); row.setAttribute('aria-pressed', String(on)); sync(); apply();
-          say(st.sel.length ? `고른 인사이트 ${st.sel.length}개로 게시글을 다시 채웠어요` : '인사이트를 하나 이상 골라 주세요', !st.sel.length);
-        } }, el('i', { class: 'pg-check', 'aria-hidden': 'true' }), v.category ? el('span', { class: 'ins-tag', text: v.category }) : null, el('p', { class: 'ins-head', text: v.headline }));
+          const on = st.sel.includes(x.id); row.classList.toggle('on', on); row.setAttribute('aria-pressed', String(on)); sync();
+          if (!st.sel.length) { onState({ ...st }); return say('인사이트를 하나 이상 골라 주세요'); }
+          say(applySel(true) ? `고른 인사이트 ${st.sel.length}개로 게시글을 다시 채웠어요` : KEEP, false);
+        } }, el('i', { class: 'pg-check', 'aria-hidden': 'true' }), v.category ? el('span', { class: 'ins-tag', text: v.category }) : null, el('p', { class: 'ins-head', text: v.headline }),
+          v.interpretation ? el('p', { class: 'ins-sub', text: v.interpretation }) : null,
+          v.question ? el('p', { class: 'ins-sub ins-q', text: `Q. ${v.question}` }) : null,
+          q ? el('p', { class: 'ins-sub ins-quote', text: `“${q}”${v.quote.page ? ` (${/^p/i.test(v.quote.page) ? '' : 'p.'}${v.quote.page})` : ''}` }) : null);
         return row;
       }),
-      el('div', { class: 'row', style: 'margin-top:4px' }, mk));
+      el('div', { class: 'row', style: 'margin-top:4px' }, toPost, mk));
     sync();
-    if (refill) apply();
   };
   const run = async (text) => {
     const raw = String(text || '').trim();
@@ -331,40 +342,66 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
       if (!r.ok) return say(r.errors.join(' · '));
       const imp = await I.addImportOnce(book.id, r.data, hashStr(I.stripFences(raw)), st.from || '');
       await D.onChange(book.id);
-      st.impId = imp.id; st.sel = imp.items.filter((x) => !x.del).map((x) => x.id);
-      await drawPick(true);
-      say(`인사이트 ${st.sel.length}개를 게시글에 넣었어요${r.warnings.length ? ' · 확인: ' + r.warnings.slice(0, 2).join(' · ') : ''}. 이 책의 「AI 인사이트」에도 쌓였어요.`, false);
+      st.impId = imp.id; st.sel = imp.items.filter((x) => !x.del).map((x) => x.id); st.step = 3;
+      await drawPick();
+      const ok = applySel(false); // 손으로 고친 글이 있으면 바꿀지 묻는다
+      say(`인사이트 ${st.sel.length}개를 가져왔어요. ${ok ? '게시글에도 넣었어요' : '게시글은 쓰던 글 그대로 뒀어요'}${r.warnings.length ? ' · 확인: ' + r.warnings.slice(0, 2).join(' · ') : ''}. 이 책의 「AI 인사이트」에도 쌓였어요.`, false);
+      ta.value = '';
     } else {
-      st.impId = ''; st.sel = []; pickWrap.replaceChildren();
-      setCap(I.textCaption(book, raw)); onState({ ...st });
-      say('받은 글을 게시글에 넣었어요. 고쳐서 써도 돼요.', false);
+      st.impId = ''; st.sel = []; st.step = 3; applySel = () => false; pickWrap.replaceChildren();
+      const ok = setCap(I.textCaption(book, raw), { quiet: false }); onState({ ...st });
+      say(ok ? '받은 글을 게시글에 넣었어요. 고쳐서 써도 돼요.' : '쓰던 게시글을 그대로 뒀어요. 받은 글은 위 칸에 남겨 뒀어요.', false);
+      if (ok) ta.value = ''; else ta.value = raw;
     }
-    ta.value = '';
+    pasteBtn.classList.remove('ins-ring');
   };
+  // ② 누르면 한 번에: 프롬프트 복사 → 지금 작업 저장 → ChatGPT · Claude 열기 (앱이 깔려 있으면 그 앱, 없으면 사파리)
+  const openAi = async (e, id, url) => {
+    st.from = id; st.step = 2; onState({ ...st });
+    if (!isNative) { // 웹: 링크가 새 창으로 열리는 사이에 복사 · 저장
+      try { navigator.clipboard.writeText(prompt).catch(() => {}); } catch (err) { /* 복사가 안 돼도 연다 */ }
+      save(); return;
+    }
+    e.preventDefault();
+    try { await navigator.clipboard.writeText(prompt); } catch (err) { /* 복사가 안 돼도 연다 */ }
+    try { await save(); } catch (err) { /* 위와 같음 */ }
+    location.href = url;
+  };
+  const pasteBtn = el('button', { class: 'btn accent', style: 'flex:1', icon: 'copy', text: 'AI 결과 붙여넣기', onclick: async () => {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
+    if (!String(t || '').trim()) { say('복사한 글을 읽지 못했어요. 아래 칸을 길게 눌러 붙여넣고 「분석 결과 적용」을 눌러 주세요.'); ta.focus(); return; }
+    run(t);
+  } });
+  const step3 = el('div', { class: 'ins-step' }, el('b', { text: 'STEP 3' }), el('span', { text: '분석 결과 가져오기' }));
+  // ChatGPT · Claude에 다녀오면 다음 할 일(붙여넣기)이 바로 보이게 한다. 복사한 글은 버튼을 누를 때만 읽는다
+  const onBack = () => {
+    if (document.visibilityState !== 'visible' || st.step !== 2 || !box.isConnected) return;
+    step3.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    pasteBtn.classList.add('ins-ring');
+    say('AI의 답을 전부 복사해 왔으면 「AI 결과 붙여넣기」를 눌러 주세요.', false);
+  };
+  document.addEventListener('visibilitychange', onBack);
   box.append(
-    el('h3', { class: 'menu-h', text: 'AI로 게시글 쓰기' }),
+    el('h3', { class: 'menu-h', text: 'AI 인사이트 만들기' }),
     el('p', { class: 'hint', text: '현재 이용 중인 ChatGPT 또는 Claude에서 인사이트를 생성하고 가져올 수 있습니다. 별도의 API 키가 필요하지 않습니다.' }),
     el('div', { class: 'ins-step' }, el('b', { text: 'STEP 1' }), el('span', { text: '분석 자료 준비' })),
     info, thumbs,
     el('div', { class: 'row' },
-      el('button', { class: 'btn accent', style: 'flex:1', icon: 'copy', text: '프롬프트 복사', onclick: async () => { try { await navigator.clipboard.writeText(prompt); D.toast('프롬프트를 복사했어요. AI 대화창에 붙여넣으세요'); } catch (e) { D.toast('복사하지 못했어요'); } } }),
+      el('button', { class: 'btn sub', style: 'flex:1', icon: 'copy', text: '프롬프트 복사', onclick: async () => { try { await navigator.clipboard.writeText(prompt); D.toast('프롬프트를 복사했어요. AI 대화창에 붙여넣으세요'); } catch (e) { D.toast('복사하지 못했어요'); } } }),
       shareBtn),
     el('div', { class: 'ins-step' }, el('b', { text: 'STEP 2' }), el('span', { text: 'ChatGPT · Claude에서 분석' })),
     el('div', { class: 'row' }, ...[['chatgpt', 'ChatGPT 열기', 'https://chatgpt.com/'], ['claude', 'Claude 열기', 'https://claude.ai/']].map(([id, name, url]) =>
-      el('a', { class: 'btn sub', style: 'flex:1', href: url, target: '_blank', rel: 'noopener', text: name, onclick: () => { st.from = id; onState({ ...st }); save(); } }))),
-    el('p', { class: 'hint', style: 'margin-top:6px', text: '사진과 프롬프트를 보내고, 답이 오면 전부 복사해 돌아오세요. 지금 화면 · 고른 이미지 · 게시물 번호 · 쓰던 글은 자동으로 저장돼요.' }),
-    el('div', { class: 'ins-step' }, el('b', { text: 'STEP 3' }), el('span', { text: '결과 가져오기' })),
-    el('div', { class: 'row' },
-      el('button', { class: 'btn accent', style: 'flex:1', text: '복사한 결과 붙여넣기', onclick: async () => {
-        let t = '';
-        try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
-        if (!String(t || '').trim()) { say('복사한 글을 읽지 못했어요. 아래 칸을 길게 눌러 붙여넣고 「분석 결과 적용」을 눌러 주세요.'); ta.focus(); return; }
-        run(t);
-      } })),
+      el('a', { class: 'btn accent', style: 'flex:1', href: url, target: '_blank', rel: 'noopener', text: name, onclick: (e) => openAi(e, id, url) }))),
+    el('p', { class: 'hint', style: 'margin-top:6px', text: '누르면 프롬프트를 복사하고 지금 작업을 저장한 뒤 열어요. 대화창에 붙여넣고 책 사진을 첨부해 보내세요. 답이 오면 전부 복사해 돌아오세요.' }),
+    step3,
+    el('div', { class: 'row' }, pasteBtn),
+    ...(isNative ? [el('p', { class: 'hint', style: 'margin:6px 0 0', text: '누른 뒤 작은 「붙여넣기」 말풍선이 뜨면 한 번 더 눌러 주세요.' })] : []), // 아이폰은 복사한 글을 읽기 전에 한 번 더 확인한다
     ta,
     el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { class: 'btn sub', style: 'flex:1', text: '분석 결과 적용', onclick: () => run(ta.value) })),
     status, pickWrap);
-  if (st.impId) drawPick(false);
-  box.cleanup = () => urls.forEach((u) => URL.revokeObjectURL(u));
+  if (st.impId) drawPick();
+  if (st.step === 2) setTimeout(onBack, 700); // 앱이 다시 시작돼 이어 열었을 때도 붙여넣기 자리로
+  box.cleanup = () => { urls.forEach((u) => URL.revokeObjectURL(u)); document.removeEventListener('visibilitychange', onBack); };
   return box;
 }

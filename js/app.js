@@ -2089,19 +2089,26 @@ function instaReady(book, files, f, handle, back, cap, draft = null) { // draft:
   const noIn = el('input', { type: 'number', class: 'card-source ig-no', min: '0', inputmode: 'numeric', value: String(cap.no), 'aria-label': '게시물 번호' });
   const capTa = el('textarea', { class: 'card-source ig-cap', rows: '12', 'aria-label': '게시글 내용', spellcheck: 'false' });
   const capNote = el('p', { class: 'hint', style: 'margin:6px 0 0', 'aria-live': 'polite' });
-  const fill = () => { capTa.value = cap.text || buildCaption({ ...cap, no: noIn.value }); };
+  // autoText: 앱이 마지막으로 채운 글. 지금 글이 이것과 다르면 사용자가 손으로 고친 글이다(null 이면 고친 글로 본다)
+  let autoText = '';
+  const edited = () => !!capTa.value.trim() && (autoText === null || capTa.value.trim() !== autoText.trim());
+  const fill = () => { capTa.value = cap.text || buildCaption({ ...cap, no: noIn.value }); autoText = capTa.value; };
   fill();
-  if (draft) { if (draft.no != null) noIn.value = String(draft.no); if (typeof draft.text === 'string') capTa.value = draft.text; }
+  if (draft) { if (draft.no != null) noIn.value = String(draft.no); if (typeof draft.text === 'string') { capTa.value = draft.text; autoText = draft.edited ? null : draft.text; } }
   // 작업 임시 저장: 이미지는 처음 한 번, 글 · 번호 · AI 결과 고르기는 바뀔 때마다
   let panelState = (draft && draft.panel) || null, saveT = 0;
-  const persist = () => saveDraft({ bookId: book.id, fmt: f.id, handle, ids: cap.ids || (draft && draft.ids) || [], capText: cap.text || null, no: noIn.value, text: capTa.value, panel: panelState });
+  const persist = () => saveDraft({ bookId: book.id, fmt: f.id, handle, ids: cap.ids || (draft && draft.ids) || [], capText: cap.text || null, no: noIn.value, text: capTa.value, edited: edited(), panel: panelState });
   const persistSoon = () => { clearTimeout(saveT); saveT = setTimeout(persist, 600); };
   if (!draft) saveDraftFiles(files).then(persist);
   capTa.addEventListener('input', persistSoon);
-  noIn.addEventListener('input', () => { capTa.value = capTa.value.replace(/^READING ATLAS\. \d*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]); persistSoon(); });
+  noIn.addEventListener('input', () => { const mine = edited(); capTa.value = capTa.value.replace(/^READING ATLAS\. \d*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]); if (!mine) autoText = capTa.value; persistSoon(); });
   capNote.textContent = cap.text ? 'AI 인사이트로 만든 캡션이에요. 고쳐서 써도 돼요.' : cap.err ? `AI가 본문을 쓰지 못했어요 (${cap.err}). 본문은 직접 적어 주세요.` : cap.core.length ? 'AI가 쓴 본문이에요. 고쳐서 써도 돼요.' : '현재 이용 중인 ChatGPT 또는 Claude에서 인사이트를 생성하고 가져올 수 있습니다. 별도의 API 키가 필요하지 않습니다.';
   const panel = aiPanel({ book, ids: cap.ids || (draft && draft.ids) || [], state: panelState, save: persist,
-    setCap: (t) => { capTa.value = cap.text ? t : t.replace(/^READING ATLAS\.[^\n]*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]); capNote.textContent = '가져온 결과로 채웠어요. 고쳐서 써도 돼요.'; persistSoon(); },
+    setCap: (t, { quiet = false } = {}) => {
+      const next = cap.text ? t : t.replace(/^READING ATLAS\.[^\n]*/, buildCaption({ ...cap, no: noIn.value }).split('\n')[0]);
+      if (edited() && capTa.value.trim() !== next.trim() && (quiet || !confirm('쓰던 게시글이 있어요.\n가져온 내용으로 바꿀까요? 지금 글은 사라져요.'))) return false;
+      capTa.value = next; autoText = next; capNote.textContent = '가져온 결과로 채웠어요. 고쳐서 써도 돼요.'; persistSoon(); return true;
+    },
     onState: (p) => { panelState = p; persistSoon(); },
     onCards: async (cards) => { clearTimeout(saveT); await clearDraft(); closeSheet(true); panel.cleanup(); deckSheet(book.id, null, 'one', null, null, { extra: cards }); } });
   const copyCap = async (quiet) => {
@@ -2135,8 +2142,7 @@ function instaReady(book, files, f, handle, back, cap, draft = null) { // draft:
     capTa, capNote,
     el('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, el('button', { class: 'btn', icon: 'copy', text: '내용 복사', onclick: () => copyCap(false) }), again),
   ], { onClose: () => { clearTimeout(saveT); clearDraft(); panel.cleanup(); } }); // 사용자가 닫으면 임시 저장도 지운다
-  // 아이폰 앱은 누르지 않아도 공유 창을 열 수 있다. ‘인스타그램 열기’(사진 없이 인스타만 여는 링크)는 공유로 잘못 누르기 쉬워 앱에서는 뺐다 (이어 열 때는 열지 않는다)
-  if (isNative && !draft) $('#igShare').click();
+  // 공유 창은 「공유하기」를 눌렀을 때만 연다: 저절로 뜨면 아래의 ‘AI 인사이트 만들기’와 게시글 칸을 가린다. ‘인스타그램 열기’(사진 없이 인스타만 여는 링크)는 공유로 잘못 누르기 쉬워 앱에서는 뺐다
 }
 
 // ───────────────────────── 카드뉴스 (발췌한 문장 → 페이지) ─────────────────────────

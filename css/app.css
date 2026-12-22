@@ -1266,3 +1266,8 @@ body.ce-open #toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 96
 #sheet .ex-item.ins-mini { background: var(--surface); padding: 10px 44px 10px 12px; margin-bottom: 8px; }
 .ins-mini .ins-head { font-size: calc(15px * var(--ts, 1)); margin: 6px 0 0; }
 #sheet .ins-panel .btn.sub { background: var(--surface); }
+/* 인스타 보내기 창: 가져온 인사이트 미리보기 · 돌아왔을 때 붙여넣기 버튼 강조 */
+.ins-mini .ins-sub { margin: 4px 0 0; font-size: calc(13.5px * var(--ts, 1)); line-height: 1.5; color: var(--ink2); font-weight: 500; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.ins-mini .ins-q { color: var(--ink); font-weight: 700; -webkit-line-clamp: 2; }
+.ins-mini .ins-quote { font-style: italic; -webkit-line-clamp: 2; }
+.ins-ring { outline: 3px solid var(--coral); outline-offset: 3px; }
