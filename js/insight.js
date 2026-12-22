@@ -273,3 +273,68 @@ export async function loadDraft() {
   return files.length ? { ...d, files } : null;
 }
 export async function clearDraft() { try { await DB.setMeta('igDraft', null); await DB.setMeta('igDraftFiles', null); } catch (e) { /* 무시 */ } }
+
+// ── 6. AI에게 묻기: 질문을 고른 AI 앱으로 보내고, 받은 답을 글 그대로 책에 적어 둔다 (book.aiNotes. 지우지 않고 쌓는다) ──
+// mark: 아이콘에 쓰는 글자. url(t): 그 AI의 새 대화 주소(t 가 있으면 질문을 미리 채운다). share 는 아이폰 공유 창으로 보낸다
+const qs = (t) => (t ? `?q=${encodeURIComponent(t)}` : '');
+export const ASK_AIS = [
+  { id: 'claude', name: 'Claude', mark: 'C', url: (t) => `https://claude.ai/new${qs(t)}` },
+  { id: 'chatgpt', name: 'ChatGPT', mark: 'GPT', url: (t) => `https://chatgpt.com/${qs(t)}` },
+  { id: 'gemini', name: 'Gemini', mark: 'Gem', url: () => 'https://gemini.google.com/app' },
+  { id: 'share', name: '다른 앱', mark: 'AI', url: null },
+];
+export const ASK_QS = [
+  { id: 'insight', label: '핵심 인사이트', ask: '이 글에서 얻을 수 있는 핵심 인사이트 3가지를 써 주세요. 하나에 한 문장(50자 안팎). 저자의 말을 옮기지 말고 당신의 해석을 쓰세요.' },
+  { id: 'summary', label: '요약', ask: '이 글을 3~5문장으로 짧게 요약해 주세요.' },
+  { id: 'question', label: '생각할 질문', ask: '이 글을 읽고 스스로에게 던져 볼 질문 3개를 써 주세요. 하나에 한 문장.' },
+];
+/** AI에게 보낼 글. pages: 책 페이지에서 읽은 글 */
+export function buildAsk(book, { pages = [], excerpts = [], question = '' } = {}) {
+  const au = authorsOf(book);
+  const info = [`도서명: ${book.title || '(모름)'}${book.subtitle ? ` — ${book.subtitle}` : ''}`, au.length ? `저자: ${au.join(', ')}` : '', book.publisher ? `출판사: ${book.publisher}` : ''].filter(Boolean).join('\n');
+  const ex = (excerpts || []).slice(0, 12).map((x) => `- ${str(x.text, 400).replace(/\s+/g, ' ')}`).join('\n');
+  const pg = pages.map((t, i) => (pages.length > 1 ? `(${i + 1}번째 장)\n${t}` : t)).join('\n\n');
+  return `책을 읽다가 궁금한 게 생겼어요.
+
+[책 정보]
+${info}
+${ex ? `\n[내가 발췌해 둔 문장]\n${ex}\n` : ''}${pg ? `\n[책 페이지 글] 책을 찍은 사진에서 글자를 읽어 낸 것이라 오탈자가 있을 수 있어요. 문맥으로 바로잡아 읽어 주세요.\n${pg}\n` : ''}
+[질문]
+${str(question, 1000)}
+
+[답하는 법]
+- 한국어로, 짧게 답해 주세요.
+- 한 문장을 한 줄에 쓰고, 머리말 · 맺음말 · 마크다운 기호(#, *, 표) 없이 답만 써 주세요.
+- ${pg ? '위 글에 없는 내용을 지어내지 마세요.' : '책 페이지 글이 없으니 아는 범위에서 답하고, 확실하지 않으면 모른다고 해 주세요.'}`;
+}
+export const notesOf = (book) => (Array.isArray(book && book.aiNotes) ? book.aiNotes : []);
+export const liveNotes = (book) => notesOf(book).filter((x) => !x.del);
+export async function addNote(bookId, { text, q = '', ask = '', ai = '', pages = 0 }) {
+  const b = await DB.getBook(bookId);
+  if (!b) throw new Error('책을 찾을 수 없어요');
+  const note = { id: uid(), at: Date.now(), q: str(q, 60), ask: str(ask, 1000), ai: str(ai, 20), pages: Number(pages) || 0, text: str(text, 20000), del: false };
+  b.aiNotes = [...notesOf(b), note];
+  await DB.putBook(b);
+  return note;
+}
+export async function setNoteDeleted(bookId, id, del) {
+  const b = await DB.getBook(bookId);
+  if (!b) throw new Error('책을 찾을 수 없어요');
+  b.aiNotes = notesOf(b).map((x) => (x.id === id ? { ...x, del: !!del } : x));
+  await DB.putBook(b);
+}
+/** 답을 카드로 고를 수 있게 문장(줄)으로 나눈다: 목록 기호 · 굵게 기호는 떼고, 긴 줄은 문장으로 다시 나눈다 */
+export function noteLines(text) {
+  const out = [];
+  for (const raw of String(text || '').split(/\n+/)) {
+    const line = raw.replace(/^\s*(?:#{1,6}\s+|[-*•·]\s+|\d{1,2}[.)]\s+|>\s+)/, '').replace(/\*\*|__|`/g, '').trim();
+    if (line.length < 2 || /^[-=_*\s]+$/.test(line)) continue;
+    if (line.length <= 140) { out.push(line); continue; }
+    for (const s of line.split(/(?<=[.!?。…])\s+/)) if (s.trim().length >= 2) out.push(s.trim());
+  }
+  return out;
+}
+/** 답의 한 문장 → 카드 편집기에 넘길 카드 (책 속 문장이 아니라 AI 답임을 아래 줄에 밝힌다) */
+export const noteCard = (note, line, n) => ({ key: `ins:n${note.id}:${n}`, kind: 'quote', text: line, source: note.q ? `AI · ${note.q}` : 'AI 답' });
+/** 내 생각을 적은 페이지 (카드로 만든다) */
+export const thoughtCard = (text) => ({ key: `ins:me:${uid()}`, kind: 'quote', text: str(text, 3000), source: '내 생각' });

@@ -6,7 +6,7 @@ import * as I from './insight.js';
 import { isNative } from './native.js';
 
 let D = null;
-/** { openSheet, closeSheet, toast, deckSheet(bookId, cards), shareFiles, onChange(bookId) } */
+/** { openSheet, closeSheet, toast, deckSheet(bookId, cards), shareFiles, onChange(bookId), dropMenu(anchor, rows) } */
 export function setInsightDeps(d) { D = d; }
 let lastFrom = ''; // 마지막으로 연 AI (가져온 결과에 적어 둔다)
 
@@ -32,14 +32,19 @@ const pasteBox = (ta, onPaste) => {
     if (over <= 0) return;
     for (let p = ta.parentElement; p; p = p.parentElement) {
       const o = getComputedStyle(p).overflowY;
-      if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) { p.scrollTop += over; break; }
+      if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) { p.scrollTop += over; return; }
     }
+    // 창이 짧아 굴릴 데가 없으면 창을 통째로 자판 위로 올린다
+    const sh = ta.closest('#sheet');
+    if (sh) { const lift = (parseFloat(sh.dataset.lift) || 0) + over; sh.dataset.lift = String(lift); sh.style.transform = `translateY(${-lift}px)`; }
   };
+  const drop = () => { const sh = ta.closest('#sheet'); if (sh && sh.dataset.lift) { sh.dataset.lift = ''; sh.style.transform = ''; } };
+  ta.addEventListener('blur', drop);
   const later = () => { setTimeout(reveal, 350); setTimeout(reveal, 800); };
   ta.addEventListener('focus', later);
   ta.addEventListener('click', later);
   if (window.visualViewport) {
-    const onVv = () => { if (!ta.isConnected) return window.visualViewport.removeEventListener('resize', onVv); reveal(); };
+    const onVv = () => { if (!ta.isConnected) return window.visualViewport.removeEventListener('resize', onVv); if (document.activeElement === ta) reveal(); else drop(); };
     window.visualViewport.addEventListener('resize', onVv);
   }
   ta.addEventListener('input', () => { ta.dataset.done = ''; });
@@ -489,4 +494,190 @@ export function aiPanel({ book, ids = [], setCap, save, state = null, onState, o
   if (st.step === 2) setTimeout(onBack, 700); // 앱이 다시 시작돼 이어 열었을 때도 붙여넣기 자리로
   box.cleanup = () => { urls.forEach((u) => URL.revokeObjectURL(u)); document.removeEventListener('visibilitychange', onBack); };
   return box;
+}
+
+// ───────── AI에게 묻기 (영어 서재처럼: 질문을 고르고 바로 AI 앱으로 보낸다. 받은 답은 글 그대로 책에 적어 둔다) ─────────
+const AI_KEY = 'atlas.askAi', CNT_KEY = 'atlas.askCount', PEND_KEY = 'atlas.askPending';
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* 못 적어도 그대로 */ } };
+/** 지금 고른 AI */
+export const askAi = () => I.ASK_AIS.find((a) => a.id === lsGet(AI_KEY)) || I.ASK_AIS[0];
+const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const askCounts = () => { try { const j = JSON.parse(lsGet(CNT_KEY) || '{}'); return j && j.d === dayKey() ? j : { d: dayKey() }; } catch (e) { return { d: dayKey() }; } };
+const bumpCount = (id) => { const c = askCounts(); c[id] = (c[id] || 0) + 1; lsSet(CNT_KEY, JSON.stringify(c)); };
+export function setAskAi(id) { lsSet(AI_KEY, id); document.dispatchEvent(new CustomEvent('askai')); }
+/** AI 고르기 목록: 오늘 몇 번 물었는지도 보여 줘서 돌아가며 쓰기 쉽게 */
+export function askAiMenu(anchor) {
+  const cur = askAi().id, c = askCounts();
+  D.dropMenu(anchor, I.ASK_AIS.map((a) => ({ label: `${a.id === cur ? '✓ ' : ''}${a.name}${c[a.id] ? ` · 오늘 ${c[a.id]}번` : ''}`, run: () => setAskAi(a.id) })));
+}
+/** 단추를 짧게 누르면 onTap, 꾹 누르면 AI 고르기 */
+export function holdToPick(btn, onTap) {
+  let t = 0, held = false;
+  const clear = () => { clearTimeout(t); t = 0; };
+  btn.addEventListener('pointerdown', () => {
+    held = false; clear();
+    t = setTimeout(() => {
+      held = true; askAiMenu(btn);
+      // 손을 떼면서 나오는 누름은 삼킨다 (안 그러면 방금 뜬 목록이 바로 닫힌다)
+      const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
+      document.addEventListener('click', eat, { capture: true, once: true });
+      document.addEventListener('pointerdown', () => document.removeEventListener('click', eat, true), { capture: true, once: true });
+    }, 480);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => btn.addEventListener(ev, clear));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('click', (e) => { if (held) { held = false; return; } onTap(e); });
+}
+const openExt = (url) => { if (isNative) window.location.href = url; else window.open(url, '_blank', 'noopener'); }; // 앱에서는 밖의 주소로 가면 사파리나 그 앱이 열린다
+
+let askCtx = null; // 창을 연 자리(지금 보던 페이지): 답 화면에서 돌아올 때 다시 쓴다
+export async function askSheet(bookId, opts) {
+  if (opts) askCtx = { bookId, itemId: opts.itemId == null ? null : opts.itemId };
+  const itemId = askCtx && askCtx.bookId === bookId ? askCtx.itemId : null;
+  const book = await DB.getBook(bookId);
+  if (!book) return;
+  const photos = I.pagePhotos(await DB.listItems(bookId));
+  const cur = itemId == null ? null : photos.find((x) => x.id === itemId) || null; // 지금 보던 책장 사진
+  let scope = cur ? 'page' : 'book', qid = I.ASK_QS[0].id, reading = 0, run = 0, alive = true;
+  const use = () => (scope === 'page' && cur ? [cur] : photos.slice(0, 20));
+  const infoS = el('small');
+  const drawInfo = () => {
+    const n = I.pageTextsOf(use()).length;
+    infoS.textContent = reading ? `책장 사진에서 글자 읽는 중… (${reading}장 남음)` : n ? (scope === 'page' && cur ? '지금 페이지의 글을 함께 보내요' : `책장 사진 ${n}장의 글을 함께 보내요`) : '보낼 책 페이지 글이 없어 책 정보만 보내요';
+  };
+  const ensure = async () => { // 아직 글자를 안 읽은 사진은 차례로 읽는다
+    const my = ++run, need = use().filter((x) => !(x.meta && typeof x.meta.ocrText === 'string'));
+    reading = need.length; drawInfo();
+    for (const it of need) { if (my !== run || !alive) return; try { await D.ocrText(it); } catch (e) { /* 이 장은 글 없이 */ } if (my !== run) return; reading--; drawInfo(); }
+  };
+  const chip = (text, on, fn) => el('button', { class: 'chip' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), text, onclick: fn });
+  const scopeRow = el('div', { class: 'card-chips ask-chips' });
+  const drawScope = () => scopeRow.replaceChildren(
+    chip('지금 페이지', scope === 'page', () => { scope = 'page'; drawScope(); ensure(); }),
+    chip('책 전체', scope === 'book', () => { scope = 'book'; drawScope(); ensure(); }));
+  const ownTa = el('textarea', { class: 'ins-paste ask-own', hidden: true, placeholder: '예: 이 장에서 저자가 가장 말하고 싶은 건 뭐야?', 'aria-label': '직접 쓰는 질문' });
+  const qRow = el('div', { class: 'card-chips ask-chips' });
+  const drawQ = () => {
+    qRow.replaceChildren(...I.ASK_QS.map((q) => chip(q.label, qid === q.id, () => { qid = q.id; drawQ(); })), chip('직접 쓰기', qid === 'own', () => { qid = 'own'; drawQ(); ownTa.focus(); }));
+    ownTa.hidden = qid !== 'own';
+  };
+  const status = el('p', { class: 'hint ask-say', 'aria-live': 'polite', hidden: true });
+  const say = (t, bad = false) => { status.hidden = !t; status.textContent = t || ''; status.classList.toggle('ins-err', !!bad); if (t) status.scrollIntoView({ block: 'nearest' }); };
+  const pend = () => { try { const p = JSON.parse(lsGet(PEND_KEY) || 'null'); return p && p.book === bookId ? p : null; } catch (e) { return null; } };
+  const aiBtn = el('button', { class: 'ask-ai', type: 'button', onclick: (e) => askAiMenu(e.currentTarget) });
+  const sendBtn = el('button', { class: 'btn', style: 'flex:1', type: 'button' });
+  const takeBtn = el('button', { class: 'btn', style: 'flex:1', type: 'button', text: '답 가져오기' });
+  const draw = () => { // 물어 둔 게 있으면 「답 가져오기」가 주 단추
+    const a = askAi(), wait = !!pend();
+    aiBtn.textContent = a.mark; aiBtn.setAttribute('aria-label', `보낼 AI: ${a.name}. 누르면 바꿔요`);
+    sendBtn.textContent = a.id === 'share' ? '보낼 앱 고르기' : `${a.name}에게 보내기`;
+    sendBtn.className = 'btn ' + (wait ? 'sub' : 'accent'); takeBtn.className = 'btn ' + (wait ? 'accent' : 'sub');
+  };
+  const onAi = () => draw();
+  document.addEventListener('askai', onAi);
+  sendBtn.onclick = async () => {
+    const q = qid === 'own' ? null : I.ASK_QS.find((x) => x.id === qid), question = q ? q.ask : ownTa.value.trim();
+    if (!question) { say('먼저 질문을 적어 주세요.', true); ownTa.focus(); return; }
+    if (reading) { say('책장 사진에서 글자를 읽는 중이에요. 잠시 뒤에 다시 눌러 주세요.', true); return; }
+    const a = askAi(), pages = I.pageTextsOf(use());
+    const text = I.buildAsk(book, { pages, excerpts: scope === 'book' ? book.excerpts || [] : [], question });
+    const url = a.url ? a.url(encodeURIComponent(text).length <= 6000 ? text : '') : ''; // 주소에 담기엔 긴 글은 붙여넣기로
+    if (url && !isNative) openExt(url); // 웹에서는 누른 바로 그 순간에 열어야 새 창이 안 막힌다
+    try { await navigator.clipboard.writeText(text); } catch (e) { /* 복사 못 해도 보내기는 한다 */ }
+    lsSet(PEND_KEY, JSON.stringify({ book: bookId, q: q ? q.label : '직접 물음', ask: question, ai: a.id, pages: pages.length, h: hashStr(text), at: Date.now() }));
+    bumpCount(a.id); draw();
+    say('질문을 복사해 뒀어요. 답을 받으면 복사해서 돌아오세요.');
+    if (!url) { try { await navigator.share({ text }); } catch (e) { /* 공유 창을 닫음 */ } return; }
+    if (isNative) openExt(url);
+  };
+  const take = async (raw) => {
+    const t = String(raw || '').trim(), p = pend();
+    if (t.length < 2) { say('붙여넣은 글이 없어요. AI 답을 복사한 뒤 다시 눌러 주세요.', true); return; }
+    if ((p && hashStr(t) === p.h) || /^책을 읽다가 궁금한 게 생겼어요\./.test(t)) { say('복사된 글이 보낸 질문 그대로예요. AI의 답을 복사해 주세요.', true); return; }
+    if (looksJson(t)) { const r = I.parseInsights(t, book); if (r.ok) { previewSheet(bookId, r); return; } } // 예전 방식(JSON)의 답은 예전 화면으로
+    const fresh = await DB.getBook(bookId), same = fresh && I.liveNotes(fresh).find((x) => x.text === t);
+    if (same) { noteSheet(bookId, same.id); return; }
+    const note = await I.addNote(bookId, { text: t, q: p ? p.q : '', ask: p ? p.ask : '', ai: p ? p.ai : '', pages: p ? p.pages : 0 });
+    lsSet(PEND_KEY, null);
+    await D.onChange(bookId);
+    D.toast('답을 저장했어요');
+    noteSheet(bookId, note.id);
+  };
+  takeBtn.onclick = async () => {
+    const c = await readClip();
+    if (!c.text) { say(c.none ? NO_CLIP : '붙여넣은 글이 없어요. 아래 칸을 두 번 눌러 「붙여넣기」 해도 돼요.', true); return; }
+    take(c.text);
+  };
+  const ta = el('textarea', { class: 'ins-paste', placeholder: '또는 여기를 두 번 눌러 답을 붙여넣어요', 'aria-label': 'AI 답 붙여넣기', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
+  pasteBox(ta, (v) => { if (v.trim()) take(v); });
+  pasteBox(ownTa, () => {});
+  const notes = I.liveNotes(book).slice().reverse(), oldN = I.importsOf(book).length;
+  drawScope(); drawQ(); draw(); ensure();
+  D.openSheet([
+    el('h2', { text: 'AI에게 묻기' }),
+    el('div', { class: 'ins-box' }, el('b', { text: `《${book.title || '제목 없음'}》` }), infoS),
+    cur && photos.length > 1 ? scopeRow : null,
+    qRow, ownTa,
+    el('div', { class: 'row ask-send' }, aiBtn, sendBtn),
+    status,
+    el('div', { class: 'row', style: 'margin-top:8px' }, takeBtn),
+    ta,
+    notes.length ? el('h3', { class: 'menu-h', text: '저장한 답' }) : null,
+    ...notes.map((n) => el('button', { class: 'ins-row', onclick: () => noteSheet(bookId, n.id) }, el('span', { text: n.q || 'AI 답' }), el('em', { text: `${fmtDate(n.at)} ›` }))),
+    oldN ? el('button', { class: 'ins-link', text: '예전 AI 인사이트 보기', onclick: () => insightSheet(bookId) }) : null,
+  ], { onClose: () => { alive = false; run++; document.removeEventListener('askai', onAi); } });
+}
+
+// 저장한 답 하나: 문장을 골라 카드로 만든다
+async function noteSheet(bookId, noteId, sel = new Set()) {
+  const book = await DB.getBook(bookId);
+  const note = book && I.liveNotes(book).find((x) => x.id === noteId);
+  if (!note) return askSheet(bookId);
+  const lines = I.noteLines(note.text);
+  const mk = el('button', { class: 'btn accent', style: 'flex:1', type: 'button' });
+  const sync = () => { mk.disabled = !sel.size; mk.textContent = sel.size ? `고른 ${sel.size}문장 카드로 만들기` : '카드로 만들 문장을 골라 주세요'; };
+  mk.onclick = () => {
+    const cards = lines.map((t, i) => (sel.has(i) ? I.noteCard(note, t, i) : null)).filter(Boolean);
+    if (!cards.length) return;
+    D.closeSheet(true); D.deckSheet(bookId, cards);
+  };
+  const rows = lines.map((t, i) => {
+    const card = el('div', { class: 'ex-item ex-pick ins-item', role: 'button', tabindex: '0', 'aria-pressed': 'false', onclick: () => {
+      if (sel.has(i)) sel.delete(i); else sel.add(i);
+      const on = sel.has(i); card.classList.toggle('on', on); card.setAttribute('aria-pressed', String(on)); sync();
+    } }, el('i', { class: 'pg-check', 'aria-hidden': 'true' }), el('p', { class: 'ins-body ask-line', text: t }));
+    return card;
+  });
+  sync();
+  const aiName = note.ai && note.ai !== 'share' ? (I.ASK_AIS.find((a) => a.id === note.ai) || {}).name || '' : '';
+  D.openSheet([
+    el('button', { class: 'ins-link', style: 'margin:0 0 6px', text: '‹ AI에게 묻기', onclick: () => askSheet(bookId) }),
+    el('h2', { text: note.q || 'AI 답' }),
+    el('p', { class: 'hint', text: [fmtDate(note.at), aiName].filter(Boolean).join(' · ') }),
+    ...rows,
+    el('div', { class: 'row', style: 'margin-top:10px' }, mk),
+    el('div', { class: 'row', style: 'margin-top:8px' },
+      el('button', { class: 'btn sub', style: 'flex:1', text: '전체 복사', onclick: () => copyText(note.text, '답을 복사했어요') }),
+      el('button', { class: 'btn sub', style: 'flex:1', text: '삭제', onclick: async () => {
+        await I.setNoteDeleted(bookId, noteId, true); await D.onChange(bookId);
+        askSheet(bookId);
+        D.toast('답을 지웠어요', 4200, { label: '되돌리기', run: async () => { await I.setNoteDeleted(bookId, noteId, false); await D.onChange(bookId); noteSheet(bookId, noteId); } });
+      } })),
+  ]);
+}
+
+// 빈 페이지: 내 생각을 적어 카드 페이지로 만든다
+export function thoughtSheet(bookId) {
+  const ta = el('textarea', { class: 'ins-paste ask-thought', placeholder: '이 책을 읽고 든 생각을 적어 보세요', 'aria-label': '내 생각' });
+  pasteBox(ta, () => {});
+  D.openSheet([
+    el('h2', { text: '내 생각' }),
+    ta,
+    el('div', { class: 'row', style: 'margin-top:10px' }, el('button', { class: 'btn accent', style: 'flex:1', text: '페이지로 만들기', onclick: () => {
+      const t = ta.value.trim();
+      if (!t) { D.toast('먼저 생각을 적어 주세요'); ta.focus(); return; }
+      D.closeSheet(true); D.deckSheet(bookId, [I.thoughtCard(t)]);
+    } })),
+  ]);
 }

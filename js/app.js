@@ -20,7 +20,7 @@ import { VERSION } from './version.js';
 import { AI_PROVIDERS, aiReady, aiName, buildModelAI, testAI } from './ai.js';
 import { buildCaption, captionSource, aiCaption } from './caption.js';
 import { liveCount as insightCount, captionForItems, shareCheck, saveDraft, saveDraftFiles, loadDraft, clearDraft } from './insight.js';
-import { insightSheet, setInsightDeps, aiPanel } from './insightui.js';
+import { setInsightDeps, aiPanel, askSheet, thoughtSheet, holdToPick, askAi } from './insightui.js';
 import { IG_FORMATS, cleanHandle, renderSlide, slideFile, buildReel, shareFiles, COVER_STYLES, COVER_BGS } from './insta.js';
 import { DEFAULT_CARD } from './cardnews.js';
 import { openCardEditor } from './cardeditor.js';
@@ -116,6 +116,7 @@ function openSheet(content, { onClose } = {}) {
   closeSheet(true);
   $('#toast').hidden = true; // 시트 위에 알림이 겹치지 않게
   $('#sheetBody').replaceChildren(...[].concat(content).filter(Boolean));
+  $('#sheet').style.transform = ''; $('#sheet').dataset.lift = ''; // 자판 때문에 올려 둔 창은 제자리로
   $('#sheetBack').hidden = false; $('#sheet').hidden = false;
   $('#sheet').scrollTop = 0;
   S.sheetOnClose = onClose || null;
@@ -541,11 +542,22 @@ function moreMenu(anchor) {
     { label: S.items.some((x) => x.kind === 'cover') ? '표지 바꾸기' : '표지 만들기', run: () => coverSheet() },
     { label: hasIntro() ? '첫 장 고치기' : '첫 장 만들기', run: () => $('#actIntro').click() },
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(S.book.id) },
-    { label: 'AI 인사이트', n: insightCount(S.book), run: () => insightSheet(S.book.id) },
+    { label: 'AI에게 묻기', n: askCount(S.book), run: () => openAsk() },
   ]);
 }
 const hasIntro = () => S.items.some((x) => x.kind === 'card' && cardKeyOf(x) === 'intro');
+// 아래 줄의 AI 단추: 고른 AI가 아이콘으로 보인다. 누르면 묻기, 꾹 누르면 AI 바꾸기
+const askCount = (book) => (Array.isArray(book && book.aiNotes) ? book.aiNotes.filter((x) => !x.del).length : 0) + insightCount(book);
+function openAsk() { if (!S.book || S.preview || S.busy) return; const it = currentItem(); askSheet(S.book.id, { itemId: it ? it.id : null }); }
+function drawAskMark() {
+  const a = askAi(), t = $('#askMark'); if (!t) return;
+  t.textContent = a.mark; t.setAttribute('font-size', a.mark.length > 2 ? '9.5' : a.mark.length > 1 ? '12' : '15');
+  $('#actAsk').setAttribute('aria-label', `AI에게 묻기: ${a.name} (꾹 누르면 AI 바꾸기)`);
+}
 function bindFab() {
+  holdToPick($('#actAsk'), () => openAsk());
+  document.addEventListener('askai', drawAskMark); drawAskMark();
+  $('#actThought').onclick = () => { if (S.book && !S.preview && !S.busy) thoughtSheet(S.book.id); };
   $('#fabBtn').onclick = (e) => moreMenu(e.currentTarget);
   $('#fabBack').onclick = () => fabOpen(false);
   $('#fabList').addEventListener('click', (e) => { if (e.target.closest('button')) setTimeout(() => fabOpen(false), 0); }); // 고른 뒤에는 접는다
@@ -1149,7 +1161,7 @@ async function openMenu({ lib = false, anchor = null } = {}) {
   dropMenu(anchor, [
     { label: '전체 편집', run: inBook(() => { gridKind = 'all'; gridSel = new Set(); toggleGrid(true); }) }, // 이 책의 사진 · 카드 전부를 모아 보고 골라서 편집 (종류는 위 탭에서)
     { label: '발췌한 문장', n: exN, run: () => excerptsSheet(b.id) },
-    { label: 'AI 인사이트', n: insightCount(b), run: () => insightSheet(b.id) },
+    { label: 'AI에게 묻기', n: askCount(b), run: () => askSheet(b.id, { itemId: null }) },
     { label: '폴더 옮기기', run: () => moveSheet(b, async () => { toast('폴더를 옮겼어요'); }) },
     ...(ANALYSIS ? [{ label: '분석 자료 입력', run: inBook(() => openMaterials()) }] : []), // 분석이 꺼져 있으면 목차·메모는 쓸 곳이 없어 숨긴다
     { label: '삭제한 사진', n: trashN, run: () => trashSheet(b.id) },
@@ -2767,7 +2779,7 @@ async function resumeInsta() {
 async function init() {
   applyTextSize();
   bindInputs(); bindStage(); bindTrack(); bindFab();
-  setInsightDeps({ openSheet, closeSheet, toast, shareFiles,
+  setInsightDeps({ openSheet, closeSheet, toast, shareFiles, dropMenu,
     // 사진 한 장의 글자를 읽어 그 사진에 적어 둔다 (이미 읽은 사진은 그대로). AI 요청 글에 책 페이지 글을 넣을 때 쓴다
     ocrText: async (it) => {
       if (it.meta && typeof it.meta.ocrText === 'string') return it.meta.ocrText;
