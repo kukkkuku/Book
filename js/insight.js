@@ -338,5 +338,5 @@ export function noteLines(text) {
 }
 /** 답의 한 문장 → 카드 편집기에 넘길 카드 (아래 줄에는 책 제목 · 저자만. 「AI · …」 표시는 넣지 않는다) */
 export const noteCard = (note, line, n) => ({ key: `ins:n${note.id}:${n}`, kind: 'quote', text: line, source: '' });
-/** 내 생각을 적은 페이지 (카드로 만든다) */
-export const thoughtCard = (text) => ({ key: `ins:me:${uid()}`, kind: 'quote', text: str(text, 3000), source: '내 생각' });
+/** 내 생각을 적은 페이지 (카드로 만든다. 아래 줄에는 책 제목 · 저자만. 「내 생각」 표시는 넣지 않는다) */
+export const thoughtCard = (text) => ({ key: `ins:me:${uid()}`, kind: 'quote', text: str(text, 3000), source: '' });
